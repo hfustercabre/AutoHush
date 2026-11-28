@@ -64,10 +64,16 @@ struct MenuPlayerTests {
 
     @Test("asking whether its words were read queues one read, also while it still runs, and none once they were")
     func wordsAskedOnce() async {
-        let reads = Locked(0)
+        let reads = Locked(0), waitedOut = Locked(0)
         let gate = DispatchSemaphore(value: 0)
-        let jukebox = MenuPlayer(profile: Self.profile, menu: FakeMenu(), processIdentifier: { 4242 },
-                                 words: { reads.increment(); gate.wait(); return nil })
+        // With a deadline: a read too many takes a signal meant for another,
+        // and a read held for good would hold the player's queue and this
+        // test with it (T-1 of 2026-11-27).
+        let jukebox = MenuPlayer(profile: Self.profile, menu: FakeMenu(), processIdentifier: { 4242 }, words: {
+            reads.increment()
+            if gate.wait(timeout: TestWait.dispatchDeadline) == .timedOut { waitedOut.increment() }
+            return nil
+        })
         for _ in 0..<5 { _ = jukebox.ownWordsRead } // nothing read yet, the first read held: one queued
         await TestWait.until { reads.value == 1 }
         gate.signal()
@@ -75,7 +81,7 @@ struct MenuPlayerTests {
         for _ in 0..<5 { _ = jukebox.ownWordsRead }
         gate.signal() // its state's own read
         #expect(await jukebox.playerState() == .unknown)
-        #expect(reads.value == 2)
+        #expect(reads.value == 2 && waitedOut.value == 0)
     }
 
     @Test("its state comes from the menu: not running, no access, nothing to play, playing, paused")

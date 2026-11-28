@@ -18,12 +18,17 @@ struct UpdateNotifierTests {
         /// The notices shown, by their keys.
         private(set) var shown: [String] = []
         private(set) var removals = 0
+        /// What reached the center, in order: "remove", or "shown" and the key.
+        private(set) var events: [String] = []
         /// How many times the permission was asked for.
         private(set) var requests = 0
         /// Showing a notice fails while this holds; each try is counted.
         var addFails = false
         private(set) var adds = 0
         let sleep = ManualSleep()
+        /// While set, a notice lands only at `landing`'s next step.
+        var addsWait = false
+        let landing = ManualSleep()
 
         var center: SystemUpdateNotifier.Center {
             SystemUpdateNotifier.Center(
@@ -35,9 +40,14 @@ struct UpdateNotifierTests {
                 add: {
                     self.adds += 1
                     if self.addFails { throw CocoaError(.featureUnsupported) }
+                    if self.addsWait { await self.landing.sleep(.zero) }
                     self.shown.append($0.key)
+                    self.events.append("shown \($0.key)")
                 },
-                remove: { self.removals += 1 },
+                remove: {
+                    self.removals += 1
+                    self.events.append("remove")
+                },
                 sleep: { await self.sleep.sleep($0) }
             )
         }
@@ -72,6 +82,28 @@ struct UpdateNotifierTests {
         await TestWait.until { fake.statusReads > reads } // the answer is in
         #expect(fake.shown == ["downloaded 0.3.0"])
         #expect(fake.removals == 1)
+    }
+
+    @Test("a notice withdrawn while it's on its way to the Notification Center is taken away once it lands (K2-2)")
+    func withdrawnOnItsWay() async {
+        let fake = FakeCenter()
+        let notifier = SystemUpdateNotifier(center: fake.center)
+        fake.status = .authorized
+        fake.addsWait = true
+        // An offer announced, then withdrawn (Get release candidates
+        // turned off) while the center takes it.
+        notifier.announce(.available(v030, running: AppVersion("0.2.0")!))
+        await TestWait.until { fake.landing.sleeping == 1 }
+        notifier.withdraw()
+        fake.landing.step()
+        await TestWait.until { fake.events.count == 3 }
+        #expect(fake.events == ["remove", "shown available 0.3.0", "remove"])
+
+        // One that isn't withdrawn stays.
+        fake.addsWait = false
+        notifier.announce(.downloaded(v030))
+        await TestWait.until { fake.events.count == 4 }
+        #expect(fake.events.last == "shown downloaded 0.3.0" && fake.removals == 2)
     }
 
     @Test("with notifications off nothing shows, and the permission isn't asked for again")

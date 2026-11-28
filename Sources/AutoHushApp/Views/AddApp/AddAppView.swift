@@ -13,6 +13,9 @@ import CheckedPlayers
 struct AddAppView: View {
     let model: AddAppModel
     let close: () -> Void
+    /// Change…: the window asks first once the check has run, in a sheet on
+    /// itself (`AddAppWindowController.changeApp`).
+    var changeApp: () -> Void = {}
     /// While AutoHush waits for the app to play, the window floats above the
     /// app the user goes into (`true`), and is back at the normal level after
     /// (`false`).

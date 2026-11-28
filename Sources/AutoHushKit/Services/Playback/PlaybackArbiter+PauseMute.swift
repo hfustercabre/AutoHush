@@ -48,6 +48,8 @@ extension PlaybackArbiter {
         var isInsteadOfPause: Bool { kind == .insteadOfPause }
         /// Muted in place of the pause, while it said it doesn't play (`whileQuiet`).
         var isInsteadWhileQuiet: Bool { isInsteadOfPause && whileQuiet }
+        /// Muted in place of the pause, which is kept (`outlastsApps`).
+        var isInsteadKept: Bool { isInsteadOfPause && outlastsApps }
 
         /// Muted in place of the pause, its looks starting afresh. Muted so
         /// again (an app started while it was kept), its kept pause stays

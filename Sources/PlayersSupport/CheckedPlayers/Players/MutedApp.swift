@@ -148,8 +148,8 @@ actor MutedApp: AddedAppPlayer, FadelessMusicPlayer, PolledMusicPlayer {
     /// It reads as paused while muted: nothing more to mute.
     func muteIfPlayingAnyway() async -> Bool { false }
 
-    /// The Mac slept: AutoHush no longer holds the pause the mute stands
-    /// for. It's lifted once the app has been stopped for
+    /// AutoHush no longer holds the pause the mute stands for (kept, or the
+    /// Mac slept). It's lifted once the app has been stopped for
     /// `MutedAppState.stopTime`, never while it plays.
     func forgetPause() async {
         guard hush.isMuted else { return }

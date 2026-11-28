@@ -42,6 +42,39 @@ extension PlayerSessionTests {
         #expect(held.handOverStops == 1 && held.stops == 0)
     }
 
+    @MainActor
+    @Test("taken back, a mute kept in place of a kept pause is muted again as kept, never resumed (K1a-1 of 11-27)")
+    func keptMuteTakenBack() async {
+        let bench = Bench()
+        bench.monitorings.findPauses = true
+        let session = await bench.started()
+        bench.monitorings.made[0].send(.playback(.pausedByMonitor))
+        bench.monitorings.made[0].send(.holdsPause(true))
+        bench.monitorings.made[0].send(.mutedInstead(true, kept: true))
+        session.choose(bench.second)
+        await TestWait.until { session.state.health == .ready && !bench.monitorings.of(Players.second).isEmpty }
+        session.choose(bench.first)
+        await TestWait.until { bench.monitorings.of(Players.first).count == 2 && session.state.health == .ready }
+        #expect(bench.monitorings.of(Players.first)[1].starts.first?.mutedBefore == .byTap(whileQuiet: false, kept: true))
+    }
+
+    @MainActor
+    @Test("a pause the chosen player's monitoring holds while no app is counted yet (taken over or back, its resume waiting) counts as held: handed over at a quit, kept as another is chosen (G-2 of 11-27)")
+    func pauseHeldShownIdle() async {
+        let bench = Bench()
+        let session = await bench.started()
+        let monitoring = bench.monitorings.made[0]
+        monitoring.send(.playback(.musicIdle))
+        monitoring.send(.holdsPause(true))
+        #expect(session.isHoldingPause)
+        session.handOverPauses(now: Date())
+        #expect(bench.preferences.pauseHandover?.holdsChosen == true)
+        session.choose(bench.second)
+        #expect(!monitoring.isStopped) // kept, running on to end its pause
+        #expect(session.heldPauses.bundleIDs == [Players.first])
+        await TestWait.until { session.state.health == .ready }
+    }
+
     /// The case R2 covers: resumes held (Add an App's check), the only time
     /// a pause taken over is shown before the apps are counted
     /// (`PlaybackArbiter.mapPlaybackState`), so a player chosen then keeps
@@ -149,6 +182,7 @@ extension PlayerSessionTests {
         held.send(.activeSources([Self.viewer])) // its own: not the session's state
         #expect(session.state.activeSources.isEmpty)
         held.send(.playback(.musicPlaying))
+        held.send(.holdsPause(false))
         await TestWait.until { held.isStopped }
         #expect(!session.isHoldingPause)
     }

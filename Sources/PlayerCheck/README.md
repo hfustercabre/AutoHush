@@ -311,8 +311,9 @@ keys too), clicks, drags, scrolling and gestures. It lets through:
 - the tool's own events, marked in `kCGEventSourceUserData`;
 - the pointer's moves, except during a drag, which they would carry off;
 - clicks on the panel of whoever runs it, AutoHush's or Player Check's (the
-  parent process's windows above the ordinary ones that don't cover a whole
-  display: not the shade it dims the screen with meanwhile), so its Stop
+  parent process's windows at the panel's own levels that don't cover a whole
+  display: not the shade it dims the screen with meanwhile, nor the parent's
+  other floating windows), so its Stop
   works; during a drag, a click there can't reach it without letting go of
   the window, so it's taken as Stop;
 - Escape, which stops the check as Stop does.
@@ -322,7 +323,8 @@ check writes nothing for a minute, it's lifted and the check stops at its
 next step, rather than drag the window with the user's input free. The tap
 runs on a thread of its own and goes with the process, however it ends.
 When the block ends, the modifiers are posted as they are on the keyboard,
-so no app keeps one held. Input other tools post where hardware input
+so no app keeps one held. A stop that comes while a desktop shortcut is posted
+waits for it, then says no modifier is held. Input other tools post where hardware input
 enters (the HID event tap) is blocked too meanwhile; what they post further
 on (the session's event tap, or to one app) never reaches the block. From a
 shell it's off by default: there's no panel there, and Ctrl-C would be
@@ -336,7 +338,8 @@ the window is away from where it was, in a trial, or, with no window to
 move, from the first trial on, the check finishes the step under way (a
 trial plays the app again first; a move; the page read; a wait ends at
 once), then puts the window back and stops; before anything moved, it
-stops at once. Either way the switches it turned on are set back,
+stops at once. A step that hasn't ended a minute after the stop isn't
+waited for any longer: it stops then. Either way the switches it turned on are set back,
 the app that was in front comes back, and a Now Playing shown for a press
 is hidden again.
 

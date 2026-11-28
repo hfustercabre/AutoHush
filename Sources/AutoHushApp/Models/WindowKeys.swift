@@ -15,8 +15,9 @@ import AppKit
 /// In a text field, what's typed stays there: ↓ or Tab leaves it for the controls,
 /// from the first, Shift-Tab for the last, and ↑ stays the field's (the
 /// search is the top). With a
-/// search (the welcome's), a letter typed while a control is lit goes into
-/// it (T1), as one into Add a Web App's address does (N5, 2026-11-06).
+/// search (the welcome's), a letter typed goes into it (T1), as one into
+/// Add a Web App's address does (N5, 2026-11-06), lit or not (K3b-2, the
+/// full check, 2026-11-27).
 /// Tab and Shift-Tab go control by control, a row of several one after
 /// the other (B, 2026-11-09), and into the search too, as macOS's key
 /// loop goes into a field: Shift-Tab from the first control, Tab from the
@@ -132,12 +133,18 @@ final class WindowKeys {
         mainButtons[id] = isEnabled
     }
 
-    /// A letter typed with `focus`: while a control is lit, the search takes
-    /// the keyboard and the highlight goes. The letter itself
-    /// goes on to the window, so into the search.
-    func typed(focus: Focus = .none) {
-        guard focus != .textField, highlight.highlighted != nil, let focusSearch, focusSearch() else { return }
-        highlight.clear()
+    /// A letter typed with `focus`: the search takes the keyboard, lit or
+    /// not, and the highlight goes; the letter itself goes on to the window,
+    /// so into the search. `true` when nothing takes it (no search shows,
+    /// nothing focused): it does nothing, without AppKit's beep, as in the
+    /// menu (K3b-2, the full check, 2026-11-27: 11-11's K3-4 left letters).
+    @discardableResult func typed(focus: Focus = .none) -> Bool {
+        guard focus != .textField else { return false }
+        if let focusSearch, focusSearch() {
+            if highlight.highlighted != nil { highlight.clear() }
+            return false
+        }
+        return focus == .none
     }
 
     /// Whether a key typed `characters` with `modifiers`: something a text

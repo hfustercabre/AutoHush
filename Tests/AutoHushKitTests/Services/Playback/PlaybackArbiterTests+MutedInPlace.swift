@@ -130,6 +130,60 @@ extension PlaybackArbiterTests {
         #expect(await player.pauseCallCount == before + 6)
     }
 
+    @Test("muted, another app starting brings no fade-out nor press of its own: the looks while muted go on, their wait after failed presses kept (K1a-6 of 11-27)")
+    func mutedAnotherAppStarts() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let hearing = Hearing(.heard), scheduler = ManualDebounceScheduler()
+        let arbiter = await mutedForAnotherApp(player, clock: clock, hearing: hearing, mute: mute, published: published, scheduler: scheduler)
+        await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
+        let before = await player.pauseCallCount
+        await nextLook(scheduler, arbiter, clock: clock) // pressed: failed (1), the next press 2 s later
+        #expect(await player.pauseCallCount == before + 1)
+
+        await arbiter.sourceChanged("org.example.other", playing: true)
+        await arbiter.waitUntilIdle()
+        #expect(await player.pauseCallCount == before + 1) // no fade-out and press
+        #expect(mute.muteCount == 1)
+        #expect(published.state == .pausedByMonitor)
+        await nextLook(scheduler, arbiter, clock: clock) // 1 s since: still waits
+        #expect(await player.pauseCallCount == before + 1)
+        await nextLook(scheduler, arbiter, clock: clock) // 2 s: pressed again, quietly
+        #expect(await player.pauseCallCount == before + 2)
+        #expect(mute.unmuteCount == 0)
+    }
+
+    @Test("muted, another app starting doesn't put off the look due: it comes a second after the last one, as it would have")
+    func mutedAnotherAppStartsKeepsLookDue() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let hearing = Hearing(.heard), scheduler = ManualDebounceScheduler(), mutedInstead = Locked<[Bool]>([])
+        let arbiter = await mutedForAnotherApp(player, clock: clock, hearing: hearing, mute: mute, published: published,
+                                        mutedInstead: mutedInstead, scheduler: scheduler)
+        await arbiter.sourceChanged("org.example.other", playing: true)
+        await arbiter.waitUntilIdle()
+        hearing.now = .silent
+        await nextLook(scheduler, arbiter, clock: clock) // the look due since the last one
+        #expect(mutedInstead.value == [true, false]) // looked at: silent, the menu says Paused again
+    }
+
+    @Test("muted, shown as playing while its resume waits for a quiet app, another app starting shows it paused again")
+    func mutedAnotherAppStartsDuringResumeWait() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let hearing = Hearing(.heard), scheduler = ManualDebounceScheduler()
+        let arbiter = await mutedForAnotherApp(player, clock: clock, hearing: hearing, mute: mute, published: published,
+                                        quietAppPlaysAgain: { true }, scheduler: scheduler)
+        let scheduled = scheduler.scheduledDelays.count
+        await arbiter.sourceChanged("org.example.viewer", playing: false) // the resume waits for a quiet app
+        await TestWait.until { scheduler.scheduledDelays.count > scheduled }
+        await arbiter.handlePlayerStateChange(.playing) // the resume decides: shown as it says
+        #expect(published.state == .musicPlaying)
+
+        await arbiter.sourceChanged("org.example.other", playing: true)
+        await arbiter.waitUntilIdle()
+        #expect(published.state == .pausedByMonitor)
+        #expect(mute.unmuteCount == 0)
+        #expect(await player.playCallCount == 0)
+    }
+
     @Test("muted, a player that doesn't state itself (a TV app's trailers) is pressed too: its sound tells")
     func mutedNoStatePressed() async {
         let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()

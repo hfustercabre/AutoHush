@@ -53,6 +53,22 @@ final class Changes: Sendable {
             if wasOn { state.keptOn.insert(attribute) } else { state.switches.append(attribute) }
         }
     }
+    /// Sets a switch on with `set` (whether it took), noted as this tool's
+    /// before it's set, so a stop on another thread meanwhile puts it back
+    /// (K4b-2 of 11-27); no longer noted when it wasn't taken. One that was
+    /// (or may have been) on before (`wasOn`), or noted already, is noted as
+    /// `noteSetOn` notes it, once taken. Whether it took.
+    func setOn(_ attribute: String, wasOn: Bool = false, by set: () -> Bool) -> Bool {
+        let ours = !wasOn && state.withLock { state in
+            guard !state.switches.contains(attribute) else { return false }
+            state.switches.append(attribute)
+            return true
+        }
+        let taken = set()
+        if taken, !ours { noteSetOn(attribute, wasOn: wasOn) }
+        if !taken, ours { noteOff(attribute) }
+        return taken
+    }
     func wasFoundOn(_ attribute: String) -> Bool { state.withLock { $0.keptOn.contains(attribute) } }
     /// The app to bring back to the front, while another was brought forward.
     var frontToRestore: URL? {

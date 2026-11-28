@@ -14,7 +14,7 @@ extension PlaybackArbiterTests {
         func player() async -> any MusicPlayer {
             switch self {
             case .page:
-                let page = MockMutingMusicPlayer(MockMusicPlayer(state: .paused))
+                let page = MockMutingMusicPlayer(.webPage(state: .paused))
                 await page.setMutedForPause(true)
                 return page
             case .mutedApp:
@@ -25,7 +25,7 @@ extension PlaybackArbiterTests {
 
     @Test("a page muted in place of its pause is taken over with its mute, which this arbiter lifts as it shuts down")
     func takenOverWithPagesMute() async {
-        let page = MockMutingMusicPlayer(MockMusicPlayer(state: .paused))
+        let page = MockMutingMusicPlayer(.webPage(state: .paused))
         await page.setMutedForPause(true)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
         #expect(await arbiter.takeOverPause())
@@ -47,7 +47,7 @@ extension PlaybackArbiterTests {
 
     @Test("handing over to a new monitoring of the same player, it leaves the player's own mute to that one, and lifts its own tap's")
     func handingOverLeavesOwnMute() async {
-        let page = MockMutingMusicPlayer(MockMusicPlayer(state: .paused))
+        let page = MockMutingMusicPlayer(.webPage(state: .paused))
         await page.setMutedForPause(true)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
         #expect(await arbiter.takeOverPause())
@@ -96,7 +96,7 @@ extension PlaybackArbiterTests {
         let player = MockMusicPlayer(state: state)
         let mute = FakeMute(), scheduler = ManualDebounceScheduler(), whileQuiet = Locked<[Bool]>([])
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler,
-                                      onStatusUpdate: { if case .mutedInstead(true, let quiet) = $0 { whileQuiet.append(quiet) } },
+                                      onStatusUpdate: { if case .mutedInstead(true, let quiet, _) = $0 { whileQuiet.append(quiet) } },
                                       playerMute: mute)
         #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: true)))
         #expect(mute.muteCount == 1)
@@ -170,7 +170,7 @@ extension PlaybackArbiterTests {
     @Test("found paused or stopped while heard (an ad, its button saying Play) as another object of the app held its pause by its own mute: muted again at once, its pause held by that mute (R1 of 11-27)",
           arguments: [PlayerState.paused, .stopped])
     func adMutedAgain(_ state: PlayerState) async {
-        let mock = MockMusicPlayer(state: state)
+        let mock = MockMusicPlayer.webPage(state: state)
         await mock.setPlaysAnyway(true)
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
@@ -188,7 +188,7 @@ extension PlaybackArbiterTests {
 
     @Test("its quiet pause, pressed as it's taken back, takes for real (the ad over); the site starts again by itself as the apps play: paused again, not left to the user (N2 of 11-27)")
     func pressedPauseStartsAgain() async {
-        let mock = MockMusicPlayer(state: .playing)
+        let mock = MockMusicPlayer.webPage(state: .playing)
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
                                       inputToPlayer: { _ in false })
@@ -204,7 +204,7 @@ extension PlaybackArbiterTests {
 
     @Test("found paused and silent as another object of the app held its pause by its own mute: a real pause, taken over with no mute")
     func silentPauseTakenOver() async {
-        let mock = MockMusicPlayer(state: .paused)
+        let mock = MockMusicPlayer.webPage(state: .paused)
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
         #expect(await arbiter.takeOverPause(mutedBefore: .byPlayer))
@@ -215,7 +215,7 @@ extension PlaybackArbiterTests {
     @Test("stopped, or the Mac asleep, while an ad's page is muted again: its mute is lifted, and nothing is taken over",
           arguments: [false, true])
     func changedWhileAdMuted(asleep: Bool) async {
-        let mock = MockMusicPlayer(state: .paused)
+        let mock = MockMusicPlayer.webPage(state: .paused)
         await mock.setPlaysAnyway(true)
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
@@ -241,7 +241,7 @@ extension PlaybackArbiterTests {
     @Test("its quiet pause muted the page, but no pause is held (it reads as playing, doesn't answer, or the Mac slept): that mute is lifted again, nothing played (R4 of 11-27)",
           arguments: MutedWithoutPause.allCases)
     func pageMuteLeftWithoutPause(_ exit: MutedWithoutPause) async {
-        let mock = MockMusicPlayer(state: .playing)
+        let mock = MockMusicPlayer.webPage(state: .playing)
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
         if exit != .unanswered { await mock.setIgnoredPresses(1) }
@@ -331,5 +331,136 @@ extension PlaybackArbiterTests {
         #expect(await player.quietPauses == 1)
         #expect(mute.unmuteCount == 0)
         #expect(await arbiter.pausedByUs)
+    }
+
+    @Test("a mute kept in place of a kept pause (its real pause refused) tells the app it's kept, so a take-back keeps it too")
+    func keptMuteToldKept() async {
+        let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressIgnored))
+        var configuration = AppConfiguration.testing
+        configuration.resumesPlayback = false
+        let mute = FakeMute(), scheduler = ManualDebounceScheduler(), kept = Locked<[Bool]>([])
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
+                                      onStatusUpdate: { if case .mutedInstead(true, _, let isKept) = $0 { kept.append(isKept) } },
+                                      playerMute: mute)
+        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(kept.value == [false])
+        await scheduler.completeNext() // no app found: its pause kept, its real pause refused
+        await TestWait.until { kept.value.count == 2 }
+        #expect(kept.value.last == true)
+    }
+
+    @Test("taken back, a mute kept in place of a kept pause stays kept: never unmuted once no app is found, its real pause still pressed quietly, shown as paused by AutoHush (K1a-1 of 11-27)")
+    func keptMuteTakenBackStaysKept() async {
+        let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressIgnored))
+        let mute = FakeMute(), scheduler = ManualDebounceScheduler(), states = Locked<[PlaybackState]>([])
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler,
+                                      onStatusUpdate: statuses(playback: { states.append($0) }), playerMute: mute)
+        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false, kept: true)))
+        #expect(mute.muteCount == 1)
+        #expect(await arbiter.keptMuteStands)
+        #expect(states.value.last == .pausedByMonitor) // shown as muted, with Unmute
+
+        await scheduler.completeNext() // its look, not a resume
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 0)
+        #expect(await player.playCallCount == 0)
+        #expect(await player.quietPauses == 1)
+        #expect(await arbiter.keptMuteStands)
+    }
+
+    @Test("taken back with nothing to show it (a player not chosen), a mute kept in place of a kept pause ends as there: unmuted, the user's, never resumed (D2, K1a-1 of 11-27)")
+    func keptMuteTakenBackUnshown() async {
+        let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressIgnored))
+        let mute = FakeMute()
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      playerMute: mute)
+        await arbiter.setKeptMuteShown(false)
+        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false, kept: true)))
+        await arbiter.waitUntilIdle()
+        #expect(mute.muteCount == 1 && mute.unmuteCount == 1)
+        #expect(await !arbiter.pausedByUs)
+        #expect(await player.playCallCount == 0)
+    }
+
+    @Test("taken back by its tap while the page's own mute holds it too: that mute is this arbiter's to lift (K1a-3 of 11-27)")
+    func tapTakeBackOwnsPagesMute() async {
+        let page = MockMutingMusicPlayer(MockMusicPlayer(state: .playing))
+        await page.setMutedForPause(true)
+        let mute = FakeMute()
+        let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      playerMute: mute)
+        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await arbiter.mutedInstead)
+        #expect(await arbiter.heldByMute)
+        await arbiter.shutdown()
+        #expect(await page.releasedMutes == 1)
+    }
+
+    @Test("AntiDot mode turned on while a take-back's tap is made: no tap stays, the player paused for real, still AutoHush's pause (K1a-4 of 11-27)")
+    func antiDotDuringTakeBackTap() async {
+        let player = MockMusicPlayer(state: .playing)
+        let mute = FakeMute(), tapsAllowed = Locked(true)
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      playerMute: mute, tapsAllowed: { tapsAllowed.value })
+        mute.whileMuting = { [arbiter] in
+            tapsAllowed.value = false
+            await arbiter.setTapsAllowed(false)
+        }
+        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(mute.unmuteCount == 1)
+        #expect(await !arbiter.mutedInstead)
+        #expect(await player.uncoveredPauses == 1)
+        #expect(await player.state == .paused)
+        #expect(await arbiter.pausedByUs)
+    }
+
+    @Test("AntiDot mode turned on while a take-back's tap is made, its real pause refused: the tap is lifted, nothing left shown muted, no pause taken over (K1a-4 of 11-27, R1 of its fixes' review)")
+    func antiDotDuringTakeBackTapRefused() async {
+        let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressIgnored))
+        let mute = FakeMute(), tapsAllowed = Locked(true), mutedInstead = Locked<[Bool]>([])
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      onStatusUpdate: statuses(mutedInstead: { mutedInstead.append($0) }),
+                                      playerMute: mute, tapsAllowed: { tapsAllowed.value })
+        mute.whileMuting = { [arbiter] in
+            tapsAllowed.value = false
+            await arbiter.setTapsAllowed(false)
+        }
+        await arbiter.refreshPlaybackState() // seeded as the monitoring starts (`MonitoringPipeline.start`)
+        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        await TestWait.until { mute.unmuteCount == 1 }
+        #expect(await !arbiter.mutedInstead)
+        #expect(await !arbiter.pausedByUs)
+        #expect(mutedInstead.value.last == false)
+    }
+
+    @Test("AntiDot mode turned on while a take-back's tap is made for a kept pause, the page's own mute holding it too: paused, left the user's, that mute no longer this arbiter's (K1a-4 of 11-27, R1 of its fixes' review)")
+    func antiDotDuringKeptTakeBackTap() async {
+        let page = MockMutingMusicPlayer(MockMusicPlayer(state: .playing))
+        await page.setMutedForPause(true)
+        let mute = FakeMute(), tapsAllowed = Locked(true)
+        let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      playerMute: mute, tapsAllowed: { tapsAllowed.value })
+        mute.whileMuting = { [arbiter] in
+            tapsAllowed.value = false
+            await arbiter.setTapsAllowed(false)
+        }
+        await arbiter.refreshPlaybackState() // seeded as the monitoring starts
+        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false, kept: true)))
+        #expect(mute.unmuteCount == 1)
+        #expect(await !arbiter.pausedByUs)
+        #expect(await !arbiter.heldByMute)
+    }
+
+    @Test("taken back as a mute kept in place of a kept pause, a player found paused is the user's: not taken over, never played (K1a-1 of 11-27, R2 of its fixes' review)")
+    func keptMuteTakenBackFoundPaused() async {
+        let player = MockMusicPlayer(state: .paused)
+        let mute = FakeMute(), scheduler = ManualDebounceScheduler()
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler, playerMute: mute)
+        await arbiter.refreshPlaybackState()
+        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false, kept: true)))
+        #expect(await !arbiter.pausedByUs)
+        #expect(mute.muteCount == 0)
+        #expect(scheduler.scheduledDelays.isEmpty) // no resume
+        #expect(await player.playCallCount == 0)
     }
 }

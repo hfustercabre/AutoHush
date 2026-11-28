@@ -26,4 +26,10 @@ struct SafariUITests {
         #expect(closes.last == closed)
         #expect(!closes.dropLast().contains(true))
     }
+
+    @Test("cancelled while the dialog is watched: cancelled once its Cancel was pressed; with no Cancel left to press, it had closed (Add may have been clicked), so a web app is looked for (K4a-1 of 11-27)",
+          arguments: [(true, AddToDockResult.cancelled), (false, .closed)])
+    func cancelResult(_ cancelFound: Bool, _ result: AddToDockResult) {
+        #expect(SafariUI.cancelResult(cancelFound: cancelFound) == result)
+    }
 }

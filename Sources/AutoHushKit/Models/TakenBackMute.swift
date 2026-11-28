@@ -11,8 +11,10 @@ package enum TakenBackMute: Sendable, Equatable {
     /// was made as it was heard while it said it doesn't play
     /// (`mutesHeardWhileQuiet`), so it's muted again whatever it says
     /// (but not running), and its resume only unmutes it, as before (N1 of
-    /// 11-27).
-    case byTap(whileQuiet: Bool)
+    /// 11-27). `kept`: that mute was kept in place of a kept pause, its
+    /// real pause refused (`MuteState.outlastsApps`): it stays kept, never
+    /// resumed (D1, K1a-1 of 11-27).
+    case byTap(whileQuiet: Bool, kept: Bool = false)
     /// It muted itself, and still does (an app added as Mute It Instead, a
     /// page's mute), as another player object of the same app (checked
     /// again): the new object's pause mutes it, found playing; found paused

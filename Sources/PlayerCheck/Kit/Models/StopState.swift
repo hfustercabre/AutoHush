@@ -16,6 +16,7 @@ package final class StopState: Sendable {
     private struct State {
         var inTrial = false, away = false, holding = false
         var requestedAt: Date?
+        var deadlineSet = false
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
@@ -33,6 +34,22 @@ package final class StopState: Sendable {
         state.withLock {
             if $0.requestedAt == nil { $0.requestedAt = Date() }
             return $0.inTrial || $0.away || $0.holding
+        }
+    }
+    /// How long a stop the check is to stop itself for may wait for its
+    /// next step: then the tool ends without it (`stopNow`). A step that
+    /// never ends would otherwise hold a stopped check for good, and
+    /// AutoHush with it: the Mac's output muted, the player held, until the
+    /// tool ends (K4b-3 of 11-27). A trial, a move and the window put back
+    /// take seconds.
+    package static let deadline: TimeInterval = 60
+    /// True once, for the first stop the check is to stop itself for: its
+    /// `deadline` is to be set.
+    package func setsDeadline() -> Bool {
+        state.withLock {
+            guard $0.requestedAt != nil, !$0.deadlineSet else { return false }
+            $0.deadlineSet = true
+            return true
         }
     }
     /// When the first stop came, while the check is to stop itself

@@ -67,6 +67,44 @@ struct KeyHighlightTests {
         #expect(keyboard.highlighted == nil && keyboard.revealed == nil)
     }
 
+    @Test("a control registered again with no frame reported takes the one it had as it left; a frame told meanwhile wins (K3b-4)")
+    func frameKeptWhileRemoved() {
+        let keyboard = KeyHighlight()
+        let row = UUID(), other = UUID()
+        let frame = CGRect(x: 0, y: 120, width: 300, height: 30)
+        for id in [row, other] {
+            _ = keyboard.light(id) // as its view draws it
+            keyboard.register(id, .init())
+            keyboard.update(id, frame: frame)
+            keyboard.remove(id)
+        }
+        keyboard.register(row, .init()) // shown again where it was: SwiftUI tells no frame
+        #expect(keyboard.controls[row]?.frame == frame)
+        let moved = CGRect(x: 0, y: 300, width: 300, height: 30)
+        keyboard.update(other, frame: moved) // told before it registers
+        keyboard.register(other, .init())
+        #expect(keyboard.controls[other]?.frame == moved)
+    }
+
+    @Test("each key's arrival asks again to scroll it into view, on the control lit already too; the pointer's never does (K3b-3)")
+    func revealAsksAgain() {
+        let keyboard = KeyHighlight()
+        let first = control(keyboard, 0, 0)
+        let last = control(keyboard, 0, 100)
+        keyboard.jump(.first)
+        let asked = keyboard.reveal
+        #expect(asked?.id == first)
+        keyboard.jump(.first) // Home again: the same control, asked again
+        #expect(keyboard.reveal?.id == first && keyboard.reveal != asked)
+        let again = keyboard.reveal
+        keyboard.hover(last, true) // the pointer: nothing to scroll
+        #expect(keyboard.highlighted == last && keyboard.reveal == again)
+        keyboard.clear()
+        #expect(keyboard.reveal == nil)
+        keyboard.jump(.first) // after a clear, never the same request as one before
+        #expect(keyboard.reveal?.id == first && keyboard.reveal != asked && keyboard.reveal != again)
+    }
+
     @Test("↓ and ↑ go row by row: from a row of one to a row's first, from a row of several to the nearest; ← and → move along a row, stopping at its ends")
     func rows() throws {
         let keyboard = MenuLikeRows.make()

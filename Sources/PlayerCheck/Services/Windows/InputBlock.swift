@@ -128,6 +128,34 @@ final class InputBlock: @unchecked Sendable {
         return true
     }
 
+    /// Held while a desktop shortcut's keys are posted (`WindowStates`):
+    /// its modifiers go down, then up, and a stop waits for that.
+    static let shortcutPosting = NSLock()
+
+    /// As a stop ends the process, from any thread: no desktop shortcut's
+    /// modifier left down. A stop that isn't held back (the window not away
+    /// yet: a desktop switched to before the trip, the block not on) can
+    /// come between a shortcut's Control down and its up, and the posted
+    /// Control would stay down: every later click a Control-click (K4b-1 of
+    /// 11-27). It waits up to 1 s for the shortcut to end, then says no
+    /// modifier is held (no flags: the system's state would still carry the
+    /// posted one); and keeps the lock, so none starts before the process
+    /// ends.
+    static func releaseModifiers() {
+        guard !shortcutPosting.try() else { return }
+        _ = shortcutPosting.lock(before: Date().addingTimeInterval(1))
+        modifiersReleased()?.post(tap: .cghidEventTap)
+    }
+
+    /// The event that says no modifier is held, marked as this tool's.
+    static func modifiersReleased() -> CGEvent? {
+        let event = CGEvent(keyboardEventSource: CGEventSource(stateID: .hidSystemState), virtualKey: 59, keyDown: false)
+        event?.type = .flagsChanged
+        event?.flags = []
+        event?.setIntegerValueField(.eventSourceUserData, value: marker)
+        return event
+    }
+
     private enum Verdict { case pass, drop, stop(String) }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -171,7 +199,7 @@ final class InputBlock: @unchecked Sendable {
             tell(line)
             // As the stop signals' handler: while the window is away (the
             // whole block), the check stops itself and puts it back.
-            if !stopState.request() { stopNow(CheckExitStatus.stop) }
+            if !requestStop() { stopNow(CheckExitStatus.stop) }
             return nil
         }
     }
@@ -199,7 +227,7 @@ final class InputBlock: @unchecked Sendable {
         if let why, end() {
             tell("  mouse and keyboard free again: \(why)")
             // Back, it would drag the window with their input free: it stops (and puts it back) instead.
-            _ = stopState.request()
+            _ = requestStop()
         }
     }
 

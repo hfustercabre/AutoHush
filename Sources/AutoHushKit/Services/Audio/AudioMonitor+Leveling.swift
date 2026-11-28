@@ -37,7 +37,9 @@ extension AudioMonitor {
             if !paused, let apps = self.resumeLevel.appsLevel {
                 Self.levelLogger.info("[level] the apps’ loudness during the pause: \(Self.dBFS(apps), privacy: .public) dBFS")
             }
-            self.resumeLevel.setMusicPaused(paused, at: self.clock())
+            // Told once the pause is pressed: the fade-out before it left out.
+            self.resumeLevel.setMusicPaused(paused, at: self.clock(),
+                                            fadeOutTail: self.configuration.fadeOutDuration + self.configuration.activeSampleInterval)
             if paused, let reference = self.resumeLevel.reference {
                 Self.levelLogger.info("[level] the music’s loudness at the pause: \(Self.dBFS(reference), privacy: .public) dBFS")
             }

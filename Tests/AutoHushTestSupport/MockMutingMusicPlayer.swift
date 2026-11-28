@@ -2,7 +2,9 @@ import Foundation
 import AutoHushKit
 
 /// A `MockMusicPlayer` that taps its own sound, as a web app does: it mutes
-/// itself through a tap, which `allowTaps` turns off.
+/// itself through a tap, which `allowTaps` turns off. Every other member is
+/// its mock's, so what a test sets there (it checks its presses, it can't
+/// fade, as the real muting players) holds for it too (T-2 of 2026-11-27).
 package actor MockMutingMusicPlayer: MutingMusicPlayer {
     package let mock: MockMusicPlayer
     private let tapsAllowed = Locked(true)
@@ -14,6 +16,18 @@ package actor MockMutingMusicPlayer: MutingMusicPlayer {
     package nonisolated var bundleID: String { mock.bundleID }
     package nonisolated var name: String { mock.name }
     package nonisolated var stateReportDelay: TimeInterval { mock.stateReportDelay }
+    package nonisolated var iconPlaceholder: PlayerIconPlaceholder? { mock.iconPlaceholder }
+    package nonisolated var controlPermission: Permission { mock.controlPermission }
+    package nonisolated var kind: MusicPlayerKind { mock.kind }
+    package nonisolated var installedURL: URL? { mock.installedURL }
+    package nonisolated var isUntested: Bool { mock.isUntested }
+    package nonisolated var ownWordsRead: Bool? { mock.ownWordsRead }
+    package nonisolated var checksItsPresses: Bool { mock.checksItsPresses }
+    package nonisolated var volumeCurve: VolumeCurve { mock.volumeCurve }
+    package nonisolated var canFade: Bool { mock.canFade }
+    package nonisolated var releasesOnQuit: Bool { mock.releasesOnQuit }
+    package nonisolated var pausesByMuting: Bool { mock.pausesByMuting }
+    package nonisolated var needsAudioLevels: Bool { mock.needsAudioLevels }
     package nonisolated var tapsAreAllowed: Bool { tapsAllowed.value }
 
     package nonisolated func allowTaps(_ allowed: Bool) { tapsAllowed.value = allowed }
@@ -45,6 +59,14 @@ package actor MockMutingMusicPlayer: MutingMusicPlayer {
     package func playerState() async -> PlayerState { await mock.playerState() }
     package func pause() async throws { try await mock.pause() }
     package func play() async throws { try await mock.play() }
+    package func statesItself() async -> Bool { await mock.statesItself() }
+    package func pauseQuietly() async throws { try await mock.pauseQuietly() }
+    package func pauseUncovered() async throws { try await mock.pauseUncovered() }
+    package func release() async { await mock.release() }
+    // Through the protocol: called on the mock itself from here, Swift
+    // picks the protocol's `async` defaults over its own plain ones.
+    package func needsReopen() async -> Bool { await (mock as any MusicPlayer).needsReopen() }
+    package func reopen() async -> Bool { await (mock as any MusicPlayer).reopen() }
     package func volume() async -> Int? { await mock.volume() }
     package func setVolume(_ volume: Int) async throws { try await mock.setVolume(volume) }
 

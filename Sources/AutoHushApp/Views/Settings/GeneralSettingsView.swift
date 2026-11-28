@@ -52,6 +52,13 @@ struct GeneralSettingsView: View {
         }
     }
 
+    /// The media player's button: its word, and what VoiceOver hears, as
+    /// the menu's card and Diagnostics say it (A-7, the full check,
+    /// 2026-11-27: "Change…" alone).
+    static func playerButton(hasPlayer: Bool) -> (title: String, spoken: String) {
+        hasPlayer ? (ChooseText.change, CardPlayerRow.changeTitle) : (ChooseText.choose, CardPlayerRow.chooseTitle)
+    }
+
     /// The chosen player with what it's doing (with Reopen, Unmute or Learn
     /// Controls…, as the menu's card has them) and what works, and Change…
     /// (Choose… while none is chosen), which shows the Media Player page;
@@ -87,13 +94,17 @@ struct GeneralSettingsView: View {
                 Spacer(minLength: 8)
                 // Pressed by a key or VoiceOver, the new page's first control
                 // lights up, VoiceOver's cursor with it (N8, 2026-11-06).
+                let button = Self.playerButton(hasPlayer: model.chosenPlayer != nil)
                 Button {
                     model.showPage(.mediaPlayer, byKeyboard: keyboard?.isPressing == true || voiceOver.isOn())
                 } label: {
-                    Text(verbatim: model.chosenPlayer == nil ? ChooseText.choose : ChooseText.change)
+                    Text(verbatim: button.title)
                 }
                 .buttonStyle(.chip)
                 .fixedSize()
+                .accessibilityLabel(Text(verbatim: button.spoken))
+                // Voice Control matches the word shown, too.
+                .accessibilityInputLabels([Text(verbatim: button.title)])
             }
             // What the chosen player needs and lacks, and the way to allow it.
             ControlPermissionNote(model: model)

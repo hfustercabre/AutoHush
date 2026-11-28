@@ -25,6 +25,10 @@ struct MenuPlayerList: Equatable {
         let accessibilityLabel: String
         /// Added with Add an App: with Option held, its row removes it.
         var isRemovable: Bool { option.kind == .checkedApp }
+        /// Why it's dimmed, in its caption, help tag and VoiceOver hint;
+        /// none while its row removes it, enabled and doing something else
+        /// (K3a-2, the full check, 2026-11-27).
+        func reason(optionHeld: Bool) -> String? { optionHeld && isRemovable ? nil : help }
 
         var id: String { option.bundleID }
     }

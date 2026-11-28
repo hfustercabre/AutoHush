@@ -185,22 +185,23 @@ struct WindowKeysTests {
         #expect(keys.highlight.highlighted == tiles[1])
     }
 
-    @Test("a letter typed while something is lit goes to the search, the highlight let go (T1); not without one lit, a search or in a field")
+    @Test("a letter typed goes to the search, lit or not, the highlight let go (T1, K3b-2); not in a field; with no search, nothing focused, it's taken, so AppKit doesn't beep (K3b-2)")
     func typing() {
         let log = CallLog()
         let (keys, tiles, _) = makeKeys(log: log)
-        keys.typed() // no search: nothing
+        #expect(keys.typed()) // no search: taken, nothing typed, no beep
+        #expect(!keys.typed(focus: .control)) // the focused control's
         keys.focusSearch = { log.calls.append("search"); return true }
-        keys.typed() // nothing lit: the letter is the window's
+        #expect(!keys.typed()) // nothing lit: into the search all the same, the letter going on to it
         keys.handle(.down)
-        keys.typed(focus: .textField) // already typing
+        #expect(!keys.typed(focus: .textField)) // already typing: the field's
         #expect(keys.highlight.highlighted == tiles[0])
-        keys.typed()
+        #expect(!keys.typed())
         #expect(keys.highlight.highlighted == nil)
         // Then ↓ from the search: into the tiles again.
         #expect(keys.handle(.down, focus: .textField))
         #expect(keys.highlight.highlighted == tiles[0])
-        #expect(log.calls == ["drop focus", "search", "drop focus"])
+        #expect(log.calls == ["search", "drop focus", "search", "drop focus"])
     }
 
     @Test("Delete with nothing lit to remove does nothing, without a beep; a focused control gets it (K3-4 of 11-11)")
@@ -226,7 +227,7 @@ struct WindowKeysTests {
         let (keys, tiles, _) = makeKeys(log: log)
         keys.focusSearch = { false }
         keys.handle(.down)
-        keys.typed()
+        #expect(keys.typed()) // taken: nothing to type it into, no beep (K3b-2)
         #expect(keys.highlight.highlighted == tiles[0])
     }
 

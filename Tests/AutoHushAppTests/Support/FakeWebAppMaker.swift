@@ -66,7 +66,7 @@ final class FakeWebAppMaker: WebAppMaking, @unchecked Sendable {
         if !made.alreadyThere {
             onStep(.readyToAdd(site: address))
             guard await confirmAdd() else {
-                await endAfterCancel?.wait()
+                await endAfterCancel?.waitThroughCancel()
                 lock.withLock { _wasCancelled = true }
                 throw CancellationError()
             }

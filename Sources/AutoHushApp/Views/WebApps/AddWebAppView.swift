@@ -98,9 +98,11 @@ struct AddWebAppView: View {
                     .disabled(!model.canContinue || needsAccessibility)
             }
         }
-        // VoiceOver hears why the last try failed, as it shows under the field.
+        // VoiceOver hears why the last try failed, as it shows under the
+        // field, at high priority: the field enabled again mustn't cut it
+        // off (K3a-1, the full check, 2026-11-27).
         .onChange(of: model.problemText) { _, problem in
-            if let problem { AccessibilityNotification.Announcement(problem).post() }
+            if let problem { postStepAnnouncement(problem) }
         }
         // And why Continue waits, as the window opens and when it starts to.
         .announcesCurrentStep(needsAccessibility ? Self.accessibilityNeeded : nil, atOnce: true)

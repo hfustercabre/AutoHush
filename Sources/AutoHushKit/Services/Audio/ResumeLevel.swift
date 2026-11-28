@@ -5,8 +5,10 @@ import Foundation
 /// Mac's volume lowered by as much (`SystemVolumeLeveler`).
 ///
 /// The music's loudness is its level just before AutoHush paused it: the
-/// loudest second of the last few it was heard (`musicWindow`), so the
-/// fade-out before the pause doesn't count. The apps' is their average
+/// loudest second of the last few it was heard (`musicWindow`), its
+/// fade-out left out (`setMusicPaused`): it's measured only once another
+/// app plays, so as little as half a second of it may come before the
+/// fade (K1b-1 of 11-27). The apps' is their average
 /// level (root mean square) while heard during the pause, together, calls
 /// (an app playing with its microphone on) left out: a voice says little
 /// about how loud music should be.
@@ -39,8 +41,11 @@ struct ResumeLevel {
     }
 
     /// The music was paused by AutoHush (its loudness just before then is
-    /// the reference), or isn't any more (everything is forgotten).
-    mutating func setMusicPaused(_ paused: Bool, at now: Date) {
+    /// the reference), or isn't any more (everything is forgotten). `tail`:
+    /// how long before the last look it was heard in its fade-out may have
+    /// begun (the fade-out's length and a look's), left out; with nothing
+    /// heard before then, its loudest look counts.
+    mutating func setMusicPaused(_ paused: Bool, at now: Date, fadeOutTail tail: TimeInterval = 0) {
         guard paused else {
             reference = nil
             appsPower = 0
@@ -49,11 +54,13 @@ struct ResumeLevel {
         }
         guard reference == nil else { return }
         let recent = music.filter { now.timeIntervalSince($0.at) <= Self.musicWindow }
-        // The loudest stretch: the fade-out before the pause is quieter.
-        reference = recent.map { start in
-            let stretch = recent.filter { $0.at >= start.at && $0.at.timeIntervalSince(start.at) < Self.musicStretch }
+        let fadeBegan = recent.last.map { $0.at.addingTimeInterval(-tail) } ?? now
+        let before = recent.filter { $0.at <= fadeBegan }
+        // The loudest stretch before the fade-out.
+        reference = before.map { start in
+            let stretch = before.filter { $0.at >= start.at && $0.at.timeIntervalSince(start.at) < Self.musicStretch }
             return Self.mean(stretch.map(\.rms))
-        }.max()
+        }.max() ?? recent.map(\.rms).max()
         music.removeAll()
     }
 

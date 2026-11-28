@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Scrolls the arrow keys' highlight into view as it moves
-/// (`KeyHighlight.revealed`): every Settings page, About's too (R7, the full
+/// Scrolls the arrow keys' highlight into view as it moves, and as a key
+/// lights the control it's on again (`KeyHighlight.reveal`): every Settings page, About's too (R7, the full
 /// check, 2026-10-27: written on each before), and what scrolls in the menu
 /// and its side window (`MenuScrollArea`), which scroll without animating;
 /// none does with Reduce Motion on (A11, 2026-11-01), as the menu's panel
@@ -14,12 +14,12 @@ struct RevealsKeyHighlight: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     func body(content: Content) -> some View {
-        content.measuresHighlightPage().onChange(of: keyboard?.revealed) { _, revealed in
-            guard let revealed else { return }
+        content.measuresHighlightPage().onChange(of: keyboard?.reveal) { _, reveal in
+            guard let reveal else { return }
             if animated, !reducesMotion {
-                withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo(revealed) }
+                withAnimation(.easeOut(duration: 0.15)) { scroller.scrollTo(reveal.id) }
             } else {
-                scroller.scrollTo(revealed)
+                scroller.scrollTo(reveal.id)
             }
         }
     }

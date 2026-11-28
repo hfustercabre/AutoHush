@@ -147,11 +147,12 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// AutoHush's mute of the player during its pause (`PlayerMuting`),
     /// lifted in one place (`endPauseMute`); the app is told whether it's
     /// muted in place of the pause, and whether so while it said it
-    /// doesn't play (for a pause taken back: `TakenBackMute.byTap`).
+    /// doesn't play, or kept (for a pause taken back: `TakenBackMute.byTap`).
     var mute = MuteState() {
         didSet {
-            if mutedInstead != oldValue.isInsteadOfPause || mute.isInsteadWhileQuiet != oldValue.isInsteadWhileQuiet {
-                onStatusUpdate(.mutedInstead(mutedInstead, whileQuiet: mute.isInsteadWhileQuiet))
+            if mutedInstead != oldValue.isInsteadOfPause || mute.isInsteadWhileQuiet != oldValue.isInsteadWhileQuiet
+                || mute.isInsteadKept != oldValue.isInsteadKept {
+                onStatusUpdate(.mutedInstead(mutedInstead, whileQuiet: mute.isInsteadWhileQuiet, kept: mute.isInsteadKept))
             }
         }
     }

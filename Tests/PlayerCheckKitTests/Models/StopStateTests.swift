@@ -35,4 +35,15 @@ struct StopStateTests {
         test.setHolding(false)
         #expect(!test.request())
     }
+
+    @Test("a stop the check is to stop itself for sets its deadline once, so a step that never ends can't hold it; nothing before a stop came (K4b-3 of 11-27)")
+    func deadlineOnce() {
+        let state = StopState()
+        #expect(!state.setsDeadline()) // no stop yet
+        state.setInTrial(true)
+        #expect(state.request())
+        #expect(state.setsDeadline())
+        #expect(state.request() && !state.setsDeadline()) // a second stop: the first one's deadline stands
+        #expect(StopState.deadline > 0 && StopState.deadline <= 60)
+    }
 }

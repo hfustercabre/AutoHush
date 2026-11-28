@@ -130,6 +130,9 @@ typealias WindowState = CheckResult.WindowState
     /// events stay in the system's keyboard state: without the release,
     /// every later click is a Control-click, which can't drag a window.
     private static func moveSpace(right: Bool) {
+        // A stop waits for the modifiers' release (`InputBlock.releaseModifiers`).
+        InputBlock.shortcutPosting.lock()
+        defer { InputBlock.shortcutPosting.unlock() }
         let keys = DesktopShortcuts.keys(right: right)
         let source = CGEventSource(stateID: .hidSystemState)
         let modifiers = modifierKeys.filter { keys.flags.contains($0.flag) }

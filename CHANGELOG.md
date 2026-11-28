@@ -9,8 +9,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **A player paused by muting** stays quiet when you choose it again, use
-  Check Again, or give a permission back.
+- **A player paused by muting** stays quiet when you choose it again or use
+  Check Again.
 - **A player you stop** while AutoHush mutes it stays stopped.
 - **The music pauses from its low volume** when another app starts just as
   it was fading back in, instead of coming back up for a moment.
@@ -19,6 +19,27 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Tab into the players' search** always puts the caret in it.
 - **Right-to-left languages:** ↓ and Home start a row at its first control
   in reading order, as Tab does.
+- **A player kept muted** after the other apps stopped stays muted when you
+  choose it again or use Check Again.
+- **A muted player** is no longer faded and pressed again each time another
+  app starts.
+- **A previous player AutoHush played again** after quitting or updating
+  is no longer paused by the next app, and choosing players in quick
+  succession keeps a pause.
+- **Level the volume** no longer lowers too much after a short burst of
+  music, and never lowers to 0 %.
+- **Typed letters** no longer beep in AutoHush's windows; Home and End
+  scroll the lit row into view.
+- **Add a Web App:** cancelling right after Safari's Add takes the web app
+  away again.
+- **QuickTime Player:** a movie opened or closed during a pause no longer
+  mixes up which one to play again.
+- **Add an App's check:** Stop leaves the keyboard and the app's page as
+  they were, and AutoHush's other windows take no clicks while it runs.
+- **VoiceOver** says what the menu's app switches do and About's version,
+  and the check's requests are no longer cut off.
+- **Contrast:** Settings' version line and the warning badges are easier to
+  read.
 
 ## [1.4.6] — 2026-11-23
 

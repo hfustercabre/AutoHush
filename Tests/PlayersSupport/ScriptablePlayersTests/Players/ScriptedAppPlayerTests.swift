@@ -187,6 +187,29 @@ struct ScriptedAppPlayerTests {
         #expect(await quickTime.playerState() == .paused)
     }
 
+    @Test("by its documents: their names and playing flags are paired only from reads that agree; a document brought to front between them is read again, so the pause goes to the one playing (K4a-3 of 11-27)")
+    func documentsReadAgainUntilTheyAgree() async throws {
+        let app = FakeScriptedApp {
+            $0.documents = [("Song A", false), ("Song B", true)]
+            $0.documentsAfterNamesRead = [[("Song B", true), ("Song A", false)]] // Song B brought to front after the first names read
+        }
+        let quickTime = player(Self.documentsSetup, app: app)
+        try await quickTime.pause()
+        #expect(app.commands == ["jukePaus Song B"])
+    }
+
+    @Test("by its documents: reads that never agree (they keep changing) are no answer, and nothing is sent (K4a-3 of 11-27)")
+    func documentsThatKeepChanging() async {
+        let app = FakeScriptedApp {
+            $0.documents = [("Song A", false), ("Song B", true)]
+            // Their order flips at each read of their names.
+            $0.documentsAfterNamesRead = (0..<12).map { $0.isMultiple(of: 2) ? [("Song B", true), ("Song A", false)] : [("Song A", false), ("Song B", true)] }
+        }
+        let quickTime = player(Self.documentsSetup, app: app)
+        await #expect(throws: MusicPlayerError.playerNotResponding) { try await quickTime.pause() }
+        #expect(app.commands.isEmpty)
+    }
+
     @Test("by its documents: a play goes back to those it paused still open, never to another (the front one)")
     func playsWhatItPaused() async throws {
         let app = documentsApp()

@@ -22,7 +22,9 @@ struct CopyButton: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         copied.show()
-        AccessibilityNotification.Announcement(Self.copiedText).post()
+        // Through AppKit, as the windows' other announcements (K3a-1, the
+        // full check, 2026-11-27); after what VoiceOver says of the click.
+        postAnnouncement(Self.copiedText, priority: .medium)
     }
 
     /// Said on the button for a moment after a click.

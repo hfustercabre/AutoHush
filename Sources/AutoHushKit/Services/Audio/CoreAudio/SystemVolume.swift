@@ -81,7 +81,8 @@ package struct CoreAudioSystemVolume: SystemVolumeControlling {
                 scalars[element] = value
             }
         }
-        guard let element = scalars.keys.first else { return nil }
+        // The range of the same control each time: the lowest element (K1b-5 of 11-27).
+        guard let element = scalars.keys.min() else { return nil }
         let range = CoreAudioProperty.value(kAudioDevicePropertyVolumeRangeDecibels, of: device, scope: kAudioDevicePropertyScopeOutput,
                                             element: element, initial: AudioValueRange())
         let lowest = range.map { Float($0.mMinimum) }.flatMap { $0.isFinite ? $0 : nil } ?? -96

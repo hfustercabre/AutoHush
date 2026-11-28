@@ -477,6 +477,10 @@ final class WindowTitleTests {
         #expect(key(48, [])) // Levels
         #expect(key(124, [])) // →: Problems Only
         #expect(logs.model.levels == .problems)
+        // A letter with nothing focused: nothing, without a beep (K3b-2).
+        window.makeFirstResponder(nil)
+        #expect(logs.handleKey(0, flags: [], characters: "a", windowNumber: window.windowNumber))
+        #expect(!logs.handleKey(0, flags: .command, characters: "a", windowNumber: window.windowNumber))
     }
 
     @Test("following new entries, a line that comes as the oldest goes (24 hours on), the count unchanged, is scrolled to all the same (app-views-1)")
@@ -541,7 +545,7 @@ final class WindowTitleTests {
         func checkPanel() async throws {
             let (world, model, sut, panel) = try await panelShown()
             #expect(panel.isVisible && panel.styleMask.contains(.nonactivatingPanel) && !panel.canBecomeKey)
-            #expect(panel.collectionBehavior.contains(.canJoinAllSpaces) && panel.level == .floating)
+            #expect(panel.collectionBehavior.contains(.canJoinAllSpaces) && panel.level == CheckPanelController.floatingLevel)
             let corner = NSScreen.screens.first?.visibleFrame ?? .zero // the main display's, above the Dock
             #expect(abs(panel.frame.maxX - (corner.maxX - 16)) <= 1 && abs(panel.frame.minY - (corner.minY + 16)) <= 1)
             sut.hide()
@@ -559,7 +563,7 @@ final class WindowTitleTests {
             #expect(shades.allSatisfy { $0.ignoresMouseEvents && $0.collectionBehavior.contains(.canJoinAllSpaces) && $0.level.rawValue < panel.level.rawValue })
             world.report?(CheckReportLine.free)
             // Undimmed at once, then they fade out and go.
-            await TestWait.until { panel.level == .floating && sut.shades.isEmpty }
+            await TestWait.until { panel.level == CheckPanelController.floatingLevel && sut.shades.isEmpty }
             await TestWait.until { !shades.contains(where: \.isVisible) }
             sut.hide()
             await endCheck(world, model)

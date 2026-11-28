@@ -94,4 +94,63 @@ struct AddAppViewTests {
         }
         #expect(model.state(of: .use) == (worked ? .current : .failed) && draws(model))
     }
+
+    /// A step that went wrong, as the model leaves it (B-6 of 2026-11-27:
+    /// no test drew these).
+    enum Failure: CaseIterable {
+        case appNotFound, appQuit, appQuitWithResult, didNotPlay, noWindow, waitsForWindow
+        case stopped, checkFailed, checkFailedAppGone, stopping
+    }
+
+    @Test("the Play and Check steps draw each way they go wrong: the app gone (Change…), quit (Open, with Back to Result), not played or no window (Try Again), the check stopped (Check Again), failed (Show Log) or failed with the app gone (Change…), and Stop pressed",
+          arguments: Failure.allCases)
+    func failedSteps(_ failure: Failure) async {
+        let world = World()
+        world.hasLog = true
+        let model = await AddAppModel.ready(on: world)
+        defer { model.windowClosed() }
+        let kept = KeptCheck(app: world.apps[0], result: CheckResult(ways: [CheckResult.WayResult(kind: .menu, mark: .works)], setup: nil),
+                             at: world.now)
+        switch failure {
+        case .appNotFound:
+            model.stage = .playTimedOut
+            model.appQuit = true
+            model.appNotFound = true
+        case .appQuit:
+            model.stage = .playTimedOut
+            model.appQuit = true
+        case .appQuitWithResult:
+            model.stage = .playTimedOut
+            model.appQuit = true
+            model.checkAgainState = AddAppModel.CheckAgainState(resultBefore: kept, waitsForWindow: false)
+        case .didNotPlay:
+            model.stage = .playTimedOut
+        case .noWindow:
+            model.stage = .playTimedOut
+            model.checkAgainState = AddAppModel.CheckAgainState(resultBefore: kept, waitsForWindow: true, windowMissing: true)
+        case .waitsForWindow:
+            model.stage = .waitingToPlay(since: world.now)
+            model.checkAgainState = AddAppModel.CheckAgainState(resultBefore: kept, waitsForWindow: true, windowMissing: true)
+        case .stopped:
+            model.stage = .stopped
+        case .checkFailed:
+            model.stage = .failed
+            model.failureReason = .other
+        case .checkFailedAppGone:
+            model.stage = .failed
+            model.failureReason = .appNotFound
+        case .stopping:
+            model.stage = .checking
+            model.isStopping = true
+        }
+        let step: AddAppModel.Step = switch failure {
+        case .appNotFound, .appQuit, .appQuitWithResult, .didNotPlay, .noWindow, .waitsForWindow: .play
+        default: .check
+        }
+        #expect(model.currentStep == step)
+        #expect(model.state(of: step) == (failure == .waitsForWindow || failure == .stopping ? .current : .failed))
+        if failure == .appQuitWithResult || failure == .noWindow { #expect(model.canGoBackToResult) }
+        #expect(draws(model))
+    }
 }
+

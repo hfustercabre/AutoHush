@@ -118,7 +118,7 @@ final class WebAppControl: @unchecked Sendable {
         case pressFailed
         /// Its button said it was paused while it could be heard (an ad).
         case playsAnyway
-        /// AutoHush no longer holds the pause (the Mac slept): lifted once
+        /// AutoHush no longer holds the pause (kept, or the Mac slept): lifted once
         /// the page is paused for real, or silent.
         case forgotten
     }
@@ -319,8 +319,8 @@ final class WebAppControl: @unchecked Sendable {
         return mute(pid: pid, reason: .playsAnyway)
     }
 
-    /// AutoHush no longer holds the pause a mute stands in for (the Mac
-    /// slept): the web app stays muted only until it's paused for real, or
+    /// AutoHush no longer holds the pause a mute stands in for (kept, or
+    /// the Mac slept): the web app stays muted only until it's paused for real, or
     /// silent, and isn't played again.
     func forgetPause() {
         guard let muted else { return }

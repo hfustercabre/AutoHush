@@ -4,7 +4,8 @@ import AutoHushKit
 /// An app with sound and a switch for whether it pauses your player, as
 /// Playing Now and the ignored apps' side window list them: its icon, its
 /// name and what it does now (`MenuSwitchRow`); one stop for VoiceOver, the
-/// switch named by the app, what it does its hint.
+/// switch named by the app, what it does its hint (its help tag's words
+/// in it too: `Words.hint`).
 struct SourceSwitchRow: View {
     let model: StatusMenuModel
     let source: AudioSource
@@ -40,7 +41,7 @@ struct SourceSwitchRow: View {
                                playsNow: playsNow, saysIgnoredShortly: saysIgnoredShortly)
         return MenuSwitchRow(isOn: Binding(get: { !model.status.isIgnored(source.id) },
                                            set: { model.perform(.setIgnored(source, !$0)) }),
-                             label: Text(verbatim: source.name), hint: Text(verbatim: words.hint)) {
+                             label: Text(verbatim: source.name), hint: Text(verbatim: words.hint), help: words.help) {
             Image(nsImage: AppIcon.image(for: source, players: model.status.playerOptions, size: 20))
                 .resizable()
                 .frame(width: 20, height: 20)
@@ -52,6 +53,5 @@ struct SourceSwitchRow: View {
                     .foregroundStyle(.appSecondary)
             }
         }
-        .help(words.help.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
     }
 }

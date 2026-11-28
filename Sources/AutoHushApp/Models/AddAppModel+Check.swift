@@ -45,6 +45,10 @@ extension AddAppModel {
         stage = .checking
         Task { [weak self] in
             if let ending = self?.endingRun { _ = await ending.waitForEnd() }
+            // As they are now, which the check's muting follows, as the helper
+            // reads them: Audio Recording may have been turned off since the
+            // Allow step (K4b-4 of 11-27).
+            if let self, let traits = self.traits { await self.refreshPermissions(for: app, scriptable: traits.scriptable) }
             // Stopped and started again meanwhile, on another app: that Start checks it.
             guard let self, self.stage == .checking, self.windowIsOpen, self.run == nil, self.chosen == app else { return }
             guard let run = self.helper?.startCheck(app, taps: !self.antiDot, onLine: { [weak self] line in self?.progress.add(line) }) else {

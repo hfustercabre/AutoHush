@@ -7,17 +7,6 @@ import PlayerCheckKit
 extension AddAppView {
     // MARK: - Each step's lines and buttons
 
-    /// Change…: once the check has run, it asks first, in a sheet on this window.
-    private func changeApp() {
-        guard model.changeAppForgetsCheck else { return model.changeApp() }
-        let alert = PlayerAlerts.changeApp(appName ?? "")
-        if let window = NSApp.keyWindow {
-            alert.beginSheetModal(for: window) { [model] in if $0 == .alertFirstButtonReturn { model.changeApp() } }
-        } else if InfoAlert.runInFront(alert) == .alertFirstButtonReturn {
-            model.changeApp()
-        }
-    }
-
     @ViewBuilder func chooseStep(_ state: StepState, busy: Bool) -> some View {
         switch state {
         case .done:

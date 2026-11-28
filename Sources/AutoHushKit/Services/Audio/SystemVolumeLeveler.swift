@@ -10,7 +10,8 @@ import Foundation
 /// when the music's monitoring started over while it played).
 package protocol ResumeLeveling: AnyObject, Sendable {
     /// Just before the music resumes: lowers the volume by `decibels`
-    /// (below 0), nothing playing yet, so it isn't heard, unless it was
+    /// (below 0), never below one volume-key step (a control there already
+    /// is left as it is), nothing playing yet, so it isn't heard, unless it was
     /// lowered already since the music last paused, or tried on an output
     /// whose volume then went up or too far and was put back (a try again,
     /// or another monitoring resuming for the same quiet). Nothing happens
@@ -81,6 +82,7 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
                 return
             }
             var targets: [AudioObjectPropertyElement: Float] = [:]
+            var atLowestStep = false
             for (element, now) in scalars {
                 guard let level = volume.decibels(at: now, element: element, of: device, in: current, tolerance: Self.scaleTolerance),
                       let target = volume.scalar(forDecibels: max(current.lowest, level + decibels), element: element, of: device),
@@ -90,10 +92,12 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
                         : "[level] the output’s volume and its decibels don’t match: the music resumes as it was")
                     return
                 }
-                if target < now { targets[element] = max(0, target) }
+                // Never below one volume-key step (K1b-2 of 11-27).
+                let floored = max(Self.lowestStep, target)
+                if floored < now { targets[element] = floored } else if target < now { atLowestStep = true }
             }
             guard !targets.isEmpty else {
-                logger.info("[level] the output’s volume can’t be lowered from where it is: the music resumes as it was")
+                logAtLowest(atLowestStep)
                 return
             }
             // Refused by the output, it wasn't lowered (C-5 of 1.4.5's review).
@@ -118,17 +122,23 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
     private func lowerByDecibels(_ decibels: Float, device: AudioObjectID, current: SystemVolume,
                                  scalars: [AudioObjectPropertyElement: Float]) {
         var targets: [AudioObjectPropertyElement: Float] = [:]
-        for element in scalars.keys {
+        var atLowestStep = false
+        for (element, now) in scalars {
             // A reading outside its own range isn't one (C-3 of 1.4.6's review).
             guard let level = volume.decibels(of: element, of: device),
                   level >= current.lowest - 0.5, level <= max(current.lowest, current.highest) + 0.5 else {
                 logger.info("[level] the output has no decibels to lower its volume by: the music resumes as it was")
                 return
             }
-            if level > current.lowest { targets[element] = max(current.lowest, level + decibels) }
+            // One at a volume-key step or below is left as it is (K1b-2 of 11-27).
+            if level > current.lowest, now > Self.lowestStep {
+                targets[element] = max(current.lowest, level + decibels)
+            } else if level > current.lowest {
+                atLowestStep = true
+            }
         }
         guard !targets.isEmpty else {
-            logger.info("[level] the output’s volume can’t be lowered from where it is: the music resumes as it was")
+            logAtLowest(atLowestStep)
             return
         }
         guard volume.setDecibels(targets, of: device) else {
@@ -141,12 +151,16 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
         // to 41.7 %, the other's of 64 took 50 % to 40.6 %),
         // so a reading that's too low can't take it far past "Lower by at
         // most" (F1 of the fallback's review, C-1 of 1.4.6's).
-        let after = (volume.volume(of: device)?.scalars ?? [:]).filter { scalars[$0.key] != nil }
+        var after = (volume.volume(of: device)?.scalars ?? [:]).filter { scalars[$0.key] != nil }
         let span = max(1, max(current.lowest, current.highest) - current.lowest)
         // Never more than half its scale, whatever its range says (a range
         // that's broken or narrow; L1 of 1.4.6's fixes' review).
         let room = min(0.5, 2 * -decibels / span + Self.scaleTolerance)
-        let raised = scalars.contains { element, before in (after[element] ?? before) > before + 0.001 }
+        // A control that no longer reads may have gone anywhere, up too: as
+        // one that went up, not as one left unchanged (C-4a of 1.4.6's
+        // review, K1b-4 of 11-27; L3 for the put-back).
+        let unread = scalars.keys.contains { after[$0] == nil }
+        let raised = unread || scalars.contains { element, before in (after[element] ?? before) > before + 0.001 }
         let tooFar = scalars.contains { element, before in (after[element] ?? before) < before - room }
         let lowered = scalars.contains { element, before in (after[element] ?? before) < before - 0.001 }
         guard !raised, !tooFar, lowered else {
@@ -155,7 +169,7 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
             // A control that can't be read again isn't known to be back (L3).
             let now = volume.volume(of: device)?.scalars ?? [:]
             let putBack = scalars.allSatisfy { element, before in now[element].map { abs($0 - before) <= 0.001 } ?? false }
-            let what = raised ? "went up" : tooFar ? "went down too far" : "didn’t go down"
+            let what = unread ? "couldn’t be read again" : raised ? "went up" : tooFar ? "went down too far" : "didn’t go down"
             logger.info("[level] the output’s volume \(what, privacy: .public) when lowered by its decibels: \(putBack ? "put back" : "couldn’t be put back", privacy: .public), the music resumes as it was")
             // Not tried again for this pause (another resume for the same
             // quiet may come once the music plays): its dB reading isn't
@@ -166,10 +180,43 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
             }
             return
         }
+        // A control its decibels took below one volume-key step (to the
+        // bottom, as good as silent): up to that step, still lower than it
+        // was (K1b-2 of 11-27). One left out above stays where it is.
+        // Refused, every one is put back, not lowered (R4 of the 11-27
+        // fixes' review), and not tried again for this pause, as above
+        // (N2 of their delta's review).
+        let belowStep = after.filter { targets[$0.key] != nil && $0.value < Self.lowestStep }.mapValues { _ in Self.lowestStep }
+        if !belowStep.isEmpty {
+            guard volume.setScalars(belowStep, of: device) else {
+                volume.setScalars(scalars, of: device)
+                // Read back, as above (C-4 of 1.4.6's review, L3).
+                let now = volume.volume(of: device)?.scalars ?? [:]
+                let putBack = scalars.allSatisfy { element, before in now[element].map { abs($0 - before) <= 0.001 } ?? false }
+                logger.info("[level] the output didn’t take its volume back up to the lowest volume-key step: \(putBack ? "put back" : "couldn’t be put back", privacy: .public), the music resumes as it was")
+                self.lowered = true
+                count += 1
+                return
+            }
+            after.merge(belowStep) { $1 }
+        }
         self.lowered = true
         count += 1
         logger.notice("[level] the Mac’s volume lowered \(String(format: "%.1f", decibels), privacy: .public) dB for the music, by its decibels (\(Self.percent(scalars.values.max() ?? 0), privacy: .public) % → \(Self.percent(after.values.max() ?? 0), privacy: .public) %), and left so")
     }
+
+    /// Nothing to lower: each control at `lowestStep` or below already
+    /// (`atLowestStep`), or at its range's bottom. Under `lock`.
+    private func logAtLowest(_ atLowestStep: Bool) {
+        logger.info(atLowestStep
+            ? "[level] the output’s volume is at its lowest volume-key step: the music resumes as it was"
+            : "[level] the output’s volume can’t be lowered from where it is: the music resumes as it was")
+    }
+
+    /// The lowest a lowering takes a control to: one volume-key step (of
+    /// 16), never the bottom of its range (0 %, as good as silent, and never
+    /// raised again: K1b-2 of 11-27).
+    static let lowestStep: Float = 1 / 16
 
     /// How far a volume taken to decibels and back may land from where it
     /// was for the output's scale to be trusted (its steps round it).

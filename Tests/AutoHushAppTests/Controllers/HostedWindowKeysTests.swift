@@ -48,6 +48,35 @@ struct HostedWindowKeysTests {
         #expect(log.calls.isEmpty && sut.isOpen) // not to Cancel
     }
 
+    @Test("a letter with nothing to type it into is taken, lit or not, so AppKit doesn't beep; a focused control's is left to it (K3b-2)")
+    func letterWithNothingToTakeIt() async throws {
+        let log = CallLog()
+        let sut = makeWarning(log: log)
+        defer { sut.close() }
+        sut.show()
+        let window = try #require(sut.window)
+        let keys = try #require(sut.keys)
+        await TestWait.until { keys.highlight.rows.joined().count == 2 }
+        window.makeFirstResponder(nil)
+        #expect(try key(sut, 0, "a")) // nothing lit
+        #expect(try key(sut, 125)) // ↓: Cancel lit
+        #expect(try key(sut, 0, "a"))
+        #expect(keys.highlight.highlighted != nil && log.calls.isEmpty && sut.isOpen)
+        #expect(!sut.handleKey(0, flags: .command, characters: "a", windowNumber: window.windowNumber)) // ⌘A: the window's
+        sut.fullKeyboardAccess = { true }
+        // A control of its own: on macOS 14.4 no SwiftUI button there takes
+        // the focus with Full Keyboard Access off (the old-macOS round).
+        let control = Focusable()
+        try #require(window.contentView).addSubview(control)
+        #expect(window.makeFirstResponder(control))
+        #expect(try !key(sut, 0, "a")) // the focused control's
+    }
+
+    /// A view that takes the focus whatever macOS's keyboard setting.
+    private final class Focusable: NSView {
+        override var acceptsFirstResponder: Bool { true }
+    }
+
     @Test("closed and shown again, the window still leaves Return to its main button (K3-1 of 11-11)")
     func returnAfterReopening() async throws {
         let settings = SettingsModel.forTests(actions: FakeAppActions(log: CallLog()), updates: FakeUpdateCommands())
@@ -125,6 +154,7 @@ struct HostedWindowKeysTests {
         #expect(log.calls.isEmpty) // the window's Return, not the keys', presses it
 
         // T1: lit, a letter goes on to the search, which takes the keyboard.
+        // (Nothing lit too, K3b-2: below.)
         #expect(keys.highlight.highlighted != nil)
         #expect(try !key(sut, 0, "a"))
         #expect(window.firstResponder is NSText)
@@ -132,6 +162,11 @@ struct HostedWindowKeysTests {
         #expect(try !key(sut, 126)) // ↑ from the search: the field's
         #expect(try key(sut, 125)) // ↓ from it: the tiles again
         #expect(keys.highlight.highlighted != nil && !(window.firstResponder is NSText))
+        // Nothing lit, nothing focused (as it opens): a letter goes into the search too (K3b-2).
+        keys.highlight.clear()
+        window.makeFirstResponder(nil)
+        #expect(try !key(sut, 1, "s"))
+        #expect(window.firstResponder is NSText)
     }
 
     @Test("in Add a Web App, a letter typed with a control lit goes back into the address, the highlight let go (N5); Shift-Tab there goes to the last control, Tab from it back into the address (K3)")

@@ -25,6 +25,70 @@ struct NowPlayingReportsTests {
         #expect(clients[299]?.state == nil) // says nothing (a TV app's trailers)
     }
 
+    @Test("a client created under a pid that a removed client, or another app's, had is a new one: nothing of the old one's kept (K1b-3 of 11-27)")
+    func reusedPid() {
+        var clients: [pid_t: NowPlayingReports.Client] = [:]
+        NowPlayingReports.apply("[com.apple.WebKit.GPU/com.apple.Safari.WebApp.ABC (723) Yodel Music ❯] PlaybackState changed from Paused to Playing",
+                                to: &clients)
+        NowPlayingReports.apply("Removing nowPlayingClient com.apple.WebKit.GPU/com.apple.Safari.WebApp.ABC (723) Yodel Music", to: &clients)
+        // Hours later another app's process gets the same pid.
+        NowPlayingReports.apply("Creating nowPlayingClient com.example.discs (723) ", to: &clients)
+        #expect(clients[723]?.appID == "com.example.discs")
+        #expect(clients[723]?.reported == nil && clients[723]?.name == "")
+        #expect(NowPlayingReports.latest(of: "com.apple.Safari.WebApp.ABC", in: clients, stillRuns: { _ in true }) == nil)
+        NowPlayingReports.apply("[com.example.discs (723) Discs ❯] PlaybackState changed from Paused to Playing", to: &clients)
+        #expect(NowPlayingReports.latest(of: "com.example.discs", in: clients, stillRuns: { _ in true })?.state == .playing)
+        // A crashed client (no "Removing" line) whose pid another app gets.
+        NowPlayingReports.apply("[com.example.tv (300) TV ❯] PlaybackState changed from Paused to Playing", to: &clients)
+        NowPlayingReports.apply("Creating nowPlayingClient com.example.radio (300) ", to: &clients)
+        #expect(clients[300]?.appID == "com.example.radio" && clients[300]?.reported == nil)
+        // The same process created again keeps what it said (a web app's media process, under WebKit's ID).
+        NowPlayingReports.apply("Creating nowPlayingClient com.apple.WebKit.GPU (812) ", to: &clients)
+        NowPlayingReports.apply("[com.apple.WebKit.GPU/com.example.webapp (812) Web App ❯] PlaybackState changed from Paused to Playing",
+                                to: &clients)
+        NowPlayingReports.apply("Creating nowPlayingClient com.apple.WebKit.GPU (812) ", to: &clients)
+        #expect(clients[812]?.appID == "com.example.webapp" && clients[812]?.state == .playing)
+    }
+
+    @Test("a client its own process removes and creates again under the same pid keeps its ID and name, not what it said: the daemon dropped that (R3 of the 11-27 fixes' review, N1 of its delta's)")
+    func sameProcessCreatedAgain() {
+        var clients: [pid_t: NowPlayingReports.Client] = [:]
+        NowPlayingReports.apply("[com.apple.WebKit.GPU/com.example.webapp (812) Web App ❯] PlaybackState changed from Paused to Playing",
+                                to: &clients)
+        NowPlayingReports.apply("Removing nowPlayingClient com.apple.WebKit.GPU/com.example.webapp (812) Web App", to: &clients)
+        NowPlayingReports.apply("Creating nowPlayingClient com.apple.WebKit.GPU (812) ", to: &clients)
+        #expect(clients[812]?.appID == "com.example.webapp" && clients[812]?.name == "Web App")
+        #expect(clients[812]?.reported == nil && clients[812]?.changed == nil && clients[812]?.order == 0)
+        #expect(clients[812]?.removed == false)
+    }
+
+    @Test("a removed web app's pid that another web app's media process gets (the same WebKit process part) doesn't bring the removed one back as playing (N1 of the 11-27 fixes' delta review)")
+    func reusedPidByAnotherWebApp() {
+        var clients: [pid_t: NowPlayingReports.Client] = [:]
+        NowPlayingReports.apply("[com.apple.WebKit.GPU/com.apple.Safari.WebApp.AAA (723) Yodel Music ❯] PlaybackState changed from Paused to Playing",
+                                to: &clients)
+        NowPlayingReports.apply("Removing nowPlayingClient com.apple.WebKit.GPU/com.apple.Safari.WebApp.AAA (723) Yodel Music", to: &clients)
+        // Hours later another web app's media process gets the same pid.
+        NowPlayingReports.apply("Creating nowPlayingClient com.apple.WebKit.GPU (723) ", to: &clients)
+        #expect(NowPlayingReports.latest(of: "com.apple.Safari.WebApp.AAA", in: clients, stillRuns: { _ in true }) == nil)
+        NowPlayingReports.apply("[com.apple.WebKit.GPU/com.apple.Safari.WebApp.BBB (723) Discs ❯] PlaybackState changed from Paused to Playing",
+                                to: &clients)
+        #expect(NowPlayingReports.latest(of: "com.apple.Safari.WebApp.AAA", in: clients, stillRuns: { _ in true }) == nil)
+        #expect(NowPlayingReports.latest(of: "com.apple.Safari.WebApp.BBB", in: clients, stillRuns: { _ in true })?.state == .playing)
+    }
+
+    @Test("another web app's full ID under a pid whose web app ended with no Removing line takes none of its report (D1 of the 11-27 fixes' review)")
+    func anotherFullIDTakesNoReport() {
+        var clients: [pid_t: NowPlayingReports.Client] = [:]
+        NowPlayingReports.apply("[com.apple.WebKit.GPU/com.apple.Safari.WebApp.AAA (723) Yodel Music ❯] PlaybackState changed from Paused to Playing",
+                                to: &clients)
+        // Its process ended unannounced; another web app's media process
+        // gets the pid and names itself in a line with no state.
+        NowPlayingReports.apply("Creating nowPlayingClient com.apple.WebKit.GPU/com.apple.Safari.WebApp.BBB (723) Discs", to: &clients)
+        #expect(NowPlayingReports.latest(of: "com.apple.Safari.WebApp.BBB", in: clients, stillRuns: { _ in true }) == nil)
+        #expect(NowPlayingReports.latest(of: "com.apple.Safari.WebApp.AAA", in: clients, stillRuns: { _ in true }) == nil)
+    }
+
     @Test("a client keeps its name, its report as the log says it, and when it came")
     func reports() {
         var clients: [pid_t: NowPlayingReports.Client] = [:]

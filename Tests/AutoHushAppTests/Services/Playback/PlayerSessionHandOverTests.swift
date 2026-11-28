@@ -184,8 +184,12 @@ extension PlayerSessionHandOverTests {
         /// Process IDs no process can have, so the real owner lookup finds none.
         nonisolated static let playerProcess = AudioProcessInfo(objectID: 1, bundleID: TestPlayers.first, pid: appPID)
         nonisolated static let video = AudioProcessInfo(objectID: 2, bundleID: "org.example.viewer", pid: 999_999)
+        /// The shortest grace the app allows (`stopGraceRange`): each case
+        /// waits it out once the video stops (B-1 of 2026-11-27: the default
+        /// 2 s made this suite a third of the quick suite's time).
         static let settings = MonitoringSettings(autoPause: true, ignored: [],
-                                                 timings: TimingSettings(startConfirmation: 0, fadesEnabled: false),
+                                                 timings: TimingSettings(startConfirmation: 0, stopGrace: TimingSettings.stopGraceRange.lowerBound,
+                                                                         fadesEnabled: false),
                                                  detection: .audioLevels)
 
         let sound = AppSound()

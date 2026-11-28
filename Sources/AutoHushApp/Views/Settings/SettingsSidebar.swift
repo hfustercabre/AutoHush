@@ -84,9 +84,11 @@ struct SettingsSidebarFoot: View {
             VStack(spacing: 1) {
                 Text(verbatim: "AutoHush").font(.appSidebarName)
                 if let version = model.currentVersion {
+                    // `appSubdued` on the sidebar, as its groups' notes (A-2,
+                    // the full check, 2026-11-27: `appSecondary` read at 3.2:1).
                     Text(verbatim: AutoHushText.version(version))
                         .font(.appCaption)
-                        .foregroundStyle(.appSecondary)
+                        .foregroundStyle(.appSubdued)
                 }
             }
             SupportLine()

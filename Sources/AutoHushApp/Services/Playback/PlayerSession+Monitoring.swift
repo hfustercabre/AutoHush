@@ -49,9 +49,12 @@ extension PlayerSession {
             preferences.playbackAssertions[id] = assertions
         case .pauseFailure(let error):
             state.controlError = error.map { ControlError($0, player: player?.name ?? "", antiDot: settings.detection.isAntiDot) }
-        case .mutedInstead(let muted, let whileQuiet):
+        case .mutedInstead(let muted, let whileQuiet, let kept):
             state.mutedInstead = muted
             state.mutedWhileQuiet = whileQuiet
+            state.mutedKept = kept
+        case .holdsPause(let holds):
+            state.holdsPause = holds
         case .resumeFailure(let error):
             state.resumeError = error.map { ControlError($0, player: player?.name ?? "", antiDot: settings.detection.isAntiDot) }
         }
@@ -101,6 +104,8 @@ extension PlayerSession {
         stopped.detection = .pending
         stopped.mutedInstead = false
         stopped.mutedWhileQuiet = false
+        stopped.mutedKept = false
+        stopped.holdsPause = false
         stopped.resumeError = nil
         state = stopped
     }

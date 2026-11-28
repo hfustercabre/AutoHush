@@ -55,8 +55,20 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
 
     package func volume(of device: AudioObjectID) -> SystemVolume? {
         guard device == 42 else { return nil }
-        return lock.withLock { _scalars }.map { SystemVolume(scalars: $0, lowest: lowest, highest: highest) }
+        return lock.withLock { () -> [AudioObjectPropertyElement: Float]? in
+            guard let scalars = _scalars else { return nil }
+            return _decibelSets > 0 ? scalars.filter { !_unreadAfterDecibelSet.contains($0.key) } : scalars
+        }.map { SystemVolume(scalars: $0, lowest: lowest, highest: highest) }
     }
+
+    /// Controls whose volume no longer reads once a volume was set in dB
+    /// (a driver that drops a channel's reading; C-4a of 1.4.6's review).
+    package var unreadAfterDecibelSet: Set<AudioObjectPropertyElement> {
+        get { lock.withLock { _unreadAfterDecibelSet } }
+        set { lock.withLock { _unreadAfterDecibelSet = newValue } }
+    }
+    private var _unreadAfterDecibelSet: Set<AudioObjectPropertyElement> = []
+    private var _decibelSets = 0
 
     package func scalar(forDecibels decibels: Float, element: AudioObjectPropertyElement, of device: AudioObjectID) -> Float? {
         guard device == 42, translates else { return nil }
@@ -78,8 +90,21 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
     }
     private var _decibelsSetTo: (@Sendable (Float) -> Float)?
 
+    /// Refuses the volume sets on the keys' scale it says yes to (not one
+    /// made in dB): an output that takes a dB set but refuses this one.
+    package var refusesScalarSet: (@Sendable ([AudioObjectPropertyElement: Float]) -> Bool)? {
+        get { lock.withLock { _refusesScalarSet } }
+        set { lock.withLock { _refusesScalarSet = newValue } }
+    }
+    private var _refusesScalarSet: (@Sendable ([AudioObjectPropertyElement: Float]) -> Bool)?
+
     @discardableResult
     package func setScalars(_ scalars: [AudioObjectPropertyElement: Float], of device: AudioObjectID) -> Bool {
+        guard refusesScalarSet?(scalars) != true else { return false }
+        return store(scalars)
+    }
+
+    private func store(_ scalars: [AudioObjectPropertyElement: Float]) -> Bool {
         lock.withLock {
             guard takesSets else { return false }
             // Only those given, as Core Audio sets them (S-3 of 1.4.5's review).
@@ -103,8 +128,9 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
         guard takesDecibelSets else { return false }
         let scalars = lock.withLock { () -> [AudioObjectPropertyElement: Float] in
             let map = _decibelsSetTo
+            _decibelSets += 1
             return decibels.mapValues { map?($0) ?? 1 - $0 / lowest }
         }
-        return setScalars(scalars, of: device)
+        return store(scalars)
     }
 }

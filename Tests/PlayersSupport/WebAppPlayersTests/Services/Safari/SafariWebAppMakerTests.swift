@@ -338,6 +338,21 @@ struct SafariWebAppMakerTests {
         #expect(setup.safari.log.value.last == "close tab 1")
     }
 
+    @Test("cancelled as Safari's dialog closes with Add, the web app sealed at once: still taken away, never returned (K4a-1 of 11-27)")
+    func cancelledAsDialogCloses() async throws {
+        let setup = Setup()
+        let task = Locked<Task<MadeWebApp, any Error>?>(nil)
+        setup.safari.onAdd = { [installed = setup.installed] in
+            installed.append(Self.made)
+            task.value?.cancel() // the window's Cancel, as the dialog closes
+        }
+        task.withLock { $0 = Task { try await setup.make("play.qobuz.com") } }
+        let made = try #require(task.value)
+        await #expect(throws: CancellationError.self) { try await made.value }
+        #expect(setup.discarded.value == [Self.made.bundleID])
+        #expect(!setup.steps.value.contains { if case .made = $0 { true } else { false } })
+    }
+
     @Test("cancelled once Add was clicked, a web app of another site made meanwhile (another add, or by hand) is left alone")
     func cancelledLeavesOtherSites() async throws {
         let setup = Setup()

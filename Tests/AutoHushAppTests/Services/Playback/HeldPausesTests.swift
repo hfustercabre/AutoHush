@@ -26,6 +26,7 @@ struct HeldPausesTests {
         #expect(monitoring.stops == 0 && held.bundleIDs == ["org.example.viewer"]) // not ending: it would stop only later
 
         #expect(held.takes(.playback(.musicPlaying), from: token)) // the other apps stopped: it plays again
+        #expect(held.takes(.holdsPause(false), from: token))
         await TestWait.until { monitoring.stops == 1 }
         #expect(monitoring.stops == 1 && held.isEmpty)
         #expect(!held.takes(.playback(.musicPlaying), from: token)) // no longer kept
@@ -48,7 +49,7 @@ struct HeldPausesTests {
         let token = UUID()
         held.keep(monitoring, token: token, player: viewer)
         monitoring.beginResume() // the other apps stopped: it plays, fading in
-        #expect(held.takes(.playback(.musicPlaying), from: token))
+        #expect(held.takes(.holdsPause(false), from: token))
         await TestWait.until { monitoring.isWaitingForResume } // it stops only once that wait is over
         #expect(monitoring.stops == 0 && !held.isEmpty)
         #expect(held.bundleIDs.isEmpty) // its pause is over: not handed over at a quit
@@ -68,7 +69,7 @@ struct HeldPausesTests {
         held.setAutoPauseEnabled(true)
         #expect(monitoring.autoPause == true)
         monitoring.beginResume() // the other apps stopped: it plays, fading in
-        _ = held.takes(.playback(.musicPlaying), from: token)
+        _ = held.takes(.holdsPause(false), from: token)
         // An app starting now would have it pause a player that isn't chosen.
         #expect(monitoring.autoPause == false)
         held.setAutoPauseEnabled(true) // the user turns Auto-Pause on meanwhile
@@ -86,7 +87,7 @@ struct HeldPausesTests {
         let token = UUID()
         held.keep(monitoring, token: token, player: viewer)
         monitoring.beginResume()
-        _ = held.takes(.playback(.musicPlaying), from: token)
+        _ = held.takes(.holdsPause(false), from: token)
         #expect(!held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false))
         #expect(monitoring.stops == 1 && held.isEmpty)
         #expect(held.takesBack("org.example.viewer")?.heldBy == nil) // only a real pause to take back, if any
@@ -112,7 +113,7 @@ struct HeldPausesTests {
         #expect(held.takes(.playback(.musicIdle), from: token)) // its first look: paused, not by it yet
         #expect(monitoring.stops == 0 && held.bundleIDs == ["org.example.viewer"])
         #expect(held.takes(.playback(.pausedByMonitor), from: token)) // taken over
-        _ = held.takes(.playback(.musicPlaying), from: token) // then played again
+        _ = held.takes(.holdsPause(false), from: token) // then played again
         await TestWait.until { monitoring.stops == 1 }
         #expect(monitoring.stops == 1 && held.isEmpty)
 
@@ -124,15 +125,49 @@ struct HeldPausesTests {
         #expect(other.stops == 1 && held.isEmpty)
     }
 
-    @Test("the user taking the player over stops it too; an unknown state doesn't")
+    @Test("monitoring taking a handed-over pause over with no app found yet ends once that pause is over, though it's never shown as paused by AutoHush (G-1 of 11-27)")
+    func awaitingTakeOverShownIdle() async {
+        let held = HeldPauses()
+        let monitoring = FakeMonitoring()
+        let token = UUID()
+        held.keep(monitoring, token: token, player: viewer, awaitingTakeOver: true)
+        _ = held.takes(.playback(.musicIdle), from: token) // its first look: paused,
+        _ = held.takes(.holdsPause(false), from: token) // not by it yet
+        _ = held.takes(.playback(.musicIdle), from: token) // taken over, no app found yet: shown idle
+        _ = held.takes(.holdsPause(true), from: token)
+        _ = held.takes(.playback(.musicIdle), from: token) // shown again meanwhile: still its pause
+        #expect(monitoring.stops == 0 && held.bundleIDs == ["org.example.viewer"])
+        _ = held.takes(.playback(.musicPlaying), from: token) // no app turned up: resumed
+        _ = held.takes(.holdsPause(false), from: token)
+        await TestWait.until { monitoring.stops == 1 }
+        #expect(held.isEmpty)
+    }
+
+    @Test("monitoring taking a handed-over pause over counts from its start's answer that it took it over, whatever it said before (G-1 of 11-27)")
+    func awaitingTakeOverEndsAtTookOver() async {
+        let held = HeldPauses()
+        let monitoring = FakeMonitoring()
+        let token = UUID()
+        held.keep(monitoring, token: token, player: viewer, awaitingTakeOver: true)
+        _ = held.takes(.holdsPause(false), from: token) // its first look: paused, not by it yet
+        #expect(monitoring.stops == 0)
+        held.tookOver(token)
+        _ = held.takes(.holdsPause(false), from: token) // resumed: its pause is over
+        await TestWait.until { monitoring.stops == 1 }
+        #expect(held.isEmpty)
+    }
+
+    @Test("the user taking the player over stops it too; a state shown meanwhile doesn't, its pause still held")
     func stopsWhenTakenOver() async {
         let held = HeldPauses()
         let monitoring = FakeMonitoring()
         let token = UUID()
         held.keep(monitoring, token: token, player: viewer)
         _ = held.takes(.playback(.unknown), from: token)
+        _ = held.takes(.playback(.musicIdle), from: token) // no app plays: its resume waits
         #expect(monitoring.stops == 0 && held.bundleIDs == ["org.example.viewer"])
         _ = held.takes(.playback(.musicIdle), from: token) // the user stopped or quit it
+        _ = held.takes(.holdsPause(false), from: token)
         await TestWait.until { monitoring.stops == 1 }
     }
 
@@ -206,6 +241,46 @@ struct HeldPausesTests {
         _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true)
         _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
         #expect(held.takesBack("org.example.viewer")?.mutedInstead == false)
+    }
+
+    @Test("a held one whose mute was kept in place of a kept pause is taken back as kept, as it last said (K1a-1 of 11-27)")
+    func takeBackKeptMute() throws {
+        let held = HeldPauses()
+        let token = UUID()
+        _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true, mutedInstead: true)
+        _ = held.takes(.mutedInstead(true, kept: true), from: token) // no app plays: its pause kept, its real pause refused
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        #expect(try #require(held.takesBack("org.example.viewer")).mutedKept)
+
+        // The one held now, its app checked again: kept as the session says.
+        let checkedAgain = MockMusicPlayer(bundleID: "org.example.viewer", name: "Viewer")
+        _ = held.choose(checkedAgain, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true,
+                        mutedInstead: true, mutedKept: true)
+        #expect(try #require(held.takesBack("org.example.viewer")).mutedKept)
+    }
+
+    @Test("a parked monitoring's mute or pause that ends before the next start is taken back as it is then: paused for real under its tap, no tap; its pause over, nothing (K1a-5 of 11-27)")
+    func parkedChangesBeforeTakeBack() throws {
+        let held = HeldPauses()
+        let token = UUID(), holding = FakeMonitoring()
+        _ = held.choose(streamer, leaving: viewer, current: holding, token: token, holdsPause: true, mutedInstead: true,
+                        mutedWhileQuiet: true)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false) // parked
+        _ = held.takes(.mutedInstead(false), from: token) // paused for real under its tap since
+        let takeBack = try #require(held.takesBack("org.example.viewer"))
+        #expect(!takeBack.mutedInstead && !takeBack.mutedWhileQuiet)
+        held.handOver(takeBack, tookOver: true, to: viewer)
+
+        // Silent while muted as it said it doesn't play: unmuted, its pause over.
+        let current = FakeMonitoring(), currentToken = UUID()
+        let checkedAgain = MockMusicPlayer(bundleID: "org.example.viewer", name: "Viewer")
+        #expect(held.choose(checkedAgain, leaving: viewer, current: current, token: currentToken, holdsPause: true,
+                            mutedInstead: true, mutedWhileQuiet: true))
+        _ = held.takes(.mutedInstead(false), from: currentToken)
+        _ = held.takes(.playback(.musicIdle), from: currentToken)
+        _ = held.takes(.holdsPause(false), from: currentToken)
+        #expect(current.stops == 1 && held.isEmpty)
+        #expect(held.takesBack("org.example.viewer") == nil) // nothing to take back
     }
 
     @Test("the same app chosen again with a new player (checked again) while its pause is held: the monitoring that holds it is parked until the new one has taken it over, then stops as before, the old player let go of")

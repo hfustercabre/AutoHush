@@ -71,7 +71,7 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         }
         if keyMonitor == nil {
             keyMonitor = KeyDownMonitor.install { [weak self] key in
-                self?.handleKey(key.keyCode, flags: key.flags, windowNumber: key.windowNumber) == true
+                self?.handleKey(key.keyCode, flags: key.flags, characters: key.characters, windowNumber: key.windowNumber) == true
             }
         }
         placeOnce()
@@ -91,11 +91,14 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     /// search, ↓ and Tab leave it for the first control, Shift-Tab for the
     /// last, and Tab past the last control or Shift-Tab before the first
     /// come back into it (K3, 2026-11-10), as in the other windows; the
-    /// rest stays the search's. `false` leaves the key to the window.
-    func handleKey(_ keyCode: UInt16, flags: NSEvent.ModifierFlags, windowNumber: Int) -> Bool {
+    /// rest stays the search's. `false` leaves the key to the window; a
+    /// letter typed (`characters`) with nothing focused does nothing,
+    /// without AppKit's beep (K3b-2, the full check, 2026-11-27).
+    func handleKey(_ keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String? = nil, windowNumber: Int) -> Bool {
         if scrollEntries(keyCode: keyCode, flags: flags, windowNumber: windowNumber) { return true }
         guard let window, let press = WindowKeyPress(keyCode, flags: flags, windowNumber: windowNumber, in: window,
-                                                     fullKeyboardAccess: fullKeyboardAccess), let key = press.key else { return false }
+                                                     fullKeyboardAccess: fullKeyboardAccess) else { return false }
+        guard let key = press.key else { return WindowKeys.isTyped(characters, modifiers: flags) && press.focus == .none }
         return keys.handle(key, focus: press.focus)
     }
 

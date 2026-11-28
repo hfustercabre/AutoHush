@@ -76,6 +76,10 @@ final class SystemUpdateNotifier: NSObject, UpdateNotifying {
     /// Shows `waiting`, once the permission is known. One at a time, so two
     /// notices waiting for the prompt's answer can't race.
     private var showing: Task<Void, Never>?
+    /// How many times a notice was withdrawn: one withdrawn while its `add`
+    /// is under way lands after the removal, so it's removed again once it
+    /// has (K2-2, the full check, 2026-11-27).
+    private var withdrawals = 0
 
     init(center: Center = .live) {
         self.center = center
@@ -106,8 +110,13 @@ final class SystemUpdateNotifier: NSObject, UpdateNotifying {
                     continue
                 }
                 do {
+                    let withdrawn = withdrawals
                     try await center.add(notice)
                     logger.info("Notified: \(notice.key, privacy: .public)")
+                    if withdrawals != withdrawn {
+                        center.remove()
+                        logger.info("Withdrew \(notice.key, privacy: .public) as it was shown")
+                    }
                 } catch {
                     logger.error("Couldn’t notify: \(error)")
                 }
@@ -138,6 +147,7 @@ final class SystemUpdateNotifier: NSObject, UpdateNotifying {
 
     func withdraw() {
         waiting = nil
+        withdrawals += 1
         center.remove()
     }
 

@@ -14,8 +14,18 @@ package enum MonitoringStatusUpdate: Sendable {
     /// mute is lifted. `whileQuiet`: muted so as it was heard while it said
     /// it doesn't play (`PlaybackArbiter.mutesHeardWhileQuiet`), so its
     /// resume only unmutes it; a pause taken back is muted again by tap
-    /// whatever it says then (`TakenBackMute.byTap`).
-    case mutedInstead(Bool, whileQuiet: Bool = false)
+    /// whatever it says then (`TakenBackMute.byTap`). `kept`: muted so as
+    /// its pause was kept, its real pause refused (`MuteState.outlastsApps`),
+    /// so it's never resumed; taken back, it stays kept (K1a-1 of 11-27).
+    case mutedInstead(Bool, whileQuiet: Bool = false, kept: Bool = false)
+    /// Whether AutoHush holds the player's pause, or its mute in place of
+    /// one (the arbiter's `pausedByUs`), shown or not: `.playback` says
+    /// `.pausedByMonitor` only while an app plays (or resumes are held, or a
+    /// kept mute stands), so a pause just taken over or back, or a resume
+    /// still waiting, is told only here. What a quit hands over, a player
+    /// chosen meanwhile keeps, and the updater's quiet moment counts
+    /// (G-1, G-2 of 11-27).
+    case holdsPause(Bool)
     /// The last resume was given up (no answer, or its play failed),
     /// then `nil` once that's over.
     case resumeFailure(MusicPlayerError?)

@@ -80,7 +80,8 @@ extension PlaybackArbiter {
     /// of the app, checked again, whose pause is a mute), paused by it; said
     /// paused or stopped while heard (a page's ad, its button saying Play),
     /// by its own mute (`muteIfPlayingAnyway`), which is the pause then.
-    /// `false` when it can't be (AntiDot mode, no Audio Recording, a
+    /// Found paused with its pause kept, it's the user's. `false` then, or
+    /// when it can't be (AntiDot mode, no Audio Recording, a
     /// refused pause): the one before lifts its mute, and the apps, once
     /// counted, pause it as any. `nil` with nothing to mute again (paused
     /// under that mute, silent, or its own mute not possible): taken over
@@ -90,8 +91,12 @@ extension PlaybackArbiter {
         // Not every paused one: one that paused for real under its tap is
         // silent, a real pause (that mute turns into one at its next look,
         // `keptInPause`), whose resume plays it.
-        case (.byTap(let whileQuiet), _) where state == .playing || state == .unknown || whileQuiet && state != .notRunning:
+        case (.byTap(let whileQuiet, let kept), _) where state == .playing || state == .unknown || whileQuiet && state != .notRunning:
             guard let playerMute, await playerMute.mute() else { return false }
+            // A page's own mute holding it too (an ad's, as an app started)
+            // is this arbiter's now, as the one before hands it over (K1a-3
+            // of 11-27).
+            let ownMute = await (player as? any MutingMusicPlayer)?.isMutedForPause() ?? false
             // Stopped, or the Mac asleep, while its tap was made: a mute is
             // never left with nothing to lift it.
             guard !isShutDown, !isAsleep else {
@@ -99,12 +104,34 @@ extension PlaybackArbiter {
                 return false
             }
             pausedByUs = true
+            heldByMute = ownMute
             if whileQuiet { mute.noteMutedWhileQuiet() } // told with the mute, at once
             mute.begin()
+            // Kept in place of a kept pause, it stays kept: never resumed
+            // (D1, K1a-1 of 11-27).
+            if kept { mute.noteOutlastsApps() }
             pausedAt = clock()
-            logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public), muted in place of the pause taken back: muted again")
+            logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public), muted in place of the pause taken back: muted again\(kept ? ", its pause kept" : "", privacy: .public)")
+            // AntiDot mode turned on while its tap was made: no tap may stay,
+            // so paused for real and unmuted, still AutoHush's pause, as at
+            // its turning on (K1a-4 of 11-27, as `muteInsteadOfPause`);
+            // refused, or its pause kept, it's the user's, nothing taken over.
+            // Its pause published first, so that end lifts the tap and
+            // what came with it (R1 of the 11-27 fixes' review).
+            if !tapsAllowed() {
+                publishPlaybackState()
+                await setTapsAllowed(false)
+                guard !isShutDown, pausedByUs else { return false }
+            }
             startTakenOverPause()
             return true
+        // Its pause kept, found paused (by the user, or its real pause
+        // taken): the user's, never resumed, as `keepPaused` and
+        // `lookWhileKeptMuted` leave it; nothing taken over (K1a-1 of
+        // 11-27, R2 of its fixes' review).
+        case (.byTap(_, true), .paused):
+            logger.info("[arbiter] \(self.player.name, privacy: .public) is paused, its pause kept: the user’s, nothing taken over")
+            return false
         case (.byPlayer, .playing):
             do { try await player.pauseQuietly() } catch {
                 logger.info("[arbiter] \(self.player.name, privacy: .public) couldn’t be muted again for the pause taken back: \(error)")
@@ -148,11 +175,23 @@ extension PlaybackArbiter {
     }
 
     /// A pause taken over: shown, and resumed once the monitor, starting
-    /// afresh, has had time to find an app still playing.
+    /// afresh, has had time to find an app still playing. A mute kept in
+    /// place of a kept pause is never resumed: it stands, its real pause
+    /// still tried, as `keepPaused` left it, or, with nothing to show it (a
+    /// player not chosen), it ends as there (D2; K1a-1 of 11-27).
     private func startTakenOverPause() {
         publishPlaybackState()
-        if activeSources.isEmpty {
-            if autoPauseEnabled { scheduleTakenOverResume(from: clock()) } else { scheduleResume(after: nil) }
+        guard activeSources.isEmpty else { return }
+        if keptMuteStands {
+            if !keptMuteShown {
+                endUnshownKeptMute()
+            } else if restartWatch == nil, tapsAllowed() {
+                watchRestart(after: Self.silentRecheckInterval)
+            }
+        } else if autoPauseEnabled {
+            scheduleTakenOverResume(from: clock())
+        } else {
+            scheduleResume(after: nil)
         }
     }
 

@@ -13,7 +13,7 @@ final class SystemVolumeLevelerTests {
         SystemVolumeLeveler(volume: volume, defaults: defaults)
     }
 
-    @Test("lowers each channel by as much, never below the lowest, keeps nothing and never raises it: each pause's resume lowers again from where the volume is")
+    @Test("lowers each channel by as much, never below the lowest volume-key step, keeps nothing and never raises it: each pause's resume lowers again from where the volume is")
     func lowersAndLeaves() {
         let volume = MockSystemVolume([1: -12, 2: -14], lowest: -20)
         let leveler = leveler(volume)
@@ -22,8 +22,65 @@ final class SystemVolumeLevelerTests {
         #expect(defaults.data(forKey: SystemVolumeLeveler.leftKey) == nil) // nothing kept to put back
         leveler.musicPaused(since: leveler.lowerings)
         leveler.lower(by: -4) // the next pause's resume: from where it is now
-        #expect(volume.decibels == [1: -20, 2: -20]) // -20 the lowest
+        #expect(volume.scalars == [1: 0.0625, 2: 0.0625]) // one key step, not the bottom (-20, 0 %)
         #expect(volume.sets.count == 2) // only lowered, never raised
+    }
+
+    @Test("a lowering never takes the volume to the bottom of its range (0 %, as good as silent): at most to the lowest volume-key step, and left as it is when that isn't lower; so too through its decibels (K1b-2 of 11-27)")
+    func neverToTheBottom() throws {
+        // The built-in speakers at one key step and a half, a video 10 dB quieter.
+        let speakers = MockSystemVolume(nil, lowest: -63.5)
+        speakers.scalars = [0: 0.09]
+        speakers.translatesToScalar = { decibels in let x = (decibels + 63.5) / 63.5; return x * x }
+        let leveler = leveler(speakers)
+        leveler.lower(by: -10)
+        #expect(try abs(#require(speakers.scalars?[0]) - 1 / 16) < 0.001)
+        leveler.musicPaused(since: leveler.lowerings)
+        leveler.lower(by: -10) // at the lowest step already
+        #expect(speakers.sets.count == 1 && leveler.lowerings == 1)
+        // A routing app's device, no translation, near the bottom of its dB range.
+        let routing = MockSystemVolume([0: -88], lowest: -96) // 8 %
+        routing.translates = false
+        let byDecibels = self.leveler(routing)
+        byDecibels.lower(by: -10)
+        #expect(try abs(#require(routing.scalars?[0]) - 1 / 16) < 0.001)
+        let below = MockSystemVolume([0: -92], lowest: -96) // 4 %, below one step
+        below.translates = false
+        self.leveler(below).lower(by: -10)
+        #expect(below.sets.isEmpty)
+        // Two channels, one below a step already: only the other is lowered.
+        let balanced = MockSystemVolume([0: -92, 1: -88], lowest: -96)
+        balanced.translates = false
+        self.leveler(balanced).lower(by: -10)
+        #expect(try abs(#require(balanced.scalars?[0]) - 1 / 24) < 0.001) // 4 %, left as it was
+        #expect(try abs(#require(balanced.scalars?[1]) - 1 / 16) < 0.001)
+    }
+
+    @Test("lowered through its decibels to the bottom, a control the output won't raise back to the lowest volume-key step is put back as it was, not tried again that pause (K1b-2 of 11-27, R4 of its fixes' review, N2 of their delta's)")
+    func decibelsBelowStepRaiseRefused() {
+        let volume = MockSystemVolume([0: -86.4], lowest: -96) // 10 %
+        volume.translates = false
+        volume.decibelsSetTo = { _ in 0 } // -6 dB took it to the bottom
+        volume.refusesScalarSet = { $0.values.contains { abs($0 - SystemVolumeLeveler.lowestStep) < 0.001 } }
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        #expect(volume.decibels == [0: -86.4]) // put back
+        let sets = volume.sets.count
+        leveler.lower(by: -6) // a resume tried again for the same quiet: not tried again this pause (N2 of the 11-27 fixes' delta review)
+        #expect(volume.sets.count == sets)
+    }
+
+    @Test("lowered through its decibels, a control whose volume no longer reads after the set isn't counted as lowered: every one is put back, and not tried again that pause (C-4a of 1.4.6's review, K1b-4 of 11-27)")
+    func decibelsUnreadAfterSetPutBack() {
+        let volume = MockSystemVolume([1: -40, 2: -40], lowest: -96)
+        volume.translates = false
+        volume.decibelsSetTo = { _ in 0.52 } // about 6 dB lower (58 % → 52 %); channel 2 then unknown
+        volume.unreadAfterDecibelSet = [2]
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        #expect(volume.sets.count == 2 && volume.sets.last == [1: -40, 2: -40]) // put back
+        leveler.lower(by: -6) // a resume tried again for the same quiet
+        #expect(volume.sets.count == 2)
     }
 
     @Test("once per pause: a try again, or another monitoring resuming for the same quiet however much later (a slow player), lowers nothing more until the music pauses again")

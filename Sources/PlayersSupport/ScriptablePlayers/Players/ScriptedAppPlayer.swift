@@ -235,20 +235,36 @@ package actor ScriptedAppPlayer: MusicPlayer {
         try await channel.send({ ScriptablePlayer.makeGetPropertyEvent(ScriptedAppPlayer.code(property), processIdentifier: $0) }, to: pid)
     }
 
+    /// How many times the documents are read before reads that never agree
+    /// are taken as no answer (`documents(of:)`).
+    static let documentReads = 3
+
     /// Its open documents, front first: each one's name and whether it plays.
+    /// Their names and flags come in two replies, so the names are read
+    /// again after the flags: a document opened, closed or brought to front
+    /// in between would pair a flag with another's name (K4a-3 of 11-27).
+    /// Read again while the two disagree; never agreeing, it isn't answering.
     private func documents(of pid: pid_t) async throws -> [(name: String, playing: Bool)] {
         guard case .documents(let documentClass, let playing) = setup.state else { return [] }
-        let names = try await channel.send({
-            ScriptedAppPlayer.makeGetDataEvent(ScriptedAppPlayer.propertySpecifier("pnam", of: ScriptedAppPlayer.documentSpecifier(documentClass)),
-                                               processIdentifier: $0)
-        }, to: pid)
-        let flags = try await channel.send({
-            ScriptedAppPlayer.makeGetDataEvent(ScriptedAppPlayer.propertySpecifier(playing, of: ScriptedAppPlayer.documentSpecifier(documentClass)),
+        var names = try await documentValues("pnam", of: documentClass, pid: pid).texts
+        for _ in 0..<Self.documentReads {
+            let flags = try await documentValues(playing, of: documentClass, pid: pid).booleans
+            let namesAfter = try await documentValues("pnam", of: documentClass, pid: pid).texts
+            if namesAfter == names { return Array(zip(names, flags).map { (name: $0, playing: $1) }) }
+            names = namesAfter
+        }
+        throw MusicPlayerError.playerNotResponding
+    }
+
+    /// `property` of every document of `documentClass`, as texts or as flags.
+    private func documentValues(_ property: String, of documentClass: String,
+                                pid: pid_t) async throws -> (texts: [String], booleans: [Bool]) {
+        let reply = try await channel.send({
+            ScriptedAppPlayer.makeGetDataEvent(ScriptedAppPlayer.propertySpecifier(property, of: ScriptedAppPlayer.documentSpecifier(documentClass)),
                                                processIdentifier: $0)
         }, to: pid)
         // One document answers with its value, not a list of one.
-        let nameList = names.listTexts.isEmpty ? names.directObjectText.map { [$0] } ?? [] : names.listTexts
-        let flagList = flags.listBooleans.isEmpty ? flags.directObjectBoolean.map { [$0] } ?? [] : flags.listBooleans
-        return Array(zip(nameList, flagList).map { (name: $0, playing: $1) })
+        return (reply.listTexts.isEmpty ? reply.directObjectText.map { [$0] } ?? [] : reply.listTexts,
+                reply.listBooleans.isEmpty ? reply.directObjectBoolean.map { [$0] } ?? [] : reply.listBooleans)
     }
 }

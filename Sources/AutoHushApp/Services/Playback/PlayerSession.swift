@@ -53,6 +53,15 @@ final class PlayerSession {
         /// (`MonitoringStatusUpdate.mutedInstead`'s `whileQuiet`): taken
         /// back, it's muted again whatever it says (`TakenBackMute.byTap`).
         var mutedWhileQuiet = false
+        /// Muted so as its pause was kept, its real pause refused
+        /// (`MonitoringStatusUpdate.mutedInstead`'s `kept`): taken back, it
+        /// stays kept, never resumed (`TakenBackMute.byTap`).
+        var mutedKept = false
+        /// AutoHush holds the player's pause, or its mute in place of one,
+        /// as its monitoring last said (`MonitoringStatusUpdate.holdsPause`),
+        /// shown or not: a pause just taken over or back, or a resume still
+        /// waiting, though no app plays (G-2 of 11-27).
+        var holdsPause = false
         /// Why the last resume was given up (no answer, or its play failed),
         /// while the menu says so with Try Again.
         var resumeError: ControlError?
@@ -100,8 +109,9 @@ final class PlayerSession {
     /// Called each time `state` changes.
     var didChange: @MainActor (State) -> Void = { _ in }
     /// What monitoring follows; each change goes to the monitorings that
-    /// follow it. Held pauses follow Auto-Pause, the ignored apps and the
-    /// detection method, not the timings.
+    /// follow it. Held pauses follow Auto-Pause, the ignored apps, the
+    /// detection method and the timings too (`HeldPauses.setConfiguration`,
+    /// K1-7).
     var settings: MonitoringSettings {
         didSet { follow(settings, from: oldValue) }
     }

@@ -325,8 +325,11 @@ struct AppStatus: Equatable {
     }
 
     /// The menu bar icon is dimmed, and slashed, while auto-pause is off and
-    /// nothing needs the user: the player closed too (K2-4 of 11-11, the
-    /// user, 2026-11-17), so it shows at a glance.
+    /// the player is ready, whatever it needs then (its attention glyph
+    /// dimmed too: a player to reopen, a given-up resume; K2-3, the full
+    /// check, 2026-11-27), or closed (K2-4 of 11-11, the user, 2026-11-17),
+    /// so it shows at a glance. Any other state (starting, a permission or
+    /// a player missing, a failure) keeps it solid.
     var dimsIcon: Bool { autoPause != .on && (isReady || playerIsClosed) }
 
     /// The line under the card's title: what's happening. Needing reopening

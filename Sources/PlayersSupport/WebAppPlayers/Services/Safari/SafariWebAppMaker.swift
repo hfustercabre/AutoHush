@@ -165,6 +165,9 @@ package final class SafariWebAppMaker: WebAppMaking {
                 throw CancellationError()
             case .closed:
                 addClicked = true
+                // Cancelled as it closed: what Add made is taken away, never
+                // returned (K4a-1 of 11-27).
+                try Task.checkCancellation()
             }
             // Added, the new web app comes; closed with Cancel, none does.
             let deadline = clock().addingTimeInterval(Self.appearTimeout)

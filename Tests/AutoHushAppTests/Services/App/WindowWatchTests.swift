@@ -74,7 +74,7 @@ struct WindowWatchTests {
             refreshes.running += 1
             refreshes.mostAtOnce = max(refreshes.mostAtOnce, refreshes.running)
             refreshes.done.append(need)
-            if refreshes.done.count == 1 { await gate.wait() } // the first round holds at its first refresh
+            if refreshes.done.count == 1 { await gate.waitThroughCancel() } // the first round holds at its first refresh, a new one or not
             refreshes.running -= 1
         })
         watch.register(isOpen: { true }) { [.players, .permissions] }

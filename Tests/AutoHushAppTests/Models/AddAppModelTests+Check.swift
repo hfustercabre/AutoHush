@@ -103,6 +103,18 @@ extension AddAppModelTests {
         #expect(model.checkMuting == .mac) // as read with the permissions
     }
 
+    @Test("Audio Recording turned off while the window waits at Ready: Start reads the permissions again, and the check mutes the Mac's output, not the app (K4b-4 of 11-27)")
+    func checkMutingReadAgainAtStart() async {
+        let world = World()
+        let model = await AddAppModel.ready(on: world)
+        model.continueToCheck()
+        #expect(model.checkMuting == .app)
+        world.permissions.audio = .denied // turned off in System Settings meanwhile
+        model.startCheck()
+        await TestWait.until { world.panel == ["shown"] }
+        #expect(world.panel == ["shown"] && model.checkMuting == .mac)
+    }
+
     @Test("whether the Mac can mute isn't read again each time what the check mutes is drawn")
     func checkMutingNotReadAtDrawing() async {
         let world = World()

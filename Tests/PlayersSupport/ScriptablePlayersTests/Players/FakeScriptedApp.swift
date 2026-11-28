@@ -19,6 +19,9 @@ final class FakeScriptedApp: FakeAppleEventApp {
         var volume = 50
         /// Its open documents (`docu`, each with its `jPly`), front first.
         var documents: [(name: String, playing: Bool)] = []
+        /// What its documents become right after each read of their names,
+        /// in turn (one brought to front, opened or closed meanwhile).
+        var documentsAfterNamesRead: [[(name: String, playing: Bool)]] = []
         /// Each document's `audio volume` (`volu`, 0–1), by name; 1 unless set.
         var documentVolumes: [String: Double] = [:]
         var fails = false
@@ -78,6 +81,7 @@ final class FakeScriptedApp: FakeAppleEventApp {
                 if property == "pnam" {
                     var reply = PlayerReply(listTexts: documents.count == 1 ? [] : documents.map(\.name))
                     if documents.count == 1 { reply.directObjectText = documents[0].name }
+                    if !state.documentsAfterNamesRead.isEmpty { state.documents = state.documentsAfterNamesRead.removeFirst() }
                     return reply
                 }
                 return documents.count == 1 ? PlayerReply(directObjectBoolean: documents[0].playing)

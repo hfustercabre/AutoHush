@@ -43,7 +43,31 @@ extension NowPlayingReports {
         guard let match = clientPattern.firstMatch(in: message, range: whole), let pid = pid_t(group(match, 2)) else { return }
         let id = group(match, 1)
         var client = clients[pid] ?? Client(id: id, pid: pid)
-        if id.count > client.id.count { client.id = id }
+        // Created under a pid another app's client had (removed, or ended
+        // with no "Removing" line): a new process, nothing of the old one's
+        // kept (K1b-3 of 11-27). The same process part keeps its longer ID
+        // and name (a web app's media process; R3 of the 11-27 fixes'
+        // review), but what a removed one said is gone with it: the daemon
+        // dropped it, and every web app's media process has that part
+        // (N1 of their delta's review).
+        if message.contains("Creating nowPlayingClient") {
+            if Self.process(of: client.id) != Self.process(of: id) {
+                client = Client(id: id, pid: pid)
+            } else if client.removed {
+                client.reported = nil
+                client.changed = nil
+                client.order = 0
+            }
+        }
+        // A full ID (a web app's, under WebKit's) is whose line it is: another
+        // web app's media process under that pid now, nothing the one before
+        // said kept (D1 of the 11-27 fixes' review: one that ended with no
+        // "Removing" line).
+        if id.contains("/"), client.id.contains("/"), id != client.id {
+            client = Client(id: id, pid: pid)
+        } else if id.count > client.id.count || id.contains("/") {
+            client.id = id
+        }
         let name = group(match, 3)
         if !name.isEmpty { client.name = name }
         if message.contains("Removing nowPlayingClient") {
@@ -56,6 +80,12 @@ extension NowPlayingReports {
             client.order = (clients.values.map(\.order).max() ?? 0) + 1
         }
         clients[pid] = client
+    }
+
+    /// The process part of a client's ID: the part before "/" (WebKit's
+    /// media process, under the web app's ID), else the whole of it.
+    private static func process(of id: String) -> Substring {
+        id.split(separator: "/", maxSplits: 1).first ?? Substring(id)
     }
 
     /// Playing, Paused and Stopped as they are; Unknown says nothing (`nil`:

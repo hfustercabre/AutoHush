@@ -64,7 +64,10 @@ private struct CutTextKey: PreferenceKey {
 extension View {
     /// A disabled control (a tile not installed) shows the whole name cut
     /// short inside it as a help tag from outside, where SwiftUI shows help
-    /// tags (R5 of 2026-11-17's diff review).
+    /// tags (R5 of 2026-11-17's diff review). Its help tag, empty while
+    /// nothing is cut, is VoiceOver's hint of every element inside too, so
+    /// it goes only around a control without a hint of its own (A-1, the
+    /// full check, 2026-11-27).
     func cutTextHelp() -> some View {
         modifier(CutTextHelp())
     }

@@ -43,16 +43,21 @@ final class HeldPauses {
         let player: any MusicPlayer
         let monitoring: any HeldMonitoring
         /// Started to take a handed-over pause over: what it reports before
-        /// it has (the player's state as it found it) doesn't count.
+        /// it has (the player's state as it found it) doesn't count. Over
+        /// once it says it holds that pause, or its start says it took it
+        /// over (`tookOver`): shown idle while no app is counted yet, it
+        /// may never say it's paused by AutoHush (G-1 of 11-27).
         var awaitingTakeOver: Bool
         /// Its player is no longer paused by it: it stops once the resume
         /// under way is over (`end`).
         var isEnding = false
         /// Its player is muted in place of the pause by its monitoring's
         /// own tap, as it last said (`MonitoringStatusUpdate.mutedInstead`),
-        /// and whether so while it said it doesn't play (its `whileQuiet`).
+        /// whether so while it said it doesn't play (its `whileQuiet`), and
+        /// whether that mute is kept (its `kept`).
         var mutedInstead: Bool
         var mutedWhileQuiet: Bool
+        var mutedKept: Bool
 
         var bundleID: String { player.bundleID }
     }
@@ -66,21 +71,27 @@ final class HeldPauses {
     /// before (`endParked`).
     private struct Parked {
         let monitoring: any HeldMonitoring
+        /// Its updates come with it: how its mute stands is followed until
+        /// a start takes it (K1a-5 of 11-27).
+        let token: UUID
         /// The player object it monitors.
         let player: any MusicPlayer
-        let mutedInstead: Bool
-        let mutedWhileQuiet: Bool
+        var mutedInstead: Bool
+        var mutedWhileQuiet: Bool
+        var mutedKept: Bool
         /// Let go of once it's stopped (`MusicPlayer.release`): another
         /// object of its app took its place (checked again), and it turned
         /// something on in that app.
         let releasing: (any MusicPlayer)?
 
-        init(_ monitoring: any HeldMonitoring, player: any MusicPlayer, mutedInstead: Bool, mutedWhileQuiet: Bool,
-             chosen: any MusicPlayer) {
+        init(_ monitoring: any HeldMonitoring, token: UUID, player: any MusicPlayer, mutedInstead: Bool,
+             mutedWhileQuiet: Bool, mutedKept: Bool, chosen: any MusicPlayer) {
             self.monitoring = monitoring
+            self.token = token
             self.player = player
             self.mutedInstead = mutedInstead
             self.mutedWhileQuiet = mutedWhileQuiet
+            self.mutedKept = mutedKept
             releasing = player.releasesOnQuit && !PlayerSession.isSame(player, chosen) ? player : nil
         }
     }
@@ -93,9 +104,11 @@ final class HeldPauses {
         /// only a real pause is left to take back.
         let heldBy: (any MusicPlayer)?
         /// That monitoring's tap muted the player in place of the pause,
-        /// while it said it doesn't play when `mutedWhileQuiet`.
+        /// while it said it doesn't play when `mutedWhileQuiet`, kept in
+        /// place of a kept pause when `mutedKept` (K1a-1 of 11-27).
         let mutedInstead: Bool
         let mutedWhileQuiet: Bool
+        let mutedKept: Bool
     }
 
     private var held: [Held] = []
@@ -119,18 +132,20 @@ final class HeldPauses {
     /// `token`) monitors `leaving`, holding its player paused when
     /// `holdsPause` (muted in place of the pause by its tap when
     /// `mutedInstead`, while it said it doesn't play when
-    /// `mutedWhileQuiet`): it's kept, and `true` says it must be left running.
+    /// `mutedWhileQuiet`, kept when `mutedKept`): it's kept, and `true` says it must be left running.
     /// A player held paused that is chosen again is taken back, and so is
     /// the one held now when its app is chosen again (checked again: a new
     /// player) or its permission was lost (the same one): the monitoring
     /// that held the pause is parked, left running until the next start has
     /// taken it over (`handOver`), and `true` says so for the current one.
     func choose(_ chosen: any MusicPlayer, leaving: (any MusicPlayer)?, current: (any HeldMonitoring)?, token: UUID,
-                holdsPause: Bool, mutedInstead: Bool = false, mutedWhileQuiet: Bool = false) -> Bool {
+                holdsPause: Bool, mutedInstead: Bool = false, mutedWhileQuiet: Bool = false,
+                mutedKept: Bool = false) -> Bool {
         let bundleID = chosen.bundleID
         var leftRunning = false
         if holdsPause, let current, let leaving, leaving.bundleID != bundleID {
-            keep(current, token: token, player: leaving, mutedInstead: mutedInstead, mutedWhileQuiet: mutedWhileQuiet)
+            keep(current, token: token, player: leaving, mutedInstead: mutedInstead, mutedWhileQuiet: mutedWhileQuiet,
+                 mutedKept: mutedKept)
             leftRunning = true
         }
         if let index = held.firstIndex(where: { $0.bundleID == bundleID }) {
@@ -138,11 +153,12 @@ final class HeldPauses {
             // Its pause ending already (it plays again): nothing to hand over.
             if taken.isEnding { taken.monitoring.stop() }
             takeBack(bundleID, parking: taken.isEnding ? nil
-                : Parked(taken.monitoring, player: taken.player, mutedInstead: taken.mutedInstead,
-                         mutedWhileQuiet: taken.mutedWhileQuiet, chosen: chosen))
+                : Parked(taken.monitoring, token: taken.token, player: taken.player, mutedInstead: taken.mutedInstead,
+                         mutedWhileQuiet: taken.mutedWhileQuiet, mutedKept: taken.mutedKept, chosen: chosen))
         } else if holdsPause, let leaving, leaving.bundleID == bundleID {
             takeBack(bundleID, parking: current.map {
-                Parked($0, player: leaving, mutedInstead: mutedInstead, mutedWhileQuiet: mutedWhileQuiet, chosen: chosen)
+                Parked($0, token: token, player: leaving, mutedInstead: mutedInstead, mutedWhileQuiet: mutedWhileQuiet,
+                       mutedKept: mutedKept, chosen: chosen)
             })
             leftRunning = current != nil
         }
@@ -175,7 +191,7 @@ final class HeldPauses {
         let taken = parked
         parked = nil
         let takeBack = TakeBack(id: UUID(), heldBy: taken?.player, mutedInstead: taken?.mutedInstead ?? false,
-                                mutedWhileQuiet: taken?.mutedWhileQuiet ?? false)
+                                mutedWhileQuiet: taken?.mutedWhileQuiet ?? false, mutedKept: taken?.mutedKept ?? false)
         if let taken { handingOver[takeBack.id] = taken }
         return takeBack
     }
@@ -226,13 +242,20 @@ final class HeldPauses {
     /// none plays (not heard over them), since the menu shows only the
     /// chosen player's.
     func keep(_ monitoring: any HeldMonitoring, token: UUID, player: any MusicPlayer, awaitingTakeOver: Bool = false,
-              mutedInstead: Bool = false, mutedWhileQuiet: Bool = false) {
+              mutedInstead: Bool = false, mutedWhileQuiet: Bool = false, mutedKept: Bool = false) {
         let bundleID = player.bundleID
         for replaced in held where replaced.bundleID == bundleID { replaced.monitoring.stop() }
         held.removeAll { $0.bundleID == bundleID }
         held.append(Held(token: token, player: player, monitoring: monitoring, awaitingTakeOver: awaitingTakeOver,
-                         mutedInstead: mutedInstead, mutedWhileQuiet: mutedWhileQuiet))
+                         mutedInstead: mutedInstead, mutedWhileQuiet: mutedWhileQuiet, mutedKept: mutedKept))
         monitoring.setKeptMuteShown(false)
+    }
+
+    /// The monitoring with `token`, started to take a handed-over pause
+    /// over, took it over: what it reports from now on counts (G-1 of 11-27).
+    func tookOver(_ token: UUID) {
+        guard let index = held.firstIndex(where: { $0.token == token }) else { return }
+        held[index].awaitingTakeOver = false
     }
 
     /// The monitoring with `token` found no pause to take over, or its pause
@@ -245,28 +268,63 @@ final class HeldPauses {
     }
 
     /// An update from the monitoring with `token`: `true` when it's one kept
-    /// here and stays its own (the app applies the others). A kept one stops
-    /// once its player is no longer paused by it. What AntiDot learned is
-    /// the app's, whichever monitoring learned it.
+    /// or parked here and stays its own (the app applies the others). A
+    /// kept one stops once its player is no longer paused by it, as it says
+    /// (`MonitoringStatusUpdate.holdsPause`), not as it's shown: with no
+    /// app counted yet (a pause just taken over, a resume waiting) it's
+    /// shown idle while it still holds the pause (G-1, G-2 of 11-27). What
+    /// AntiDot learned is the app's, whichever monitoring learned it.
     func takes(_ update: MonitoringStatusUpdate, from token: UUID) -> Bool {
+        if parked?.token == token { return takesWhileParked(update) }
+        if handingOver.values.contains(where: { $0.token == token }) { return !Self.isLearned(update) }
         guard let index = held.firstIndex(where: { $0.token == token }) else { return false }
-        if held[index].awaitingTakeOver, case .playback(let state) = update {
-            if state == .pausedByMonitor { held[index].awaitingTakeOver = false }
-            return true
+        if held[index].awaitingTakeOver {
+            switch update {
+            case .holdsPause(true), .playback(.pausedByMonitor): held[index].awaitingTakeOver = false
+            case .playback, .holdsPause: return true
+            default: break
+            }
         }
         switch update {
-        case .playback(let state) where state != .pausedByMonitor && state != .unknown:
+        case .holdsPause(false):
             end(index)
             return true
-        case .mutedInstead(let muted, let whileQuiet):
+        case .mutedInstead(let muted, let whileQuiet, let kept):
             held[index].mutedInstead = muted
             held[index].mutedWhileQuiet = whileQuiet
+            held[index].mutedKept = kept
             return true
         case .learnedAssertions:
             return false
         default:
             return true
         }
+    }
+
+    /// An update from the parked monitoring: how its mute stands now is what
+    /// the take-back mutes again, so a mute ended meanwhile (silent while
+    /// muted as it said it doesn't play: only unmuted) isn't made again;
+    /// its pause over before a start took it (played, the user's), nothing
+    /// is taken back (K1a-5 of 11-27).
+    private func takesWhileParked(_ update: MonitoringStatusUpdate) -> Bool {
+        switch update {
+        case .mutedInstead(let muted, let whileQuiet, let kept):
+            parked?.mutedInstead = muted
+            parked?.mutedWhileQuiet = whileQuiet
+            parked?.mutedKept = kept
+        case .holdsPause(false):
+            pendingTakeBack = nil
+            endParked()
+        case .learnedAssertions:
+            return false
+        default:
+            break
+        }
+        return true
+    }
+
+    private static func isLearned(_ update: MonitoringStatusUpdate) -> Bool {
+        if case .learnedAssertions = update { true } else { false }
     }
 
     /// The monitoring at `index` no longer pauses its player: it stops once

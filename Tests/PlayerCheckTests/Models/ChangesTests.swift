@@ -47,6 +47,40 @@ struct ChangesTests {
         #expect(!changes.wasFoundOn("AXManualAccessibility"))
     }
 
+    @Test("a switch is noted before it's set, so a stop meanwhile puts it back; one not taken is no longer noted; one noted already stays so (K4b-2 of 11-27)")
+    func notedBeforeSet() {
+        let changes = Changes()
+        var seen: [String] = []
+        #expect(changes.setOn("AXManualAccessibility") { seen = changes.switchesOn; return true })
+        #expect(seen == ["AXManualAccessibility"] && changes.switchesOn == ["AXManualAccessibility"])
+
+        #expect(!changes.setOn("AXEnhancedUserInterface") { seen = changes.switchesOn; return false })
+        #expect(seen == ["AXManualAccessibility", "AXEnhancedUserInterface"] && changes.switchesOn == ["AXManualAccessibility"])
+
+        // Noted already: not taken this time, it's still this tool's.
+        #expect(!changes.setOn("AXManualAccessibility") { false })
+        #expect(changes.switchesOn == ["AXManualAccessibility"])
+    }
+
+    @Test("a stop that takes the switches while one is being set puts it back; it isn't noted again after (K4b-2 of 11-27)")
+    func stopWhileSetting() {
+        let changes = Changes()
+        var taken: [String] = []
+        #expect(changes.setOn("AXManualAccessibility") { taken = changes.takeSwitchesOn(); return true })
+        #expect(taken == ["AXManualAccessibility"] && changes.switchesOn.isEmpty)
+    }
+
+    @Test("a switch on before (or that may have been) isn't this tool's while it's set: found on once taken, nothing noted when not (K4b-2 of 11-27)")
+    func setOnFoundOn() {
+        let changes = Changes()
+        var seen: [String] = ["?"]
+        #expect(changes.setOn("AXEnhancedUserInterface", wasOn: true) { seen = changes.switchesOn; return true })
+        #expect(seen.isEmpty && changes.switchesOn.isEmpty && changes.wasFoundOn("AXEnhancedUserInterface"))
+
+        #expect(!changes.setOn("AXManualAccessibility", wasOn: true) { false })
+        #expect(changes.switchesOn.isEmpty && !changes.wasFoundOn("AXManualAccessibility"))
+    }
+
     @Test("switches noted from many threads at once are all kept, each once")
     func atOnce() async {
         let changes = Changes()

@@ -62,6 +62,10 @@ final class StatusMenuController: NSObject {
     /// While the menu is a plain window for VoiceOver (`makeKeyAgain`): its
     /// own subrole, and the task that puts it back after a moment.
     private(set) var subroleSwap: (subrole: NSAccessibility.Subrole?, restore: Task<Void, Never>)?
+    /// The keys waiting to be typed into the players' search, in the order
+    /// typed: the one that gave it the keyboard, then those typed before it
+    /// was sent (`searchTakesKeyboard`); `nil` while none waits.
+    private(set) var searchKeysHeld: [NSEvent]?
 
     /// Where it hears that another window became key, and that the desktop
     /// changed (tests give it their own, so no other test's window counts).
@@ -233,6 +237,9 @@ final class StatusMenuController: NSObject {
 
     /// The menu's own subrole and the task putting it back, or `nil` once it's back.
     func setSubroleSwap(_ swap: (subrole: NSAccessibility.Subrole?, restore: Task<Void, Never>)?) { subroleSwap = swap }
+
+    /// The keys waiting for the players' search, or `nil` once sent.
+    func setSearchKeysHeld(_ keys: [NSEvent]?) { searchKeysHeld = keys }
 
     /// Option held alone, as macOS menus show their alternates: not with
     /// Control or Command too, so VoiceOver's Control-Option keys don't turn

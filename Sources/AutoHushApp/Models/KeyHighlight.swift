@@ -85,7 +85,22 @@ final class KeyHighlight {
     @ObservationIgnored weak var partner: KeyHighlight?
     /// The control the arrow keys moved to last, to scroll into view; the
     /// pointer's never needs it.
-    private(set) var revealed: UUID?
+    var revealed: UUID? { reveal?.id }
+    /// The keys' latest request to scroll `revealed` into view: one for
+    /// each arrival, so one on the control already there scrolls it again
+    /// once the pointer or the user scrolled it away (Home on the first
+    /// row; K3b-3, the full check, 2026-11-27).
+    private(set) var reveal: Reveal?
+    /// The requests so far (`Reveal.number`): never counted again from the
+    /// start, so a request after `clear()` never equals one before it.
+    @ObservationIgnored private var reveals = 0
+
+    /// A request to scroll `id` into view, `number` telling it from the last.
+    struct Reveal: Equatable {
+        let id: UUID
+        let number: Int
+    }
+
     @ObservationIgnored private(set) var controls: [UUID: Control] = [:]
     /// Something is highlighted now, by the keys or the pointer: Settings
     /// takes it from the other side's highlight, one at a time.
@@ -111,6 +126,12 @@ final class KeyHighlight {
     @ObservationIgnored private var lights: [UUID: Light] = [:]
     /// The controls removed whose `Light` is kept, oldest first (`remove`).
     @ObservationIgnored private var removedLights: [UUID] = []
+    /// The frame each of those had last, for when it registers again: a
+    /// view shown again where it last was reports no frame
+    /// (`onGeometryChange` tells only a change), and a grouped Form's row
+    /// scrolled out and back came at `.zero`, sorted into the top row
+    /// (K3b-4, the full check, 2026-11-27).
+    @ObservationIgnored private var removedFrames: [UUID: CGRect] = [:]
     /// The order (`rows`) as it was when the keys came onto a control that
     /// shows a reason (`Control.explains`): the next move from it goes by
     /// that order, as the reason's caption, shown under it only while the
@@ -188,8 +209,9 @@ final class KeyHighlight {
 
     func register(_ id: UUID, _ control: Control) {
         var control = control
-        // Its frame may have come first.
-        if let frame = earlyFrames.removeValue(forKey: id), control.frame == .zero { control.frame = frame }
+        // Its frame may have come first, or be where it was as it left.
+        let early = earlyFrames.removeValue(forKey: id), left = removedFrames.removeValue(forKey: id)
+        if control.frame == .zero, let frame = early ?? left { control.frame = frame }
         controls[id] = control
         orderOnArrival = nil
         firstWhenReady()
@@ -234,6 +256,7 @@ final class KeyHighlight {
     }
 
     func remove(_ id: UUID) {
+        let frame = controls[id]?.frame
         controls[id] = nil
         earlyFrames[id] = nil
         if focused == id { focused = nil }
@@ -256,8 +279,10 @@ final class KeyHighlight {
         guard lights[id] != nil else { return }
         removedLights.removeAll { $0 == id }
         removedLights.append(id)
+        if let frame, frame != .zero { removedFrames[id] = frame }
         while removedLights.count > Self.keptLights {
             let oldest = removedLights.removeFirst()
+            removedFrames[oldest] = nil
             if controls[oldest] == nil, oldest != highlighted { lights[oldest] = nil }
         }
         // A light made for a view drawn after it left (none of the above):
@@ -394,7 +419,7 @@ final class KeyHighlight {
         hovered = []
         litByFocus = nil
         highlighted = nil
-        revealed = nil
+        reveal = nil
         wantsFirst = false
         earlyFrames = [:]
         orderOnArrival = nil
@@ -406,7 +431,8 @@ final class KeyHighlight {
         orderOnArrival = controls[id]?.explains == true ? (id, rows ?? self.rows) : nil
         highlighted = id
         light(id).byKeys = true
-        revealed = id
+        reveals += 1
+        reveal = Reveal(id: id, number: reveals)
         light(id).arrivals += 1
         arrivedAt[id] = .now
         litAt = .now

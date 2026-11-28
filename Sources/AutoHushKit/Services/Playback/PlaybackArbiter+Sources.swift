@@ -25,6 +25,19 @@ extension PlaybackArbiter {
                 publishPlaybackState()
                 return
             }
+            // Muted in place of the pause, it's heard by no one already: its
+            // looks go on (`lookWhileMuted`), its pause pressed quietly as
+            // their wait allows (`nextMutedPress`), not faded out and pressed
+            // for each app that starts (K1a-6 of 11-27, the user's pick). The
+            // first app after a kept mute's quiet looks them up again at the
+            // pace of a mute beside an app (`nextLookDelay`).
+            if autoPauseEnabled, pausedByUs, mutedInstead {
+                publishPlaybackState()
+                if lookUnderWay == nil, restartWatch == nil || activeSources.count == 1, tapsAllowed() {
+                    watchRestart(after: Self.silentRecheckInterval)
+                }
+                return
+            }
             // The music may be coming back up after a cancelled fade-out: stop
             // that, so the pause in progress fades out again.
             if isFadingOut { await fader.stopComeback() }

@@ -127,15 +127,17 @@ final class SettingsWindowController: PlacedWindowController {
         // Before the focused control: the arrows move the highlight, as in
         // the menu. Kept for the controller's life, which is AutoHush's.
         KeyDownMonitor.install { [weak self] key in
-            self?.handleKey(key.keyCode, flags: key.flags, windowNumber: key.windowNumber) == true
+            self?.handleKey(key.keyCode, flags: key.flags, characters: key.characters, windowNumber: key.windowNumber) == true
         }
     }
 
     /// The window's keys, as `SettingsKeys` takes them (`HighlightKey`, the
     /// menu's mapping), not in a sheet nor while an input method composes
     /// (`WindowKeyPress`); in a field, what's typed stays there
-    /// (`handleKeyInField`).
-    func handleKey(_ keyCode: UInt16, flags: NSEvent.ModifierFlags, windowNumber: Int) -> Bool {
+    /// (`handleKeyInField`). A letter typed (`characters`) with nothing
+    /// focused does nothing, without AppKit's beep (K3b-2, the full check,
+    /// 2026-11-27).
+    func handleKey(_ keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String? = nil, windowNumber: Int) -> Bool {
         guard let window, let press = WindowKeyPress(keyCode, flags: flags, windowNumber: windowNumber, in: window,
                                                      fullKeyboardAccess: fullKeyboardAccess) else { return false }
         // Escape closes Sound Sources' search, as its ✕ does, from the field
@@ -147,7 +149,7 @@ final class SettingsWindowController: PlacedWindowController {
         }
         // A search field's editor.
         if press.focus == .textField { return handleKeyInField(press, in: window) }
-        guard let key = press.key else { return false }
+        guard let key = press.key else { return WindowKeys.isTyped(characters, modifiers: flags) && press.focus == .none }
         // One highlight at a time: the arrows (Tab and Page Up…End too) take it from
         // the focus, once they've moved on from it (`SettingsKeys.dropFocus`), and a
         // lit one, whose tint hides the focus's, gets the other keys too (N6, 2026-11-06).

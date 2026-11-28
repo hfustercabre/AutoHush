@@ -79,6 +79,13 @@ package actor MockMusicPlayer: MusicPlayer {
         self.failVerifyWith = failVerifyWith
     }
 
+    /// A web app's page, as a real player that mutes itself is: it checks
+    /// its own presses and has no volume to fade (T-2 of 2026-11-27: the
+    /// protocol's defaults are a combination no muting player has).
+    package static func webPage(state: PlayerState = .playing) -> MockMusicPlayer {
+        MockMusicPlayer(state: state, canFade: false, kind: .safariWebApp, checksItsPresses: true)
+    }
+
     package func verifyControlAccess() async throws {
         verifyCallCount += 1
         if let beforeVerify { await beforeVerify() }

@@ -79,12 +79,14 @@ struct CheckPanelView: View {
             if blocked, !stopping, !progress.stopAsked { postStepAnnouncement(AddAppText.blockedNote) }
         }
         // VoiceOver hears what the check asks (it waits for the user, against
-        // a time limit), and that it stops.
+        // a time limit), and that it stops, at high priority too: the app
+        // the check moves and brings to the front mustn't cut them off
+        // (K3a-1, the full check, 2026-11-27).
         .onChange(of: progress.request) { _, request in
-            if let request { AccessibilityNotification.Announcement(AddAppText.request(request, app: app.name)).post() }
+            if let request { postStepAnnouncement(AddAppText.request(request, app: app.name)) }
         }
         .onChange(of: model.isStopping) { _, stopping in
-            if stopping { AccessibilityNotification.Announcement(AddAppText.stopping).post() }
+            if stopping { postStepAnnouncement(AddAppText.stopping) }
         }
     }
 

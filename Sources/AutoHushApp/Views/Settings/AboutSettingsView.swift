@@ -95,7 +95,9 @@ struct AboutSettingsView: View {
                 .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityLabel(Text(verbatim: Self.spokenHeader(fullVersion: model.fullVersion)))
     }
 
     /// In a window too short for `header` (M5, 2026-10-31): the icon beside
@@ -112,7 +114,18 @@ struct AboutSettingsView: View {
             tagline
         }
         .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityLabel(Text(verbatim: Self.spokenHeader(fullVersion: model.fullVersion)))
+    }
+
+    /// The header as VoiceOver says it, one stop: the name, the version and
+    /// the tagline. Said in full, as the version's selectable text is left
+    /// out of an element made of its children (A-4, the full check,
+    /// 2026-11-27: VoiceOver never heard it).
+    static func spokenHeader(fullVersion: String?) -> String {
+        (["AutoHush", fullVersion.map(AutoHushText.version), Self.taglineWords].compactMap { $0 })
+            .joined(separator: ", ")
     }
 
     /// AutoHush's icon, `side` points square; the name beside it says it to
@@ -141,11 +154,15 @@ struct AboutSettingsView: View {
 
     /// The README's tagline (the user, 2026-10-31).
     private var tagline: some View {
-        Text("Whatever’s playing steps aside when something else needs your ears.",
-             tableName: "Settings", comment: "Settings → About, centered under the app's icon, name and version: what AutoHush does, as the README's tagline says it: the media player's playback (music, podcasts, videos) pauses while another app plays sound")
+        Text(verbatim: Self.taglineWords)
             .foregroundStyle(.appSecondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private static var taglineWords: String {
+        String(localized: "Whatever’s playing steps aside when something else needs your ears.",
+               table: "Settings", comment: "Settings → About, centered under the app's icon, name and version: what AutoHush does, as the README's tagline says it: the media player's playback (music, podcasts, videos) pauses while another app plays sound")
     }
 
     private func link(_ title: Text, symbol: String, to url: URL) -> some View {

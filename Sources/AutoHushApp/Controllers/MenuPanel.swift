@@ -27,6 +27,10 @@ final class MenuPanel: NSPanel {
     /// the field: `true` when handled (Tab and Shift-Tab, which leave it).
     /// Not while an input method composes there, where every key is its own.
     var onFieldKey: ((NSEvent) -> Bool)?
+    /// A key before anything in it takes it: `true` when held, to be sent
+    /// again later (the players' search, while a key waits to be typed into
+    /// it: `StatusMenuController.searchTakesKeyboard`).
+    var holdsKey: ((NSEvent) -> Bool)?
 
     init(content: NSView) {
         super.init(contentRect: NSRect(x: 0, y: 0, width: menuContentWidth, height: 100),
@@ -67,6 +71,7 @@ final class MenuPanel: NSPanel {
     override func cancelOperation(_ sender: Any?) { onCancel?() }
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, holdsKey?(event) == true { return }
         if event.type == .keyDown, let editor = firstResponder as? NSTextView, !editor.hasMarkedText(),
            onFieldKey?(event) == true { return }
         super.sendEvent(event)

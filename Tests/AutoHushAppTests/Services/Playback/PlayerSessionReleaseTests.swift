@@ -63,6 +63,7 @@ struct PlayerSessionReleaseTests {
         await TestWait.until { session.isHoldingPause }
         #expect(await added.releases == 0)
         monitorings.made[0].send(.playback(.musicPlaying))
+        monitorings.made[0].send(.holdsPause(false))
         await TestWait.until { await added.releases == 1 }
     }
 
@@ -86,8 +87,14 @@ struct PlayerSessionReleaseTests {
         session.launch()
         await TestWait.until { session.state.health == .ready && session.isHoldingPause }
         let held = monitorings.of(added.bundleID)[0]
-        held.send(.playback(.pausedByMonitor)) // taken over
-        held.send(.playback(.musicPlaying)) // the other apps stopped: it plays again
+        // As the arbiter tells it (G-1 of 11-27): found paused, taken over
+        // with no app counted yet (shown idle), then resumed.
+        held.send(.playback(.musicIdle))
+        held.send(.holdsPause(false))
+        held.send(.playback(.musicIdle))
+        held.send(.holdsPause(true))
+        held.send(.playback(.musicPlaying))
+        held.send(.holdsPause(false))
         await TestWait.until { await added.releases == 1 }
 
         let quitting = handedOver()

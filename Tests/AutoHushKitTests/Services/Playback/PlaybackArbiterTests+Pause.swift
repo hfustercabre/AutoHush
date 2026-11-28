@@ -50,7 +50,7 @@ extension PlaybackArbiterTests {
 
     @Test("a player heard while it says it's paused (a web app's ad) is muted, and played again when the other app stops")
     func mutesPlayerHeardWhilePaused() async {
-        let player = MockMusicPlayer(state: .paused)
+        let player = MockMusicPlayer.webPage(state: .paused)
         await player.setPlaysAnyway(true)
         let arbiter = PlaybackArbiter(player: MockMutingMusicPlayer(player), configuration: .testing,
                                       debounceScheduler: ManualDebounceScheduler())
@@ -67,7 +67,7 @@ extension PlaybackArbiterTests {
 
     @Test("a page muted as it plays an ad, heard through its mute as the apps play: still AutoHush's pause, played (unmuted) once they stop (P1 of 11-27)")
     func adMuteHeardThrough() async {
-        let player = MockMusicPlayer(state: .paused)
+        let player = MockMusicPlayer.webPage(state: .paused)
         await player.setPlaysAnyway(true)
         let arbiter = PlaybackArbiter(player: MockMutingMusicPlayer(player), configuration: .testing,
                                       debounceScheduler: ManualDebounceScheduler(), inputToPlayer: { _ in false })

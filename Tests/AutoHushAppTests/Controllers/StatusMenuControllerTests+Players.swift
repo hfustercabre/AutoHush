@@ -194,6 +194,10 @@ extension StatusMenuControllerTests {
         #expect(dimmed.subtitle == "Not in AntiDot mode")
         #expect(dimmed.accessibilityLabel == "Muted, Not in AntiDot mode") // why, its hint
         #expect(dimmed.help == muted.antiDotModeReason)
+        #expect(dimmed.reason(optionHeld: false) == muted.antiDotModeReason)
+        // With Option held its row removes it, enabled: no why it's dimmed,
+        // in its caption, help tag or VoiceOver hint (K3a-2).
+        #expect(dimmed.reason(optionHeld: true) == nil)
         #expect(try row("First", in: sut).isEnabled)
     }
 

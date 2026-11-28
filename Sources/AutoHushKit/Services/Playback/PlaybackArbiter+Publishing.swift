@@ -20,6 +20,7 @@ extension PlaybackArbiter {
                 // A mute made next awaits this one's lifting (`muteInsteadOfPause`).
                 muteLift = Task { await lifted?.unmute() }
             }
+            onStatusUpdate(.holdsPause(pausedByUs)) // after `.playback`, in order
             onPausedByUsChange(pausedByUs)
         }
     }

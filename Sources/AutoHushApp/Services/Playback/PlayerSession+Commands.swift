@@ -219,7 +219,7 @@ extension PlayerSession {
 
     /// AutoHush holds a pause, the chosen player's or a held one.
     var isHoldingPause: Bool {
-        state.playback == .pausedByMonitor || !heldPauses.isEmpty
+        holdsChosenPause || !heldPauses.isEmpty
     }
 
     /// The apps with sound as the monitoring sees them, for Diagnostics.

@@ -15,9 +15,11 @@ package final class CheckPanelController {
     /// The shade's level, and the panel's while the screen is dimmed: above
     /// the menu bar, the Dock and Control Center's panels (the Now Playing
     /// panel a check opens), so the shade dims them all and the panel stays
-    /// above it. Otherwise the panel floats, under menus and the Dock.
+    /// above it. Otherwise the panel floats just above floating windows, at
+    /// a level of its own (`CheckPanelWindows`), under menus and the Dock.
     static let shadeLevel = NSWindow.Level(rawValue: CheckPanelWindows.shadeLevel)
     static let panelLevel = NSWindow.Level(rawValue: CheckPanelWindows.dimmedLevel)
+    static let floatingLevel = NSWindow.Level(rawValue: CheckPanelWindows.floatingPanelLevel)
     /// The panel while it's shown, and the shades while the screen is
     /// dimmed (tests read them: other panels may be shown in the process).
     private(set) var panel: NSPanel?
@@ -36,7 +38,7 @@ package final class CheckPanelController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.level = NSWindow.Level(rawValue: CheckPanelWindows.floatingLevel)
+        panel.level = Self.floatingLevel
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         panel.hidesOnDeactivate = false
         panel.canHide = false
@@ -91,7 +93,7 @@ package final class CheckPanelController {
     /// presses), and Accessibility's hit tests pass it by.
     private func dim(_ on: Bool) {
         guard panel != nil else { return }
-        panel?.level = on ? Self.panelLevel : NSWindow.Level(rawValue: CheckPanelWindows.floatingLevel)
+        panel?.level = on ? Self.panelLevel : Self.floatingLevel
         if on, shades.isEmpty { shades = NSScreen.screens.map(Self.shade) }
         let shown = shades
         if !on { shades = [] }

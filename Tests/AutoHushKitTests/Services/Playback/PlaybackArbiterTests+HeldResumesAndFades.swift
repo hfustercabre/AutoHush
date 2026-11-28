@@ -62,6 +62,27 @@ extension PlaybackArbiterTests {
         #expect(states.value.last == .pausedByMonitor)
     }
 
+    @Test("a pause taken over with no app found yet is told as held, though shown idle, until its resume ends it (G-1, G-2 of 11-27)")
+    func takenOverPauseToldHeld() async {
+        let states = Locked<[PlaybackState]>([]), holds = Locked<[Bool]>([])
+        let scheduler = ManualDebounceScheduler()
+        let arbiter = PlaybackArbiter(player: MockMusicPlayer(state: .paused), configuration: .testing,
+                                      debounceScheduler: scheduler,
+                                      onStatusUpdate: { update in
+                                          switch update {
+                                          case .playback(let state): states.append(state)
+                                          case .holdsPause(let held): holds.append(held)
+                                          default: break
+                                          }
+                                      })
+        #expect(await arbiter.takeOverPause())
+        #expect(states.value.last == .musicIdle) // no app plays, and its resume waits
+        #expect(holds.value == [true])
+        await scheduler.completeNext() // no app turned up
+        await TestWait.until { holds.value.count == 2 }
+        #expect(holds.value.last == false)
+    }
+
     @Test("fades the music out before pausing and back in after resuming: played from near silence, then up in steps")
     func fadesAroundPauseAndResume() async throws {
         let player = MockMusicPlayer()

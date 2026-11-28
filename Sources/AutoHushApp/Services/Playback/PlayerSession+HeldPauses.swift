@@ -3,12 +3,20 @@ import AutoHushKit
 
 // PlayerSession: held pauses and the hand-over.
 extension PlayerSession {
+    /// AutoHush holds the chosen player's pause, or its mute in place of
+    /// one, as its monitoring says (`State.holdsPause`): shown as paused by
+    /// AutoHush, or not shown so while no app plays (a pause just taken
+    /// over or back, a resume still waiting: G-2 of 11-27).
+    var holdsChosenPause: Bool {
+        state.holdsPause || state.playback == .pausedByMonitor
+    }
+
     /// The user chooses `chosen`, or it's started again (`checkAccess`):
     /// see `choose(_:)`.
     func holdPause(for chosen: any MusicPlayer) {
         if heldPauses.choose(chosen, leaving: player, current: monitoring, token: monitoringToken,
-                             holdsPause: state.playback == .pausedByMonitor, mutedInstead: state.mutedInstead,
-                             mutedWhileQuiet: state.mutedWhileQuiet) {
+                             holdsPause: holdsChosenPause, mutedInstead: state.mutedInstead,
+                             mutedWhileQuiet: state.mutedWhileQuiet, mutedKept: state.mutedKept) {
             monitoring = nil // left running by the next start
         }
     }
@@ -16,14 +24,14 @@ extension PlayerSession {
     /// How the pause `takeBack` takes back was muted, for `player`'s new
     /// monitoring to mute it again the same way if it finds it playing
     /// (`MonitoringPipeline.start`): by AutoHush's tap (whatever it says,
-    /// made while it said it doesn't play), or, held through
+    /// made while it said it doesn't play; kept, never resumed), or, held through
     /// another object of the app (checked again), by that one's own mute (an
     /// app added as Mute It Instead, a page's), while it still mutes it: an
     /// app only ever muted that the user played meanwhile is theirs (R6 of
     /// 11-27; it reads as playing then, its mute lifted). The same object
     /// still mutes itself, and reads as paused.
     func mutedBefore(_ takeBack: HeldPauses.TakeBack, for player: any MusicPlayer) async -> TakenBackMute? {
-        if takeBack.mutedInstead { return .byTap(whileQuiet: takeBack.mutedWhileQuiet) }
+        if takeBack.mutedInstead { return .byTap(whileQuiet: takeBack.mutedWhileQuiet, kept: takeBack.mutedKept) }
         guard let old = takeBack.heldBy, !Self.isSame(old, player) else { return nil }
         if old.pausesByMuting { return await old.playerState() == .paused ? .byPlayer : nil }
         return await (old as? any MutingMusicPlayer)?.isMutedForPause() == true ? .byPlayer : nil
@@ -33,7 +41,7 @@ extension PlayerSession {
     /// chosen player's, and those of players held paused when another was
     /// chosen.
     func handOverPauses(now: Date) {
-        let holdsChosen = state.playback == .pausedByMonitor
+        let holdsChosen = holdsChosenPause
         guard holdsChosen || !heldPauses.isEmpty else { return }
         preferences.pauseHandover = PauseHandover(at: now, player: holdsChosen ? player?.bundleID : nil,
                                                   holdsChosen: holdsChosen, held: heldPauses.bundleIDs)
@@ -63,8 +71,14 @@ extension PlayerSession {
             let monitoring = makeMonitoring(for: held, token: token)
             heldPauses.keep(monitoring, token: token, player: held, awaitingTakeOver: true)
             Task { [weak self, isAsleep] in
-                // Played or quit by the user meanwhile: nothing to end.
-                if await !monitoring.start(takingOverPause: true, mutedBefore: nil, asleep: isAsleep) { self?.heldPauses.drop(token) }
+                // Played or quit by the user meanwhile: nothing to end. Taken
+                // over, what it reports counts from now on, though it's shown
+                // idle until an app is counted (G-1 of 11-27).
+                if await monitoring.start(takingOverPause: true, mutedBefore: nil, asleep: isAsleep) {
+                    self?.heldPauses.tookOver(token)
+                } else {
+                    self?.heldPauses.drop(token)
+                }
             }
         }
     }

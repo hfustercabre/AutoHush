@@ -30,14 +30,31 @@ func switchesBackOff() -> [String] {
 }
 
 /// Brings an app forward through Launch Services, as `open` does (an app
-/// in the background may not activate another itself), waiting for it.
+/// in the background may not activate another itself), waiting for it, for
+/// `bringForwardTimeout` at most: a stop waits for it (K4b-3 of 11-27).
 func bringForward(_ url: URL) {
-    _ = ToolRun(URL(fileURLWithPath: "/usr/bin/open"), [url.path]).runBlocking()
+    _ = ToolRun(URL(fileURLWithPath: "/usr/bin/open"), [url.path], timeout: bringForwardTimeout).runBlocking()
 }
+let bringForwardTimeout: TimeInterval = 10
 
 // MARK: - Stopping
 
 let stopState = StopState()
+
+/// Records a stop, from any thread: true when the check stops itself at
+/// its next step (`StopState.request`); then it ends without that step
+/// once `StopState.deadline` has passed, so one that never ends can't hold
+/// the stopped check (K4b-3 of 11-27).
+func requestStop() -> Bool {
+    guard stopState.request() else { return false }
+    if stopState.setsDeadline() {
+        DispatchQueue.global().asyncAfter(deadline: .now() + StopState.deadline) {
+            log("(the step under way didn't end within \(Int(StopState.deadline)) s of the stop)")
+            stopNow(CheckExitStatus.stop)
+        }
+    }
+    return true
+}
 
 /// Puts back what any thread may put back, then ends at once: `_exit`, as
 /// `exit` could wait on the main thread's locks (stdout) from the stop's
@@ -50,6 +67,7 @@ func stopNow(_ code: Int32) -> Never {
     // Now Playing, when a press shows it meanwhile (the user hid it).
     NowPlayingSetting.restoreIfLeft(defaults: nowPlayingRecord)
     nowPlayingReports.stop()
+    InputBlock.releaseModifiers()
     fflush(nil)
     _exit(code)
 }
@@ -86,7 +104,7 @@ func stopNow(_ code: Int32) -> Never {
         signal(stop, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: stop, queue: .global())
         source.setEventHandler { @Sendable in
-            if stopState.request() { return } // the check stops itself
+            if requestStop() { return } // the check stops itself
             stopNow(CheckExitStatus.stopped(by: stop))
         }
         source.resume()
@@ -101,11 +119,11 @@ func stopNow(_ code: Int32) -> Never {
     }
     let source = DispatchSource.makeProcessSource(identifier: parent, eventMask: .exit, queue: .global())
     source.setEventHandler { @Sendable in
-        if stopState.request() { return }
+        if requestStop() { return }
         stopNow(CheckExitStatus.stop)
     }
     source.resume()
     stopWatches.append(source)
     // Gone already, before the watch began: this process went to launchd.
-    if getppid() != parent, !stopState.request() { stopNow(CheckExitStatus.stop) }
+    if getppid() != parent, !requestStop() { stopNow(CheckExitStatus.stop) }
 }

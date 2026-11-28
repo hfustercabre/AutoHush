@@ -324,6 +324,29 @@ final class SettingsWindowControllerTests {
         #expect(sut.handleKey(51, flags: [], windowNumber: window.windowNumber)) // none selected: taken, no beep
     }
 
+    @Test("a letter typed with nothing focused does nothing, without a beep; with ⌘ it's the window's, and a field's or a focused control's stays theirs (K3b-2)")
+    func letterWithNothingToTakeIt() async throws {
+        let sut = makeController()
+        defer { sut.close() }
+        sut.show(page: .behavior)
+        let window = try #require(sut.window)
+        window.makeFirstResponder(nil)
+        #expect(sut.handleKey(0, flags: [], characters: "a", windowNumber: window.windowNumber)) // taken: no beep
+        #expect(sut.handleKey(125, flags: [], windowNumber: window.windowNumber)) // ↓: something lit
+        #expect(sut.handleKey(0, flags: .shift, characters: "A", windowNumber: window.windowNumber))
+        #expect(!sut.handleKey(0, flags: .command, characters: "a", windowNumber: window.windowNumber))
+        #expect(!sut.handleKey(122, flags: [.function], characters: "\u{F704}", windowNumber: window.windowNumber)) // F1
+        sut.fullKeyboardAccess = { true }
+        let control = try #require(window.contentView.flatMap(Self.firstKeyView))
+        #expect(window.makeFirstResponder(control))
+        #expect(!sut.handleKey(0, flags: [], characters: "a", windowNumber: window.windowNumber)) // the focused control's
+    }
+
+    private static func firstKeyView(in view: NSView) -> NSView? {
+        if view.acceptsFirstResponder, !(view is NSText), view.canBecomeKeyView { return view }
+        return view.subviews.lazy.compactMap(firstKeyView).first
+    }
+
     @Test("in Sound Sources' search, ↓ leaves it for the first app under it (N4), Tab for the stop after it, Shift-Tab, with Back and Forward dimmed, for the sidebar's last stop, from which Tab comes back into it (K3, R1), and Escape closes the search, from a row or the field")
     func searchKeys() async throws {
         let preferences = Preferences(store: InMemoryPreferenceStore())

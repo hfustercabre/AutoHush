@@ -20,16 +20,13 @@ import AutoHushKit
         changes.foundOn(attribute)
         return true
     }
-    guard setSwitch(attribute, true, pid: pid) else {
+    // Electron's with the page readable already: left on (someone may have it on).
+    let leftOn = attribute == manualAccessibility && pageReadable && action == nil
+    guard changes.setOn(attribute, wasOn: leftOn, by: { setSwitch(attribute, true, pid: pid) }) else {
         say("  \(switchName(attribute)) (\(attribute)): not taken")
         return false
     }
-    if attribute == manualAccessibility, pageReadable, action == nil {
-        say("  \(switchName(attribute)) on, and left on: VoiceOver or another tool may have it on")
-        changes.foundOn(attribute)
-    } else {
-        changes.noteOn(attribute)
-    }
+    if leftOn { say("  \(switchName(attribute)) on, and left on: VoiceOver or another tool may have it on") }
     return true
 }
 
@@ -47,7 +44,7 @@ import AutoHushKit
     // review; `turnOn` trusts the read-back only there, for the same reason).
     let wasOn = attribute == enhancedUserInterface
         && AXUIElement.application(switchTarget(pid), timeout: 1).value(attribute) as? Bool == true
-    if setSwitch(attribute, true, pid: pid) { changes.noteSetOn(attribute, wasOn: wasOn) }
+    _ = changes.setOn(attribute, wasOn: wasOn) { setSwitch(attribute, true, pid: pid) }
     _ = waitForPage(pid, seconds: 4)
 }
 
@@ -116,7 +113,7 @@ func waitForFullerMode(pid: pid_t) {
     if shown == nil, action == nil {
         shown = inFront(pid: pid) {
             for (attribute, ours) in taken {
-                if ours, !changes.switchesOn.contains(attribute), setSwitch(attribute, true, pid: pid) { changes.noteOn(attribute) }
+                if ours, !changes.switchesOn.contains(attribute) { _ = changes.setOn(attribute) { setSwitch(attribute, true, pid: pid) } }
                 let waited = waitForPage(pid, seconds: 6)
                 if waited.count > 0 { return (attribute, waited) }
                 off(attribute)

@@ -60,6 +60,7 @@ struct MenuPlayerListView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
                 let removes = model.isOptionHeld && row.isRemovable
+                let reason = row.reason(optionHeld: model.isOptionHeld)
                 MenuActionRow(place: .sideWindow, layout: Self.rowLayout, action: {
                     // With Option held as it's pressed, an added app is removed.
                     model.perform(model.isOptionHeld && row.isRemovable ? .removeAddedApp(row.id) : .choosePlayer(row.id))
@@ -76,11 +77,11 @@ struct MenuPlayerListView: View {
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                                 // The row's reason, when it has one, keeps the help tag.
-                                .truncationHelp(name, when: row.help == nil || removes)
+                                .truncationHelp(name, when: reason == nil)
                             if row.option.isUntested, !removes { HeadingBadge(text: PlayerOption.untestedBadge) }
                         }
                         // Why it's dimmed, in its subtitle's place while the keys are on it.
-                        if !removes { MenuRowSubtitle(text: row.subtitle, reason: row.help) }
+                        if !removes { MenuRowSubtitle(text: row.subtitle, reason: reason) }
                     }
                     Spacer(minLength: 4)
                     if row.isChosen, !removes {
@@ -90,12 +91,12 @@ struct MenuPlayerListView: View {
                     }
                 }
                 .disabled(!row.isEnabled && !removes)
-                .highlightReason(removes ? nil : row.help)
-                .help(row.help.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
+                .highlightReason(reason)
+                .help(reason.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
                 .accessibilityLabel(Text(verbatim: removes ? PlayerOption.removeTitle(row.option.name) : row.accessibilityLabel))
                 // The label adds the row's line (N9); Voice Control matches the name shown.
                 .accessibilityInputLabels([Text(verbatim: row.option.name)])
-                .accessibilityHint(row.help.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
+                .accessibilityHint(reason.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
                 .accessibilityAddTraits(row.isChosen ? .isSelected : [])
             }
         }

@@ -450,6 +450,42 @@ extension StatusMenuControllerTests {
         #expect(reached.value) // in the field, not only the panel's own typing
     }
 
+    @Test("a key typed while one waits to be typed into the players' search follows it, though SwiftUI focused the field before the wait ended (K3b-1)")
+    func searchKeysKeepTheirOrder() async throws {
+        let sut = makeController()
+        defer { sut.remove() }
+        var status = readyStatus()
+        status.playerOptions = (1...PlayerOption.searchThreshold).map {
+            PlayerOption(bundleID: "com.example.player\($0)", name: "Player \($0)", appURL: URL(fileURLWithPath: "/Applications/Player \($0).app"))
+        }
+        status.chosenPlayerID = status.playerOptions[0].bundleID
+        sut.status = status
+        // Within the first wait: SwiftUI focuses the field, then the next key comes, straight to the side window.
+        let typedMeanwhile = Locked(false)
+        sut.pause = { _ in
+            await MainActor.run {
+                guard !typedMeanwhile.value, let side = sut.sidePanel,
+                      let next = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                  windowNumber: side.windowNumber, context: nil, characters: "b",
+                                                  charactersIgnoringModifiers: "b", isARepeat: false, keyCode: 11) else { return }
+                typedMeanwhile.value = true
+                side.makeFirstResponder(side.contentView?.firstEditableTextField)
+                side.sendEvent(next)
+            }
+        }
+        sut.open() // on screen
+        sut.perform(.openSide(.players))
+        let side = try #require(sut.sidePanel)
+        let first = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                  windowNumber: side.windowNumber, context: nil, characters: "a",
+                                                  charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        sut.searchTakesKeyboard(replaying: first)
+        await TestWait.until(otherwise: { "search \"\(sut.model.playerSearch)\"" }) { sut.model.playerSearch.count >= 2 }
+        #expect(typedMeanwhile.value)
+        #expect(sut.model.playerSearch == "ab") // in the order typed
+        #expect(sut.searchKeysHeld == nil)
+    }
+
     @Test("the menu reads AntiDot mode live from the settings, so the players follow its switch in the menu at once")
     func antiDotModeLive() {
         let settingsModel = SettingsModel.forTests(actions: actions, updates: updates, settings: settings)
@@ -632,8 +668,22 @@ extension StatusMenuControllerTests {
         let keyboard = sut.model.sideKeyboard
         #expect(sut.handleKey(MenuPanelTests.key(48))) // Tab: the first row
         let first = keyboard.highlighted
+        // SwiftUI's own focus of the field, as it comes (`noFocusComes`): watched, not waited a fixed
+        // time for, which a busy main actor can outlast (T-3 of 2026-11-27); a window taking the key
+        // under the suite's load can take the focus away again (`tabIntoSearchAfterDroppedFocus`).
+        let focused = Locked(false)
+        let watch = side.observe(\.firstResponder, options: [.new]) { _, change in
+            if let responder = change.newValue ?? nil, responder is NSTextView { focused.value = true }
+        }
         #expect(sut.handleKey(MenuPanelTests.key(48, flags: .shift))) // the search: its AppKit focus waits
-        try? await Task.sleep(for: .milliseconds(500)) // SwiftUI's own focus has come (`noFocusComes`)
+        // AppKit focuses the field at once as the window becomes key; taken away before SwiftUI's update,
+        // whose focus then comes as a change of its own.
+        side.makeFirstResponder(nil)
+        focused.value = false
+        await TestWait.until(otherwise: { "first responder \(String(describing: side.firstResponder)), \(waits.value) waits" }) {
+            (focused.value || side.firstResponder is NSTextView) && waits.value == 1
+        }
+        watch.invalidate()
         #expect(sut.handleKeyInSearch(MenuPanelTests.key(48))) // Tab out of it: the first row again
         #expect(keyboard.highlighted == first && first != nil)
         let before = waits.value

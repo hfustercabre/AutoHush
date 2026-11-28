@@ -246,13 +246,13 @@ class HostedWindowController: NSWindowController {
     /// The window's keys, as `WindowKeys` takes them (`HighlightKey`, the
     /// menu's and Settings' mapping, and letters typed), not in a sheet nor
     /// while an input method composes, as in Settings and the menu
-    /// (`WindowKeyPress`). `false` leaves the key to the window.
+    /// (`WindowKeyPress`). `false` leaves the key to the window; a letter
+    /// nothing takes is taken, so AppKit doesn't beep (`WindowKeys.typed`).
     func handleKey(_ keyCode: UInt16, flags: NSEvent.ModifierFlags, characters: String?, windowNumber: Int) -> Bool {
         guard let keys, let window, let press = WindowKeyPress(keyCode, flags: flags, windowNumber: windowNumber, in: window,
                                                                fullKeyboardAccess: fullKeyboardAccess) else { return false }
         if let key = press.key { return keys.handle(key, focus: press.focus) }
-        if WindowKeys.isTyped(characters, modifiers: flags) { keys.typed(focus: press.focus) }
-        return false
+        return WindowKeys.isTyped(characters, modifiers: flags) && keys.typed(focus: press.focus)
     }
 
     /// The window's search takes the keyboard, the caret after its text, for

@@ -35,7 +35,7 @@ extension PlaybackArbiterTests {
         let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), told = Locked<[[Bool]]>([])
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler,
                                       clock: { clock.now },
-                                      onStatusUpdate: { if case .mutedInstead(let muted, let quiet) = $0 { told.append([muted, quiet]) } },
+                                      onStatusUpdate: { if case .mutedInstead(let muted, let quiet, _) = $0 { told.append([muted, quiet]) } },
                                       hearsPlayer: { await hearing.answer(since: $0) },
                                       inputToPlayer: { _ in false }, playerMute: mute)
         await arbiter.sourceChanged("org.example.viewer", playing: true)

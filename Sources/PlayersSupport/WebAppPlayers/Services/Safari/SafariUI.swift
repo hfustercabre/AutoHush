@@ -150,12 +150,14 @@ package struct SafariUI: SafariDriving {
             guard !watch.closes(after: look) else { return .closed }
             try? await Task.sleep(for: .seconds(Self.dialogCheckInterval))
         }
-        await Self.queue.run {
-            guard let app = Self.safariElement(), let button = Self.find("AddToDockFormCancelButton", in: app) else { return }
+        let cancelFound = await Self.queue.run { () -> Bool in
+            guard let app = Self.safariElement(), let button = Self.find("AddToDockFormCancelButton", in: app) else { return false }
             AXUIElementPerformAction(button, kAXPressAction as CFString)
+            return true
         }
-        logger.notice("Add to Dock cancelled")
-        return .cancelled
+        let result = Self.cancelResult(cancelFound: cancelFound)
+        logger.notice("Add to Dock cancelled\(result == .closed ? " once Safari’s dialog had closed" : "", privacy: .public)")
+        return result
     }
 
     /// After a cancel before the dialog came: looks for it for
@@ -393,6 +395,17 @@ package struct SafariUI: SafariDriving {
             }
             return misses >= Self.missesToClose
         }
+    }
+
+    /// Cancelled while the dialog was watched: cancelled when its Cancel
+    /// was found and pressed; with none to press, it had closed before the
+    /// watch said so (`DialogWatch` waits for several looks; Safari may not
+    /// answer while it makes the web app), maybe with Add: closed, so the
+    /// web app that may come is taken away (K4a-1 of 11-27). Closed with
+    /// Cancel, or still open with Safari not answering, no web app comes,
+    /// and looking for one for a while does no harm.
+    static func cancelResult(cancelFound: Bool) -> AddToDockResult {
+        cancelFound ? .cancelled : .closed
     }
 
     /// File → Add to Dock…, by either name Safari gives it.

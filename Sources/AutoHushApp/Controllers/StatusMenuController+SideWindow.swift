@@ -102,12 +102,18 @@ extension StatusMenuController {
     /// a key, that stops once the keys moved on (`searchStillAsks`). With
     /// one, it goes on: the key needs the field, and typed into the menu
     /// instead, it would ask again (`handleKey`), and again each time.
+    /// The keys typed while it waits are held (`searchKeysHeld`) and follow
+    /// it, in the order typed: one typed once SwiftUI focused the field,
+    /// before the wait ended, went in first (K3b-1, the full check,
+    /// 2026-11-27: "k" "a" typed fast with Japanese gave "あk", not "か").
     @discardableResult func searchTakesKeyboard(replaying event: NSEvent? = nil) -> Bool {
         guard model.isChoosingPlayer, let side = sidePanel, side.isVisible else { return false }
+        if let event, holdSearchKey(event) { return true } // another waits: after it
         side.takesKey = true
         side.makeKey()
         model.searchFocus += 1
         let request = model.searchFocus
+        if let event { setSearchKeysHeld([event]) }
         let pause = pause
         Task { [weak self, weak side] in
             await pause(Self.searchFocusWait) // SwiftUI focuses the field in its next update
@@ -120,7 +126,10 @@ extension StatusMenuController {
                 side.makeFirstResponder(side.contentView?.firstEditableTextField)
                 await pause(Self.searchFocusWait)
             }
-            guard let event, let side, side.isVisible else { return } // no key, or closed meanwhile: typed nowhere
+            guard let event else { return } // no key to type
+            let keys = self?.searchKeysHeld ?? [event]
+            self?.setSearchKeysHeld(nil)
+            guard let side, side.isVisible else { return } // closed meanwhile: typed nowhere
             // The key goes after what's typed, never in place of it: a field
             // focused selects all its text (C-2 of 1.4.2's review).
             if let editor = side.firstResponder as? NSTextView {
@@ -129,8 +138,16 @@ extension StatusMenuController {
                     editor.setSelectedRange(NSRange(location: length, length: 0))
                 }
             }
-            side.sendEvent(event)
+            keys.forEach(side.sendEvent)
         }
+        return true
+    }
+
+    /// `event` held to follow the keys waiting for the players' search
+    /// (`searchTakesKeyboard`); `false` while none waits.
+    func holdSearchKey(_ event: NSEvent) -> Bool {
+        guard let held = searchKeysHeld else { return false }
+        setSearchKeysHeld(held + [event])
         return true
     }
 
@@ -245,6 +262,8 @@ extension StatusMenuController {
         side.onCancel = { [weak self] in self?.closeSide() }
         side.onKey = { [weak self] in self?.handleKey($0) ?? false }
         side.onFieldKey = { [weak self] in self?.handleKeyInSearch($0) ?? false }
+        // While a key waits to be typed into the search, the next ones follow it (K3b-1).
+        side.holdsKey = { [weak self] in self?.holdSearchKey($0) ?? false }
         // Zoom follows the keys' highlight (A3).
         model.sideKeyboard.place { [weak hosting] in hosting }
         return side
