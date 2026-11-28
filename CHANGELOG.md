@@ -26,20 +26,28 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **A previous player AutoHush played again** after quitting or updating
   is no longer paused by the next app, and choosing players in quick
   succession keeps a pause.
-- **Level the volume** no longer lowers too much after a short burst of
-  music, and never lowers to 0 %.
-- **Typed letters** no longer beep in AutoHush's windows; Home and End
-  scroll the lit row into view.
+- **Level the volume** lowers the volume as much as the other app was
+  quieter, no longer a little less, and never to 0 %.
+- **Typed letters** no longer beep in AutoHush's windows, and keys typed
+  as the players' search opens keep their order; Home and End scroll the
+  lit row into view.
 - **Add a Web App:** cancelling right after Safari's Add takes the web app
   away again.
 - **QuickTime Player:** a movie opened or closed during a pause no longer
   mixes up which one to play again.
 - **Add an App's check:** Stop leaves the keyboard and the app's page as
-  they were, and AutoHush's other windows take no clicks while it runs.
-- **VoiceOver** says what the menu's app switches do and About's version,
-  and the check's requests are no longer cut off.
+  they were, AutoHush's other windows take no clicks while it runs, and
+  Start reads the permissions again. Change… asks in Add an App's own
+  window.
+- **VoiceOver** says what the menu's app switches do, About's version and
+  General's Change Player, and the check's requests are no longer cut off.
+  With Option held, an app's Remove row no longer gives the dimmed reason.
 - **Contrast:** Settings' version line and the warning badges are easier to
   read.
+- **An update notice that no longer applies** no longer shows when it was
+  already on its way.
+- **Stay paused after calls** also holds when the paused player is chosen
+  again, gets its permission back, or AutoHush updates during the pause.
 
 ## [1.4.6] — 2026-11-23
 

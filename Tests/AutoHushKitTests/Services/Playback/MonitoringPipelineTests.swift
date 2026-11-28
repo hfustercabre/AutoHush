@@ -134,6 +134,14 @@ struct MonitoringPipelineTests {
         setup.pipeline.stop()
     }
 
+    @Test("a call that came into the pause taken over reaches the arbiter, and only then (C-1 of 1.4.7's review)", arguments: [false, true])
+    func callDuringPauseTakenOver(_ call: Bool) async {
+        let setup = Setup(player: MockMusicPlayer(state: .paused))
+        #expect(await setup.pipeline.start(takingOverPause: true, callDuringPause: call))
+        #expect(await setup.pipeline.arbiter.callDuringPause == call)
+        setup.pipeline.stop()
+    }
+
     @Test("whether a kept mute is shown reaches the arbiter")
     func keptMuteShownReachesArbiter() async {
         let setup = Setup(player: MockMusicPlayer())

@@ -55,6 +55,8 @@ extension PlayerSession {
             state.mutedKept = kept
         case .holdsPause(let holds):
             state.holdsPause = holds
+        case .callDuringPause(let call):
+            state.callDuringPause = call
         case .resumeFailure(let error):
             state.resumeError = error.map { ControlError($0, player: player?.name ?? "", antiDot: settings.detection.isAntiDot) }
         }
@@ -106,6 +108,7 @@ extension PlayerSession {
         stopped.mutedWhileQuiet = false
         stopped.mutedKept = false
         stopped.holdsPause = false
+        stopped.callDuringPause = false
         stopped.resumeError = nil
         state = stopped
     }

@@ -88,7 +88,7 @@ struct PlaybackArbiterTests {
             case .pauseFailure(let failure): pauseFailure(failure)
             case .resumeFailure(let failure): resumeFailure(failure)
             case .mutedInstead(let muted, _, _): mutedInstead(muted)
-            case .activeSources, .detection, .learnedAssertions, .holdsPause: break
+            case .activeSources, .detection, .learnedAssertions, .holdsPause, .callDuringPause: break
             }
         }
     }

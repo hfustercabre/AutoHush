@@ -112,7 +112,8 @@ own. It takes over a pause from the hand-over, and takes back a held pause
 when its player is chosen again (or checked again, or started again once a
 permission taken away is back). The monitoring that held a pause taken back
 runs on until the new one has it, so a mute standing for it is never lifted
-in between.
+in between. Taken over or back, a pause keeps a call that came into it, so
+Stay paused after calls still applies.
 
 **Heard, silent** (`PlayerHearing`): what the player's own sound says,
 measured through a tap on it: heard lately, or measured long enough with

@@ -317,6 +317,35 @@ struct PreferencesTests {
         #expect(preferences.pauseHandover == PauseHandover(at: later, player: "com.example.jukebox", holdsChosen: true, held: []))
     }
 
+    @Test("a handover says which pauses a call came into; one from 1.4.6 or earlier, which didn't say, has none, and an earlier version reads the rest as before (C-1 of 1.4.7's review)")
+    func pauseHandoverAfterCalls() throws {
+        let store = InMemoryPreferenceStore()
+        let preferences = Preferences(store: store)
+        let at = Date(timeIntervalSinceReferenceDate: 5_000)
+        let handover = PauseHandover(at: at, player: "com.example.jukebox", held: ["com.example.radio"],
+                                     callDuringPause: ["com.example.jukebox", "com.example.radio"])
+        preferences.pauseHandover = handover
+        #expect(Preferences(store: store).pauseHandover == handover)
+        // Only the held ones' calls: written all the same.
+        let heldOnly = PauseHandover(at: at, player: nil, holdsChosen: false, held: ["com.example.radio"],
+                                     callDuringPause: ["com.example.radio"])
+        preferences.pauseHandover = heldOnly
+        #expect(Preferences(store: store).pauseHandover == heldOnly)
+
+        // The keys an earlier version reads stay as they were, the calls beside them.
+        preferences.pauseHandover = handover
+        let named = try #require(store.object(forKey: "pauseHandedOverPlayer") as? [String: Any])
+        #expect(named["player"] as? String == "com.example.jukebox")
+        #expect(named["chosen"] as? Bool == true)
+        #expect(named["held"] as? [String] == ["com.example.radio"])
+        #expect(named["calls"] as? [String] == ["com.example.jukebox", "com.example.radio"])
+
+        // 1.4.6 and earlier write no calls.
+        store.set(["at": at, "player": "com.example.jukebox", "chosen": true, "held": ["com.example.radio"]] as [String: Any],
+                  forKey: "pauseHandedOverPlayer")
+        #expect(preferences.pauseHandover == PauseHandover(at: at, player: "com.example.jukebox", held: ["com.example.radio"]))
+    }
+
     @Test("the earlier 'install updates automatically' switch becomes the matching choice", arguments: [
         (false, AutomaticUpdates.notify), (true, .install),
     ])

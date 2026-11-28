@@ -7,10 +7,11 @@ import AutoHushKit
 protocol SessionMonitoring: HeldMonitoring {
     /// Starts it, taking over a pause handed over when `takingOverPause`,
     /// muted again as `mutedBefore` says when it's found playing (or heard
-    /// as it says it's paused: `PlaybackArbiter.takeOverPause`); `true`
-    /// when it took one over (see `MonitoringPipeline.start`).
+    /// as it says it's paused: `PlaybackArbiter.takeOverPause`), a call
+    /// having come into it when `callDuringPause`; `true` when it took one
+    /// over (see `MonitoringPipeline.start`).
     @discardableResult
-    func start(takingOverPause: Bool, mutedBefore: TakenBackMute?, asleep: Bool) async -> Bool
+    func start(takingOverPause: Bool, mutedBefore: TakenBackMute?, callDuringPause: Bool, asleep: Bool) async -> Bool
     func setAsleep(_ asleep: Bool)
     func setConfiguration(_ configuration: AppConfiguration)
     func activeAudioReport() -> [ActiveAudioReport.Entry]
@@ -62,6 +63,11 @@ final class PlayerSession {
         /// shown or not: a pause just taken over or back, or a resume still
         /// waiting, though no app plays (G-2 of 11-27).
         var holdsPause = false
+        /// A call came into the pause AutoHush holds, as its monitoring last
+        /// said (`MonitoringStatusUpdate.callDuringPause`): taken back or
+        /// handed over at a quit, it's still kept after the call with Stay
+        /// paused after calls (C-1 of 1.4.7's review).
+        var callDuringPause = false
         /// Why the last resume was given up (no answer, or its play failed),
         /// while the menu says so with Try Again.
         var resumeError: ControlError?

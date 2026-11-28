@@ -13,11 +13,18 @@ package struct PauseHandover: Equatable, Sendable {
     /// Players held paused when the user had chosen another (their
     /// monitoring ran on to end those pauses): the next AutoHush ends them.
     package let held: [String]
+    /// The players among the chosen one and `held` whose pause a call came
+    /// into: with Stay paused after calls, the next AutoHush doesn't resume
+    /// them either (C-1 of 1.4.7's review). AutoHush 1.4.6 and earlier
+    /// didn't say: none.
+    package let callDuringPause: [String]
 
-    package init(at: Date, player: String?, holdsChosen: Bool = true, held: [String] = []) {
+    package init(at: Date, player: String?, holdsChosen: Bool = true, held: [String] = [],
+                 callDuringPause: [String] = []) {
         self.at = at
         self.player = player
         self.holdsChosen = holdsChosen
         self.held = held
+        self.callDuringPause = callDuringPause
     }
 }

@@ -29,6 +29,27 @@ extension PlaybackArbiterTests {
         #expect(await player.state == .playing)
     }
 
+    @Test("with Stay paused after calls, a pause taken over or back that a call came into stays paused once no app plays, as the arbiter that held it would have kept it (C-1 of 1.4.7's review)",
+          arguments: [false, true])
+    func takenOverPauseAfterCall(mutedByTap: Bool) async {
+        var configuration = AppConfiguration.testing
+        configuration.staysPausedAfterCalls = true
+        let player = MockMusicPlayer(state: mutedByTap ? .playing : .paused)
+        let scheduler = ManualDebounceScheduler()
+        let calls = Locked<[Bool]>([])
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
+                                      onStatusUpdate: { if case .callDuringPause(let call) = $0 { calls.value.append(call) } },
+                                      playerMute: FakeMute())
+        #expect(await arbiter.takeOverPause(mutedBefore: mutedByTap ? .byTap(whileQuiet: false) : nil, callDuringPause: true))
+        #expect(calls.value == [true]) // told, so a later take-back or quit carries it on
+        await scheduler.completeNext() // no app turned up: the call ended before
+        await arbiter.waitUntilIdle()
+        #expect(await player.playCallCount == 0)
+        #expect(await player.state == .paused) // muted by its tap, it's paused for real, not unmuted playing
+        #expect(await !arbiter.pausedByUs) // kept: the user's
+        #expect(calls.value == [true, false])
+    }
+
     @Test("a taken-over pause holds while an app is still playing, and ends when it stops")
     func takenOverPauseHoldsForPlayingApp() async {
         let player = MockMusicPlayer(state: .paused)

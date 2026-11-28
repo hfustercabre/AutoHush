@@ -267,13 +267,13 @@ flowchart LR
   end
   R1["Your choice stands: never<br/>resumed or overridden"]
   R2["Left alone: Playing<br/>on another device"]
-  R3["A held pause: resumed when<br/>the apps stop, unless you play<br/>or quit it first; chosen again,<br/>it’s taken back"]
+  R3["A held pause: resumed when<br/>the apps stop, unless you play<br/>or quit it first; chosen again,<br/>it’s taken back as it was"]
   R4["What AutoHush paused comes<br/>back at once (stays paused<br/>with Resume playback off);<br/>nothing new is paused"]
   R5["Back on by itself: apps still<br/>playing pause the player once<br/>measured again"]
   R6["Auto-Pause follows the Focus,<br/>then goes back as it was,<br/>unless you changed it"]
   R7["The pause is forgotten: the<br/>player stays paused after<br/>waking (muted instead: paused,<br/>then unmuted); nothing is<br/>paused or resumed while asleep"]
   R8["Apps playing pause<br/>the player as usual"]
-  R9["The hand-over: the next<br/>AutoHush, opened within<br/>a minute, takes it over"]
+  R9["The hand-over: the next<br/>AutoHush, opened within<br/>a minute, takes it over<br/>as it was"]
   R10["Paused while a check runs:<br/>nothing is resumed until<br/>it ends"]
   R11["Paused at once, no fade, and<br/>left paused: a pause AutoHush<br/>held becomes yours (with<br/>Auto-Pause on); muted instead<br/>and refusing that pause,<br/>it stays muted, even once<br/>the apps stop, until it<br/>pauses or you pause or<br/>quit it"]
 
@@ -389,7 +389,7 @@ stateDiagram-v2
   classDef done fill:#e6f5eb,stroke:#2f8a50,stroke-width:1.5px,color:#1d1b22
 ```
 
-AutoHush only ever resumes a pause it holds, and it keeps holding one across a check, a change of player and a quit. A pause still under way as you choose another player or quit isn’t made: the player plays on, played again if its pause just took. A **held pause** is a player you left while AutoHush had it paused: its own monitoring runs on to end the pause. Muted, and refusing its pause, it’s unmuted and yours once no app plays (until then it stays muted, not heard over them): only the chosen player’s card shows a kept mute. Chosen again, or checked again and used, it’s taken back, a mute standing for it kept on until the new monitoring has it (a kept mute stays kept; its player found paused then, it’s yours). A permission taken away while AutoHush holds a pause keeps it the same way, taken back once it’s given back (a mute standing for it is lifted meanwhile, unless the permission is back at once). A **hand-over** is written as AutoHush quits (an update, another copy, a quick reopen) and read once by the next one.
+AutoHush only ever resumes a pause it holds, and it keeps holding one across a check, a change of player and a quit. A pause still under way as you choose another player or quit isn’t made: the player plays on, played again if its pause just took. A **held pause** is a player you left while AutoHush had it paused: its own monitoring runs on to end the pause. Muted, and refusing its pause, it’s unmuted and yours once no app plays (until then it stays muted, not heard over them): only the chosen player’s card shows a kept mute. Chosen again, or checked again and used, it’s taken back, a mute standing for it kept on until the new monitoring has it (a kept mute stays kept; its player found paused then, it’s yours). A permission taken away while AutoHush holds a pause keeps it the same way, taken back once it’s given back (a mute standing for it is lifted meanwhile, unless the permission is back at once). A **hand-over** is written as AutoHush quits (an update, another copy, a quick reopen) and read once by the next one. Taken back or handed over, a pause a call came into stays paused after the call with Stay paused after calls, as it would have.
 
 ## Safari web apps: adding one
 

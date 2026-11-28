@@ -84,6 +84,30 @@ extension PlaybackArbiterTests {
         #expect(await player.playCallCount == 0)
     }
 
+    @Test("a call during the pause is told once, and its end with the pause's, so a take-back or a quit carries it (C-1 of 1.4.7's review)")
+    func callDuringPauseTold() async {
+        var configuration = AppConfiguration.testing
+        configuration.staysPausedAfterCalls = true
+        let player = MockMusicPlayer()
+        let calls = Locked<[Bool]>([])
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
+                                      onStatusUpdate: { if case .callDuringPause(let call) = $0 { calls.value.append(call) } })
+        await arbiter.refreshPlaybackState() // as monitoring starts
+        let call = "us.zoom.xos"
+        await arbiter.handleCallChange(sourceID: call, inCall: true)
+        await arbiter.sourceChanged(call, playing: true)
+        #expect(await arbiter.pausedByUs)
+        #expect(calls.value == [true])
+        await arbiter.handleCallChange(sourceID: call, inCall: false)
+        await arbiter.handleCallChange(sourceID: call, inCall: true) // another call into the same pause
+        #expect(calls.value == [true])
+
+        await arbiter.sourceChanged(call, playing: false)
+        await arbiter.waitUntilIdle()
+        #expect(await player.playCallCount == 0) // stays paused: the user's
+        #expect(calls.value == [true, false])
+    }
+
     @Test("with Stay paused after calls, an app's call that ended before its sound came on doesn't count: the music comes back")
     func endedCallForgotten() async {
         var configuration = AppConfiguration.testing

@@ -26,6 +26,12 @@ package enum MonitoringStatusUpdate: Sendable {
     /// chosen meanwhile keeps, and the updater's quiet moment counts
     /// (G-1, G-2 of 11-27).
     case holdsPause(Bool)
+    /// A call came during the pause AutoHush holds (or the fade-out
+    /// before it), then `false` once that pause is over: with Stay paused
+    /// after calls, it isn't resumed. A pause taken back, or handed over at
+    /// a quit, keeps it (`PlaybackArbiter.takeOverPause`; C-1 of 1.4.7's
+    /// review).
+    case callDuringPause(Bool)
     /// The last resume was given up (no answer, or its play failed),
     /// then `nil` once that's over.
     case resumeFailure(MusicPlayerError?)

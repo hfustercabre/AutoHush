@@ -179,7 +179,11 @@ actor PlaybackArbiter: PlaybackArbiting {
     var outputGoneDuringPause = false
     /// A call came during our pause (or the fade-out before it): with
     /// `AppConfiguration.staysPausedAfterCalls`, the music isn't resumed.
-    var callDuringPause = false
+    /// Told on each change, so a pause taken back or handed over at a quit
+    /// carries it (`takeOverPause`; C-1 of 1.4.7's review).
+    var callDuringPause = false {
+        didSet { if callDuringPause != oldValue { onStatusUpdate(.callDuringPause(callDuringPause)) } }
+    }
     var pendingResumeTask: Task<Void, Never>?
     var pendingResumeID: UUID?
     /// The resume under way: the player plays and fades back in

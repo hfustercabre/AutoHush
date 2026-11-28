@@ -95,9 +95,11 @@ extension PlayerSession {
         self.monitoring = monitoring
         // Both asked every time: each answers once.
         let takeBack = heldPauses.takesBack(player.bundleID)
-        let takesOver = takesOverPause()
+        let handedOver = takesOverPause()
         let mutedBefore: TakenBackMute? = if let takeBack { await mutedBefore(takeBack, for: player) } else { nil }
-        let tookOver = await monitoring.start(takingOverPause: takesOver || takeBack != nil, mutedBefore: mutedBefore,
+        let tookOver = await monitoring.start(takingOverPause: handedOver != nil || takeBack != nil, mutedBefore: mutedBefore,
+                                              callDuringPause: takeBack?.callDuringPause == true
+                                                  || handedOver?.callDuringPause == true,
                                               asleep: isAsleep)
         // The pause is held by the new monitoring now, or by none it could
         // make: the one that held it lets go, handing it over only to one
@@ -129,7 +131,7 @@ extension PlayerSession {
         monitoringToken = token
         let monitoring = makeMonitoring(for: player, token: token)
         self.monitoring = monitoring
-        await monitoring.start(takingOverPause: false, mutedBefore: nil, asleep: isAsleep)
+        await monitoring.start(takingOverPause: false, mutedBefore: nil, callDuringPause: false, asleep: isAsleep)
     }
 
     /// Auto-Pause turned off (or off for a while) while the player isn't

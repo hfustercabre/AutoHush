@@ -18,17 +18,20 @@ extension PlaybackArbiter {
     /// (`takeOverMute`). Apps still
     /// playing are found again first; when none is, the music resumes after
     /// the longest start the monitor applies (3 s for sound without video
-    /// in AntiDot mode) plus `takeOverMargin`. `false` when there was no
-    /// pause to take over: the player isn't paused, nor muted again.
+    /// in AntiDot mode) plus `takeOverMargin`. A call came into that pause
+    /// (`callDuringPause`): with Stay paused after calls, it's kept, not
+    /// resumed, as the one before would have (C-1 of 1.4.7's review).
+    /// `false` when there was no pause to take over: the player isn't
+    /// paused, nor muted again.
     @discardableResult
-    func takeOverPause(mutedBefore: TakenBackMute? = nil) async -> Bool {
+    func takeOverPause(mutedBefore: TakenBackMute? = nil, callDuringPause call: Bool = false) async -> Bool {
         // Handed over while the Mac sleeps: forgotten, as any pause then.
         guard !isShutDown, !isAsleep else { return false }
         let state = await livePlayerState()
         guard !isShutDown else { return false }
-        if let mutedBefore, let taken = await takeOverMute(mutedBefore, found: state) { return taken }
+        if let mutedBefore, let taken = await takeOverMute(mutedBefore, found: state, callDuringPause: call) { return taken }
         guard state == .paused else { return false }
-        return await adoptPause(.found)
+        return await adoptPause(.found, callDuringPause: call)
     }
 
     /// How the pause taken over came to be.
@@ -47,7 +50,7 @@ extension PlaybackArbiter {
     /// monitoring stopped meanwhile, as nobody would resume it
     /// (`pauseMusicIfNeeded`), or the Mac went to sleep, since no pause is
     /// held then; a pause found is forgotten then, as any (`setAsleep`).
-    private func adoptPause(_ how: TakenOver) async -> Bool {
+    private func adoptPause(_ how: TakenOver, callDuringPause call: Bool) async -> Bool {
         var ownMute = how == .muted
         if !ownMute { ownMute = await (player as? any MutingMusicPlayer)?.isMutedForPause() ?? false }
         // Never so for `.muted`: nothing is awaited since `takeOverMute`
@@ -58,6 +61,7 @@ extension PlaybackArbiter {
         }
         pausedByUs = true
         heldByMute = ownMute
+        if call { callDuringPause = true }
         // Pressed just now, it's this arbiter's pause, timed as any it
         // pressed (N2 of 11-27); one found, or its own mute, has no time
         // (`forgetEarlierPause`): heard through its own mute, it's left to
@@ -86,7 +90,8 @@ extension PlaybackArbiter {
     /// counted, pause it as any. `nil` with nothing to mute again (paused
     /// under that mute, silent, or its own mute not possible): taken over
     /// as any pause, if it's paused.
-    private func takeOverMute(_ mutedBefore: TakenBackMute, found state: PlayerState) async -> Bool? {
+    private func takeOverMute(_ mutedBefore: TakenBackMute, found state: PlayerState,
+                              callDuringPause call: Bool) async -> Bool? {
         switch (mutedBefore, state) {
         // Not every paused one: one that paused for real under its tap is
         // silent, a real pause (that mute turns into one at its next look,
@@ -105,6 +110,7 @@ extension PlaybackArbiter {
             }
             pausedByUs = true
             heldByMute = ownMute
+            if call { callDuringPause = true }
             if whileQuiet { mute.noteMutedWhileQuiet() } // told with the mute, at once
             mute.begin()
             // Kept in place of a kept pause, it stays kept: never resumed
@@ -147,7 +153,7 @@ extension PlaybackArbiter {
                 await liftMuteLeftByPress()
                 return false
             }
-            return await adoptPause(.pressed)
+            return await adoptPause(.pressed, callDuringPause: call)
         case (.byPlayer, .paused), (.byPlayer, .stopped):
             guard let muting = player as? any MutingMusicPlayer, !(await muting.isMutedForPause()),
                   await muting.muteIfPlayingAnyway() else { return nil }
@@ -158,7 +164,7 @@ extension PlaybackArbiter {
                 return false
             }
             logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public) but can be heard, as the pause taken back was a mute: muted again")
-            return await adoptPause(.muted)
+            return await adoptPause(.muted, callDuringPause: call)
         default:
             return nil
         }

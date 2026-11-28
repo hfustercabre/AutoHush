@@ -259,6 +259,34 @@ struct HeldPausesTests {
         #expect(try #require(held.takesBack("org.example.viewer")).mutedKept)
     }
 
+    @Test("a held one a call came into is taken back so, as it last said or as the session said, also once what held it stopped (its access check failed: a real pause); handed over at a quit so too (C-1 of 1.4.7's review)")
+    func takeBackAfterCall() throws {
+        let held = HeldPauses()
+        let token = UUID()
+        _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true)
+        #expect(held.bundleIDsAfterCalls.isEmpty)
+        _ = held.takes(.callDuringPause(true), from: token) // a call came into its pause
+        #expect(held.bundleIDsAfterCalls == ["org.example.viewer"])
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false) // parked
+        #expect(try #require(held.takesBack("org.example.viewer")).callDuringPause)
+
+        // The one held now (its permission lost), as the session says; its
+        // start fails, what held it stops, and the next start takes it back.
+        _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true,
+                        callDuringPause: true)
+        held.endParked()
+        #expect(try #require(held.takesBack("org.example.viewer")).callDuringPause)
+
+        // A call noted while parked counts; none, nothing.
+        let parkedToken = UUID()
+        _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: parkedToken, holdsPause: true)
+        _ = held.takes(.callDuringPause(true), from: parkedToken)
+        #expect(try #require(held.takesBack("org.example.viewer")).callDuringPause)
+        _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true)
+        held.endParked()
+        #expect(try #require(held.takesBack("org.example.viewer")).callDuringPause == false)
+    }
+
     @Test("a parked monitoring's mute or pause that ends before the next start is taken back as it is then: paused for real under its tap, no tap; its pause over, nothing (K1a-5 of 11-27)")
     func parkedChangesBeforeTakeBack() throws {
         let held = HeldPauses()

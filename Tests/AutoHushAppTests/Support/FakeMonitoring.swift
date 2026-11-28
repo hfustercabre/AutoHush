@@ -14,7 +14,7 @@ final class FakeMonitoring: SessionMonitoring {
     /// Whether `start` finds the pause it's asked to take over.
     private let findsPause: Bool
 
-    private(set) var starts: [(takingOverPause: Bool, mutedBefore: TakenBackMute?, asleep: Bool)] = []
+    private(set) var starts: [(takingOverPause: Bool, mutedBefore: TakenBackMute?, callDuringPause: Bool, asleep: Bool)] = []
     private(set) var stops = 0
     /// Stops that handed the pause over to the monitoring that took it back.
     private(set) var handOverStops = 0
@@ -47,8 +47,8 @@ final class FakeMonitoring: SessionMonitoring {
     /// while it starts (the user choosing another player).
     var whileStarting: (@MainActor (FakeMonitoring) async -> Void)?
 
-    func start(takingOverPause: Bool, mutedBefore: TakenBackMute?, asleep: Bool) async -> Bool {
-        starts.append((takingOverPause, mutedBefore, asleep))
+    func start(takingOverPause: Bool, mutedBefore: TakenBackMute?, callDuringPause: Bool, asleep: Bool) async -> Bool {
+        starts.append((takingOverPause, mutedBefore, callDuringPause, asleep))
         if let whileStarting { await whileStarting(self) }
         return takingOverPause && findsPause
     }
