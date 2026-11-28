@@ -337,14 +337,17 @@ final class SettingsWindowControllerTests {
         #expect(!sut.handleKey(0, flags: .command, characters: "a", windowNumber: window.windowNumber))
         #expect(!sut.handleKey(122, flags: [.function], characters: "\u{F704}", windowNumber: window.windowNumber)) // F1
         sut.fullKeyboardAccess = { true }
-        let control = try #require(window.contentView.flatMap(Self.firstKeyView))
+        // A control of its own: with Full Keyboard Access off (CI's runner,
+        // macOS 14.4) no SwiftUI control there takes the focus.
+        let control = Focusable()
+        try #require(window.contentView).addSubview(control)
         #expect(window.makeFirstResponder(control))
         #expect(!sut.handleKey(0, flags: [], characters: "a", windowNumber: window.windowNumber)) // the focused control's
     }
 
-    private static func firstKeyView(in view: NSView) -> NSView? {
-        if view.acceptsFirstResponder, !(view is NSText), view.canBecomeKeyView { return view }
-        return view.subviews.lazy.compactMap(firstKeyView).first
+    /// A view that takes the focus whatever macOS's keyboard setting.
+    private final class Focusable: NSView {
+        override var acceptsFirstResponder: Bool { true }
     }
 
     @Test("in Sound Sources' search, ↓ leaves it for the first app under it (N4), Tab for the stop after it, Shift-Tab, with Back and Forward dimmed, for the sidebar's last stop, from which Tab comes back into it (K3, R1), and Escape closes the search, from a row or the field")
