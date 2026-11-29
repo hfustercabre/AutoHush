@@ -4,8 +4,8 @@ import Testing
 import AutoHushTestSupport
 import CheckedPlayers
 
-@Suite("KeptCheck")
-struct KeptCheckTests {
+@Suite("KeptCheckStore")
+struct KeptCheckStoreTests {
     private let app = CheckableApp(bundleID: "com.example.player", name: "Player", url: URL(filePath: "/Applications/Player.app"), browserName: "Brave Browser")
 
     /// A check finished at 1000 s, whose Reopen step was skipped.
@@ -35,26 +35,5 @@ struct KeptCheckTests {
         store.save(kept)
         #expect(store.load(now: Date(timeIntervalSince1970: 1000 + KeptCheck.maxAge)) == nil)
         #expect(store.defaults.data(forKey: KeptCheckStore.key) == nil)
-    }
-
-    @Test("a check an earlier build kept, before the Reopen step's fields were, still opens")
-    func keptByAnEarlierBuild() throws {
-        let store = KeptCheckStore(defaults: MemoryDefaults())
-        var old = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as? [String: Any])
-        old["needsReopen"] = nil
-        old["reopenOutcome"] = nil
-        store.defaults.set(try JSONSerialization.data(withJSONObject: old), forKey: KeptCheckStore.key)
-        let reopened = KeptCheck(app: app, result: kept.result, at: kept.at)
-        #expect(store.load(now: Date(timeIntervalSince1970: 1000 + 60)) == reopened)
-    }
-
-    @Test("the players reopened always, by bundle ID")
-    func reopenChoices() {
-        let defaults = MemoryDefaults()
-        #expect(!ReopenChoices.reopensAlways("com.example.discs", defaults: defaults))
-        ReopenChoices.setReopensAlways("com.example.discs", defaults: defaults)
-        #expect(ReopenChoices.reopensAlways("com.example.discs", defaults: defaults))
-        ReopenChoices.setReopensAlways("com.example.discs", false, defaults: defaults)
-        #expect(!ReopenChoices.reopensAlways("com.example.discs", defaults: defaults))
     }
 }

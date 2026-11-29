@@ -61,4 +61,14 @@ struct DockPresenceTests {
         bench.close(window)
         #expect(bench.policy == .prohibited)
     }
+
+    @Test("AutoHush stays in the Dock for its own windows only: titled ones, not panels or borderless ones")
+    func dockCountsAppWindows() {
+        let titled = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: true)
+        let panel = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        let borderless = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: true)
+        #expect(DockPresence.isAppWindow(titled))
+        #expect(!DockPresence.isAppWindow(panel)) // alerts, file panels
+        #expect(!DockPresence.isAppWindow(borderless)) // the menu's
+    }
 }

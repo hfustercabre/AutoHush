@@ -69,15 +69,16 @@ the caption style, `View+ChosenOutline.swift` the chosen look;
 `IconChipButton.swift`, `CopyButton.swift`, `CardChip.swift`,
 `PlayerFixButtons.swift`, `SymbolTile.swift`, `SupportLine.swift`,
 `BadgedHeading.swift`, `WebAppsHeading.swift`, `OtherAppsHeading.swift`,
-`ControlsRow.swift` and `PlayerChecks.swift` the components, `View+Unavailable.swift` how
-what doesn't apply is greyed out, and `PlayerAlerts.swift` the alert
-before an added app is removed, and before Add an App's Change… forgets a
-check that has run (**Choose Another App**, the default button, and
-**Cancel**, Escape). The menu's own rows are in `Views/MenuBar/`
+`ControlsRow.swift` and `PlayerChecks.swift` the components, and `View+Unavailable.swift` how
+what doesn't apply is greyed out. The alerts aren't components: they're in
+`Sources/AutoHushApp/Utilities/`, `PlayerAlerts.swift` the alert before an
+added app is removed, and before Add an App's Change… forgets a check that
+has run (**Choose Another App**, the default button, and **Cancel**,
+Escape), beside `InfoAlert.swift`. The menu's own rows are in `Views/MenuBar/`
 (`MenuActionRow`, `MenuSwitchRow`, `MenuLine`, `MenuRowSymbol`, below).
 The words said the same wherever they show are in
 `Sources/AutoHushApp/Text/`, one table per topic: `ButtonText` (Cancel,
-Continue, Allow…, Open <app>), `PermissionText`, `ReopenText`, `WayText`,
+Continue, Allow…, Open <app>, Remove), `PermissionText`, `ReopenText`, `WayText`,
 `AntiDotText`, `DetectionText`, `AutoPauseText`, `FadesText`, `NoneText`,
 `TryAgainText`, `LaterText`, `ChooseText`, `ChangeAppText`, `LearnText`
 (the Controls row), `IgnoredText`, `AccessibilityText` (what

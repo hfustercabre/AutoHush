@@ -1,0 +1,240 @@
+import AppKit
+import Testing
+@testable import AutoHushApp
+import AutoHushKit
+import AutoHushTestSupport
+
+/// The logs window keeps its place under a name of its own, which AppKit
+/// gives one window at a time: tests run at once, each with its own,
+/// removed after.
+@Suite("LogsWindowController", .application, .waitsTimeLimit)
+@MainActor
+final class LogsWindowControllerTests {
+    private let frameName = "LogsWindowControllerTests-\(UUID().uuidString)"
+
+    deinit {
+        UserDefaults.standard.removeObject(forKey: "NSWindow Frame \(frameName)")
+    }
+
+    private func makeLogs(_ source: LogsModelTests.FakeLog = LogsModelTests.FakeLog()) -> LogsWindowController {
+        LogsWindowController(model: LogsModel(source: source), frameName: frameName)
+    }
+
+    @Test("the logs window keeps its place and size under its name")
+    func logsWindow() {
+        let logs = makeLogs()
+        // Its place and size kept between launches: the controller gives its
+        // window its name (on macOS 14 and 15 it would clear one set before).
+        #expect(logs.windowFrameAutosaveName == frameName)
+        #expect(logs.window?.frameAutosaveName == frameName)
+        #expect(LogsWindowController.frameName == "Logs Window")
+    }
+
+    @Test("the logs window, never opened before, opens centered, at least its smallest size")
+    func logsWindowCentered() throws {
+        let logs = makeLogs() // never opened before: its name is new
+        defer { logs.close() }
+        logs.show()
+        let logsArea = try #require(logs.window?.screen?.visibleFrame)
+        #expect(abs((logs.window?.frame.midX ?? 0) - logsArea.midX) <= 1)
+        let size = try #require(logs.window.map { $0.contentRect(forFrameRect: $0.frame).size })
+        #expect(size.width >= LogsWindowController.minimumSize.width && size.height >= LogsWindowController.minimumSize.height)
+    }
+
+    @Test("the logs window can be resized, but never goes full screen")
+    func logsWindowResizable() {
+        let logs = makeLogs()
+        #expect(logs.window?.styleMask.contains(.resizable) == true)
+        #expect(logs.window?.collectionBehavior.contains(.fullScreenNone) == true) // never full screen
+    }
+
+    @Test("the logs window shown again while open keeps its search")
+    func logsWindowKeepsSearch() {
+        let log = LogsModelTests.FakeLog()
+        let logs = makeLogs(log)
+        defer { logs.close() }
+        logs.show()
+        logs.model.search = "fade"
+        logs.show() // shown again while open: the search stays
+        #expect(logs.model.search == "fade" && log.handlers.count == 1)
+    }
+
+    @Test("the logs window follows new lines while it's open, and no longer once closed")
+    func logsWindowFollowsLines() async {
+        let log = LogsModelTests.FakeLog()
+        let logs = makeLogs(log)
+        logs.show()
+        #expect(logs.window?.isOpen == true && log.handlers.count == 1) // new lines follow
+        logs.close()
+        await TestWait.until { logs.window?.isOpen != true }
+        #expect(log.handlers.isEmpty)
+    }
+
+    @Test("in the logs window, Page Up and Page Down scroll the entries a page, Home and End to the oldest and newest; other keys and windows are left alone, and the keys while an input method composes")
+    func logsWindowPagingKeys() async throws {
+        let log = LogsModelTests.FakeLog()
+        // A second apart, from a minute on: the window shows this launch's,
+        // which in a test process may start as it opens.
+        let start = Date().addingTimeInterval(60)
+        log.entries = (0..<200).map {
+            LogEntry(date: start.addingTimeInterval(Double($0)), level: .notice, category: "PlayerSession", message: "Line \($0)")
+        }
+        let logs = makeLogs(log)
+        defer { logs.close() }
+        logs.show()
+        await TestWait.until { logs.model.shown.count == 200 }
+        let window = try #require(logs.window)
+        func entries() -> NSScrollView? {
+            var found: [NSScrollView] = []
+            func walk(_ view: NSView) {
+                if let scroll = view as? NSScrollView { found.append(scroll) }
+                view.subviews.forEach(walk)
+            }
+            window.contentView.map(walk)
+            return found.max { $0.frame.height < $1.frame.height }
+        }
+        await TestWait.until {
+            guard let scroll = entries(), let document = scroll.documentView else { return false }
+            return document.frame.height > scroll.contentView.bounds.height * 3
+        }
+        let scroll = try #require(entries())
+        let document = try #require(scroll.documentView)
+        /// How far down the entries are scrolled, from the top.
+        func fromTop() -> CGFloat {
+            let visible = scroll.contentView.documentVisibleRect
+            return document.isFlipped ? visible.minY : document.frame.height - visible.maxY
+        }
+        let bottom = document.frame.height - scroll.contentView.bounds.height
+        let press = { (keyCode: UInt16) in
+            logs.scrollEntries(keyCode: keyCode, flags: [], windowNumber: window.windowNumber)
+        }
+        #expect(press(115)) // Home: the oldest
+        #expect(fromTop() == 0)
+        #expect(press(121)) // Page Down: a page on, but not to the end
+        let page = fromTop()
+        #expect(page > scroll.contentView.bounds.height / 2 && page < bottom)
+        #expect(press(116)) // Page Up: back to the top
+        #expect(fromTop() == 0)
+        #expect(press(119)) // End: the newest
+        // Its end read now: on macOS 14 the list grows as rows scrolled to
+        // are measured (the old-macOS round, 2026-11-10).
+        let end = document.frame.height - scroll.contentView.bounds.height
+        #expect(abs(fromTop() - end) <= 1, "at \(fromTop()), the end \(end), \(bottom) before")
+        #expect(!press(0)) // a letter: the search's
+        #expect(!logs.scrollEntries(keyCode: 115, flags: [], windowNumber: window.windowNumber + 1)) // another window's
+        #expect(!logs.scrollEntries(keyCode: 115, flags: .command, windowNumber: window.windowNumber)) // ⌘Home: not its
+        // While an input method composes in the search, its keys are its own (app-controllers-2).
+        let editor = ComposingEditor(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        window.contentView?.addSubview(editor)
+        defer { editor.removeFromSuperview() }
+        #expect(window.makeFirstResponder(editor))
+        #expect(!press(115)) // Home: the input method's
+        #expect(abs(fromTop() - end) <= 1) // still at the newest
+        editor.composing = false
+        #expect(press(115)) // done composing: the entries' again
+    }
+
+    /// The logs window's entries' scroll view: its tallest.
+    private func logsEntries(_ window: NSWindow) -> NSScrollView? {
+        var found: [NSScrollView] = []
+        func walk(_ view: NSView) {
+            if let scroll = view as? NSScrollView { found.append(scroll) }
+            view.subviews.forEach(walk)
+        }
+        window.contentView.map(walk)
+        return found.max { $0.frame.height < $1.frame.height }
+    }
+
+    /// How far down `scroll` is scrolled from its top, and how far it goes.
+    private func scrolled(_ scroll: NSScrollView) -> (fromTop: CGFloat, end: CGFloat) {
+        let height = scroll.documentView?.frame.height ?? 0
+        let visible = scroll.contentView.documentVisibleRect
+        let flipped = scroll.documentView?.isFlipped ?? true
+        return (flipped ? visible.minY : height - visible.maxY, max(0, height - scroll.contentView.bounds.height))
+    }
+
+    @Test("in the logs window, keyboard navigation off, Tab goes through the pop-ups, the entries, Follow new entries, Save… and Copy Logs, and the search's ✕ while it shows; Return presses the lit one; ↑ on the entries scrolls them; → changes a pop-up's choice (R3, R6)")
+    func logsWindowKeys() async throws {
+        let log = LogsModelTests.FakeLog()
+        let start = Date().addingTimeInterval(60)
+        log.entries = (0..<200).map {
+            LogEntry(date: start.addingTimeInterval(Double($0)), level: .notice, category: "PlayerSession", message: "Line \($0)")
+        }
+        let logs = makeLogs(log)
+        defer { logs.close() }
+        logs.fullKeyboardAccess = { false }
+        logs.keys.highlight.followsPointer = false
+        logs.show()
+        await TestWait.until { logs.model.shown.count == 200 }
+        let window = try #require(logs.window)
+        let highlight = logs.keys.highlight
+        await TestWait.until { highlight.rows.joined().count == 6 && !highlight.controls.values.contains { $0.frame == .zero } }
+        window.makeFirstResponder(nil)
+        let key = { (keyCode: UInt16, flags: NSEvent.ModifierFlags) in
+            logs.handleKey(keyCode, flags: flags, windowNumber: window.windowNumber)
+        }
+        let order = Array(highlight.rows.joined())
+        #expect(order.count == 6) // Time range, Levels; the entries; Follow new entries, Save…, Copy Logs
+        for index in 0..<4 {
+            #expect(key(48, []))
+            #expect(highlight.highlighted == order[index])
+        }
+        // Return on Follow new entries (never on Save…, whose panel would wait for a click).
+        try #require(highlight.highlighted == highlight.rows.last?.first)
+        #expect(key(36, [])) // Return on Follow new entries: off
+        #expect(!logs.model.followsNewEntries)
+        #expect(key(48, .shift)) // Shift-Tab: the entries
+        #expect(highlight.highlighted == order[2])
+        let scroll = try #require(logsEntries(window))
+        await TestWait.until { scrolled(scroll).end > 0 && scrolled(scroll).fromTop > 0 }
+        let before = scrolled(scroll).fromTop
+        #expect(key(126, [])) // ↑: they scroll, the highlight stays
+        #expect(scrolled(scroll).fromTop < before && highlight.highlighted == order[2])
+        // The search's ✕, while something is typed: Tab's first stop, Return clears it.
+        logs.model.search = "Line 1"
+        highlight.clear()
+        await TestWait.until { highlight.rows.joined().count == 7 && highlight.controls.values.contains { $0.tabOnly } }
+        #expect(key(48, []))
+        // Never Return on a pop-up: its menu would wait for a click.
+        try #require(highlight.highlighted.flatMap { highlight.controls[$0]?.tabOnly } == true)
+        #expect(key(36, []))
+        #expect(logs.model.search.isEmpty)
+        #expect(key(48, [])) // Time range
+        #expect(key(48, [])) // Levels
+        #expect(key(124, [])) // →: Problems Only
+        #expect(logs.model.levels == .problems)
+        // A letter with nothing focused: nothing, without a beep (K3b-2).
+        window.makeFirstResponder(nil)
+        #expect(logs.handleKey(0, flags: [], characters: "a", windowNumber: window.windowNumber))
+        #expect(!logs.handleKey(0, flags: .command, characters: "a", windowNumber: window.windowNumber))
+    }
+
+    @Test("following new entries, a line that comes as the oldest goes (24 hours on), the count unchanged, is scrolled to all the same (app-views-1)")
+    func logsWindowFollowsWhenOldestGoes() async throws {
+        let log = LogsModelTests.FakeLog()
+        final class Clock: @unchecked Sendable { var now = Date() }
+        let clock = Clock()
+        // The oldest a second from expiring: from 24 hours ago, one a second.
+        let start = clock.now.addingTimeInterval(-LogFile.keptFor + 1)
+        log.entries = (0..<100).map {
+            LogEntry(date: start.addingTimeInterval(Double($0)), level: .notice, category: "PlayerSession", message: "Line \($0)")
+        }
+        let logs = LogsWindowController(model: LogsModel(source: log, launch: .distantPast, now: { clock.now }), frameName: frameName)
+        defer { logs.close() }
+        logs.show()
+        await TestWait.until { logs.model.shown.count == 100 }
+        let window = try #require(logs.window)
+        let scroll = try #require(logsEntries(window))
+        await TestWait.until { scrolled(scroll).end > 0 && abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
+        let end = scrolled(scroll).end
+        // Two seconds on, a long line comes, several lines tall: the oldest goes.
+        clock.now = clock.now.addingTimeInterval(2)
+        let message = String(repeating: "A long line that wraps in the window. ", count: 40)
+        log.log(LogEntry(date: clock.now, level: .notice, category: "PlayerSession", message: message))
+        await TestWait.until { logs.model.shown.last?.message == message }
+        #expect(logs.model.shown.count == 100)
+        await TestWait.until { scrolled(scroll).end > end + 20 } // drawn, taller
+        await TestWait.until { abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
+        #expect(abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1)
+    }
+}

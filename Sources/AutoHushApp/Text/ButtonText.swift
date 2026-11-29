@@ -3,8 +3,8 @@ import Foundation
 /// The buttons several windows say the same way: Cancel and Continue (the
 /// welcome, Add a Web App and Add an App windows, the alerts), Allow… beside
 /// a permission not allowed, Open <app>, Help (the menu bar's menu and
-/// Settings → About's link), and Restore Defaults (under Settings' cards,
-/// and the Edit menu's Undo and Redo of it).
+/// Settings → About's link), Restore Defaults (under Settings' cards,
+/// and the Edit menu's Undo and Redo of it), and Remove.
 enum ButtonText {
     static var done: String {
         String(localized: "Done", comment: "Button that closes the welcome window once the permissions are allowed, and the sheet listing the player's controls (Details…)")
@@ -43,5 +43,12 @@ enum ButtonText {
     /// menu: "Undo Restore Defaults", "Redo Restore Defaults" (U10a).
     static var restoreDefaults: String {
         String(localized: "Restore Defaults", comment: "Settings: the button under each card with settings (Behavior's, Fine-Tuning's, General's Startup and Menu Bar, About's Updates) that sets that card's settings back to their defaults. Also what the Edit menu's Undo and Redo name after it (macOS adds “Undo” or “Redo” before it)")
+    }
+
+    /// The alert's default button before an added app is removed, and
+    /// Settings → Sound Sources' that removes the apps selected (and its
+    /// confirmation's, and the Edit menu's Undo and Redo of it).
+    static var remove: String {
+        String(localized: "Remove", comment: "A button that removes: under Settings → Sound Sources' list (the selected apps), in its confirmation for removing apps turned off, and in the alert before an app added with Add an App is removed. Also what the Edit menu's Undo and Redo name after apps were removed from Sound Sources (macOS adds “Undo” or “Redo” before it)")
     }
 }

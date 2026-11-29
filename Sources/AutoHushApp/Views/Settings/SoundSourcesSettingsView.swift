@@ -63,7 +63,7 @@ struct SoundSourcesSettingsView: View {
                 }
                     .buttonStyle(.chip)
                     .fixedSize()
-                Button { list.removeSelected() } label: { Text(verbatim: PlayerAlerts.removeTitle) }
+                Button { list.removeSelected() } label: { Text(verbatim: ButtonText.remove) }
                     .buttonStyle(.chip)
                     .fixedSize()
                     .disabled(list.selectedApps.isEmpty)
@@ -97,7 +97,7 @@ struct SoundSourcesSettingsView: View {
 
     private func confirmRemoval(_ rows: [AppListModel.Row]) {
         let alert = PlayerAlerts.confirm(title: Self.removalTitle(names: list.removalNames), message: Self.removalMessage(rows),
-                                         button: PlayerAlerts.removeTitle)
+                                         button: ButtonText.remove)
         if InfoAlert.runInFront(alert) == .alertFirstButtonReturn { list.confirmRemoval() } else { list.cancelRemoval() }
     }
 

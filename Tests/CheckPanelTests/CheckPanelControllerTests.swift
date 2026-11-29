@@ -7,7 +7,7 @@ import AutoHushTestSupport
 
 /// Reads the controller's own panel and shades, not NSApp.windows: another
 /// suite's, in the same test process, may still be fading out
-/// (WindowTitleTests' check panel).
+/// (the app's CheckPanelControllerAddAppTests).
 @Suite("CheckPanelController", .application)
 @MainActor
 struct CheckPanelControllerTests {

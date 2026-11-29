@@ -215,9 +215,9 @@ final class AppListModel {
             list.settings.remember(forgotten)
             guard let undoManager = list.undoManager else { return }
             undoManager.registerUndo(withTarget: list) { list in list.takeOff(forgotten.apps) }
-            undoManager.setActionName(PlayerAlerts.removeTitle)
+            undoManager.setActionName(ButtonText.remove)
         }
-        undoManager.setActionName(PlayerAlerts.removeTitle)
+        undoManager.setActionName(ButtonText.remove)
     }
 
     // MARK: - The rows

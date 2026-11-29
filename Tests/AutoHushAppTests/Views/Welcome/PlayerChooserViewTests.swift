@@ -62,4 +62,45 @@ struct PlayerChooserViewTests {
         let limited = await height(tallest: short)
         #expect(limited <= short + 0.5, "\(limited) on a screen with room for \(short)")
     }
+
+    @Test("Return in the welcome window's search picks the one player it narrowed down to, if it can be picked")
+    func returnPicksOnlyMatch() {
+        let url = URL(fileURLWithPath: "/Applications/Safari.app")
+        let options = [
+            PlayerOption(bundleID: "com.example.streamer", name: "Streamer", appURL: url),
+            PlayerOption(bundleID: "com.example.music", name: "Music", appURL: url),
+            PlayerOption(bundleID: "org.example.viewer", name: "Viewer", appURL: nil), // not installed
+        ]
+        #expect(PlayerChooserView.onlyMatch(of: options, search: "str")?.bundleID == "com.example.streamer")
+        #expect(PlayerChooserView.onlyMatch(of: options, search: "m") == nil) // Streamer and Music
+        #expect(PlayerChooserView.onlyMatch(of: options, search: "viewer") == nil) // can't be picked
+        #expect(PlayerChooserView.onlyMatch(of: options, search: "xyz") == nil)
+        #expect(PlayerChooserView.onlyMatch(of: options, search: "") == nil) // nothing typed: Return is Continue
+        #expect(PlayerChooserView.onlyMatch(of: options, search: "  ") == nil)
+    }
+
+    @Test("tiles that share a name count as one for Return: the app first, then an added web app, then a suggested one")
+    func returnPicksAmongSameName() {
+        let url = URL(fileURLWithPath: "/Applications/Safari.app")
+        let app = PlayerOption(bundleID: "com.example.streamer", name: "Streamer", appURL: url)
+        var suggested = PlayerOption(bundleID: "com.example.webapp.streamer", name: "Streamer", appURL: nil)
+        suggested.kind = .safariWebApp
+        suggested.webAddress = "open.streamer.example"
+        #expect(PlayerChooserView.onlyMatch(of: [app, suggested], search: "str")?.bundleID == app.bundleID)
+
+        // Without the app, the suggestion is the one that can be picked.
+        let missing = PlayerOption(bundleID: app.bundleID, name: "Streamer", appURL: nil)
+        #expect(PlayerChooserView.onlyMatch(of: [missing, suggested], search: "streamer")?.bundleID == suggested.bundleID)
+
+        // An app and an added web app of the same name: the app.
+        let music = PlayerOption(bundleID: "com.example.music", name: "Acme Music", appURL: url)
+        var added = PlayerOption(bundleID: "com.example.webapp.music", name: "Acme Music", appURL: url)
+        added.kind = .safariWebApp
+        #expect(PlayerChooserView.onlyMatch(of: [added, music], search: "acme music")?.bundleID == music.bundleID)
+
+        // Different names still need a closer search.
+        var yodel = PlayerOption(bundleID: "com.example.webapp.yt", name: "Yodel Music", appURL: url)
+        yodel.kind = .safariWebApp
+        #expect(PlayerChooserView.onlyMatch(of: [music, yodel], search: "music") == nil)
+    }
 }

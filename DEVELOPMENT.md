@@ -128,45 +128,48 @@ Sources/
     App/                 AutoHushApplication, AppDelegate (wiring; its parts by topic in AppDelegate+Lifecycle,
                          +Player, +WebApps, +Permissions, +Updates, +AddApp (Add an App's host), …),
                          MainMenu (the Mac's standard menu bar, while a window is open)
-    Models/              the app-wide state: AppState, which holds AppStatus (what the menu and the windows
-                         show, with UpdateOffer), SettingsModel (what only the windows show, and their
-                         actions), AppListModel (Sound Sources' list: its rows, order, search, selection
-                         and removals; SettingsModel's), StatePresentation (the status's icons and text),
-                         MenuBarIcon (the icon of each state, drawn in code in +Drawing),
-                         AppHealthState, StatusMenuModel (the menu's parts, MenuSection), MenuPlayerList (the menu's
-                         players), KeyHighlight (the menu's and Settings' highlight, moved by the arrow
-                         keys and the pointer; its moves in +Moves, what waits a run-loop turn in +Hops),
-                         HighlightBand (a window's parts it goes through), HighlightKey (the keys it takes,
-                         one mapping for both), SettingsKeys (Settings' keys, its sidebar's and page's),
-                         WindowKeys (a guiding window's), WindowKeyPress (the rules both windows' keys
-                         share), AddWebAppModel,
-                         PlayerOption (each player and whether it's installed), AppActions (what only
-                         AppDelegate does), UpdateCommands (and what Settings reads of the updates),
-                         SettingsNavigation (Settings' page and its history), SettingsPage (its pages),
-                         PermissionsState,
-                         ChecklistStep (a step of the windows' checklists), DiagnosticsFacts,
-                         DiagnosticsSnapshot, AppRelease, UpdateCheckResult, PreparedUpdate, KeptImage,
-                         UpdatePrompt, UpdateNotice,
-                         LearningNote, LearningPause, LearningPauseMode, FindTarget (where ⌘F goes), MonitoringSettings (what the monitoring follows),
-                         LogsModel (the logs window's entries, time range, levels and search), AddAppModel
-                         (Add an App's steps, from choosing the app to Use; its parts in +Steps, +Permissions,
-                         +Check and +Use), CheckableApp, CheckPermissions
-                         (its app's PermissionsState, as its rows) and CheckPermission (one of them),
-                         PlayerCheckEnd (how it ended), KeptCheck (a finished
-                         check not used yet), OtherAppProblem (why an app picked from the disk can't be
-                         checked), CopiedFeedback (a Copy button's "Copied" for 2 s), SettingsSwitch and
-                         SettingsTiming (Behavior's switches and Fine-Tuning's timings: their words, ranges
-                         and when one is dimmed, which Diagnostics names too), SettingsCard (the cards with
-                         a Restore Defaults; isDefault and restoreDefaults in SettingsModel+Defaults,
-                         what they change in CardSettings, the player's switches in ChosenBackupSwitches)
+    Models/              the app-wide state at the top: AppState, which holds AppStatus (what the menu and the
+                         windows show; the card's and the icon's lines, titles and status line in
+                         +Presentation), StatePresentation (the status's icons and text), MenuBarIcon (the
+                         icon of each state, drawn in code in +Drawing), AppHealthState, PlayerOption (each
+                         player and whether it's installed), AppActions (what only AppDelegate does),
+                         MonitoringSettings (what the monitoring follows), ChecklistStep (a step of the
+                         windows' checklists), CopiedFeedback (a Copy button's "Copied" for 2 s), …;
+                         then by area: AddApp/ (AddAppModel: Add an App's steps, from choosing the app to
+                         Use, its parts in +Steps, +Permissions, +Check and +Use; CheckableApp,
+                         CheckPermissions (its app's PermissionsState, as its rows) and CheckPermission (one
+                         of them), PlayerCheckEnd (how it ended), KeptCheck (a finished check not used yet),
+                         OtherAppProblem (why an app picked from the disk can't be checked)), Settings/
+                         (SettingsModel: what only the windows show, and their actions; AppListModel: Sound
+                         Sources' list, its rows, order, search, selection and removals, SettingsModel's;
+                         SettingsNavigation: Settings' page and its history; SettingsPage: its pages;
+                         SettingsSwitch and SettingsTiming: Behavior's switches and Fine-Tuning's timings,
+                         their words, ranges and when one is dimmed, which Diagnostics names too;
+                         SettingsCard: the cards with a Restore Defaults, isDefault and restoreDefaults in
+                         SettingsModel+Defaults, what they change in CardSettings, the player's switches in
+                         ChosenBackupSwitches; ForgottenApps: the apps removed from Sound Sources, kept for Undo), Keys/
+                         (KeyHighlight: the menu's and Settings' highlight, moved by the arrow keys and the
+                         pointer, its moves in +Moves, what waits a run-loop turn in +Hops; HighlightBand: a
+                         window's parts it goes through; HighlightKey: the keys it takes, one mapping for
+                         both; SettingsKeys: Settings' keys, its sidebar's and page's; WindowKeys: a guiding
+                         window's; WindowKeyPress: the rules both windows' keys share; FindTarget: where ⌘F
+                         goes), Updates/ (UpdateCommands and what Settings reads of the updates, UpdateOffer,
+                         AppRelease, UpdateCheckResult, PreparedUpdate, KeptImage, UpdatePrompt,
+                         UpdateNotice, NotificationPermission), MenuBar/ (StatusMenuModel: the menu's parts,
+                         MenuSection; MenuPlayerList: the menu's players; StatusMenuCommand, MenuSidePart),
+                         WebApps/ (AddWebAppModel, LearningNote, LearningPause, LearningPauseMode),
+                         Permissions/ (PermissionsState, PermissionAccess, PermissionRequest), Logs/
+                         (LogsModel: the logs window's entries, time range, levels and search; LogSource),
+                         Diagnostics/ (DiagnosticsFacts, DiagnosticsSnapshot)
     Services/            what does the work, by area: App/ (WindowWatch, what the open windows show,
                          followed once a second; OtherInstances, quits the copies opened before it;
                          DockPresence, in the Dock while a window is open; MenuBarIconPlace, the icon
                          beside the system's; MenuBarIconVisibility, whether it's hidden; FolderWatch;
-                         RelaunchWaiter, opens an app once AutoHush has quit), Playback/ (PlayerSession,
+                         RelaunchWaiter, opens an app once AutoHush has quit; VoiceOverCursor, where
+                         VoiceOver's cursor lands), Playback/ (PlayerSession,
                          the chosen player from its start until AutoHush quits; HeldPauses), Settings/
                          (UserSettings, LaunchAtLoginController, ReopenChoices: the players reopened without
-                         asking),
+                         asking; KeptCheckStore: where Add an App's finished check is kept),
                          Permissions/ (PermissionCenter, for the chosen player and Add an App's app alike;
                          the chosen player's as last read, which the windows show),
                          Updates/ (UpdateController, observable for Settings; UpdateChecker,
@@ -204,7 +207,7 @@ Sources/
                          AppChooserWindowController (the apps to choose), CheckWarningWindowController (before
                          a check), CheckPanelController+AddApp (Add an App's view in the check's panel,
                          CheckPanel's)
-    Views/               SwiftUI views, by area: Components/ (what several places show, one component and
+    Views/               SwiftUI views, by area: Components/ (the shared look, one component and
                          its small parts per file: Font+AutoHush holds the text sizes, AppearanceStyle the
                          colors; ButtonStyles, Highlightable, HighlightableControl and HighlightTint (the
                          menu's and Settings' highlight tint), HighlightCaptions, RevealsKeyHighlight,
@@ -232,12 +235,13 @@ Sources/
                          before a check, the check's panel, BackupControlRows: the last step's backup
                          switches)
     Text/                the words people read, one table per topic, a window's own too (AddAppText,
-                         LearningText; Models and Services read words from here, never from Views/): ButtonText (Cancel, Continue, Allow…, Open), PermissionText,
+                         LearningText; Models and Services read words from here, never from Views/): ButtonText (Cancel, Continue, Allow…, Open, Remove), PermissionText,
                          ReopenText (reopening a player with its page's option), WayText (an added app's ways),
                          AntiDotText, DetectionText, AutoPauseText, FadesText, NoneText, TryAgainText, LaterText,
                          ChooseText, ChangeAppText (Add an App's Change… question), LearnText (the Controls row),
                          IgnoredText, AccessibilityText, BackupText (backup controls), and the update choices' (AutomaticUpdates+Text)
-    Utilities/           small helpers: AppVersion, ProjectInfo, AppIcon, InfoAlert, IgnoreAppsPicker
+    Utilities/           small helpers: AppVersion, ProjectInfo, AppIcon, InfoAlert and PlayerAlerts (the
+                         alerts that ask first: removing an added app, Change…, Stop Adding), IgnoreAppsPicker
                          (the panel that picks apps to ignore, for Settings and the menu), ScrollKeys
                          (a scroll view moved by the keys: the logs' entries, an update's notes),
                          KeyDownMonitor (the keys taken before the focused control), …
@@ -248,7 +252,10 @@ Sources/
                          AudioLevel (how loud an app was), PlayerHearing (whether the player is heard),
                          MonitoringStatusUpdate (what the engine reports for the menu and Settings),
                          BackupSwitches (a player's backup switches and main control, MainControl;
-                         their defaults)
+                         their defaults), AudioSource (the app behind audio processes, sortedByName),
+                         AnnouncedAssertions (the power assertions an app was seen holding while it
+                         played, AntiDot mode's), PauseHandover (a pause handed over to the next launch),
+                         TakenBackMute (how a pause taken back was a mute, made again)
     Services/            Audio/ (AudioMonitor, SourceActivityTracker, PlaybackSignals: AntiDot mode's judge;
                          ResumeLevel and SystemVolumeLeveler: leveling the music; OutputMute: the Mac's output
                          muted for a check; CoreAudio/: process list, taps, levels, SystemVolume and
@@ -256,7 +263,7 @@ Sources/
                          lasting IDs, through OutputDevices), CoreAudioProperty: reading and setting properties),
                          Playback/ (MonitoringPipeline: the engine for each start, which the app makes and
                          drives, so AudioMonitor and PlaybackArbiter stay internal; PlaybackArbiter,
-                         VolumeFader, PauseHandover, PressCheck, PlayerInput (whether the user played it:
+                         VolumeFader, PressCheck, PlayerInput (whether the user played it:
                          a key or click, with the app in front, or a click in one of its own windows,
                          PlayerWindowClicks), PlayerMuting (muting it in place
                          of a pause, ProcessPlayerMute through a process tap)),
@@ -273,7 +280,7 @@ Sources/
     Utilities/           logging (AutoHushLogger) and small helpers: ToolRun (the one way a command-line
                          tool is run and waited for, with a timeout), DispatchQueue.run (blocking work off
                          Swift's shared threads), Polling (waiting on a thread until something holds, looking
-                         every so often); PrivateAPI/ (TCC, ProcessResponsibility,
+                         every so often), LateState (a state read set once its reader exists: a toggle's); PrivateAPI/ (TCC, ProcessResponsibility,
                          AccessibilityWindows, NowPlayingApp, Desktops: undocumented macOS functions, resolved at
                          runtime with fallbacks, through PrivateSymbol; check them, and those listed under
                          Where things go, after every major macOS release)
@@ -297,8 +304,8 @@ Sources/
                          built-in player or a Safari web app with its backups, and the ways measured for it),
                          PlayerControls (what controls a player: its main and backup controls, for Settings,
                          Details and Diagnostics), MutedApp (muted instead of paused), AppWindows (an app's
-                         windows and their state, as the check and Add an App read them), LateState and
-                         LateHearing (a toggle's state, and a stale row's sound), MutedAppState, and the Now
+                         windows and their state, as the check and Add an App read them), LateHearing (a
+                         stale row's sound), MutedAppState, and the Now
                          Playing panel (NowPlayingPanel, AccessibilityNowPlayingPanel, PanelRows, PanelWay:
                          the last way, its row told by the clues its check found, PanelClues;
                          NowPlayingSetting: showing it for a press while hidden). ScriptablePlayers,
@@ -342,7 +349,7 @@ Resources/               Info.plist, entitlements, AutoHush.icon (the app icon),
 **Where things go:**
 
 - **`AutoHushKit`** has no user interface (no windows or views; AppKit only for `NSRunningApplication`, through the shared `running(_:)` helper, for `NSWorkspace`'s frontmost app in `PlayerInput`, and for a global monitor of mouse-downs in `PlayerWindowClicks`) and knows no player by name; the app tells it which player was chosen. It can't import the app or a player module, and the compiler enforces that. The app reaches its monitoring only through `MonitoringPipeline`; `AudioMonitor` and `PlaybackArbiter` are internal to it.
-- **`AutoHushApp`** is sorted by kind of code first, then by area: `App/` starts things and wires them together; `Models/` holds the app-wide state (`AppState`, holding the `AppStatus` that the menu and the windows show; `SettingsModel` for what only the windows show); `Services/` does the work; `Controllers/` are AppKit's window and menu controllers; `Views/` are SwiftUI's, with what several places show in `Views/Components/`; `Text/` holds the words people read, a window's own too; `Utilities/` are small helpers. A file holds one kind of code and is named after its main type; a large type is split by topic into `Type+Topic.swift` files beside it (`PlaybackArbiter+Pausing.swift`, `AppDelegate+Player.swift`).
+- **`AutoHushApp`** is sorted by kind of code first, then by area: `App/` starts things and wires them together; `Models/` holds the app-wide state at its top (`AppState`, holding the `AppStatus` that the menu and the windows show) and the rest by area (`AddApp/`, `Settings/` with `SettingsModel` for what only the windows show, `Keys/`, `Updates/`, `MenuBar/`, `WebApps/`, `Permissions/`, `Logs/`, `Diagnostics/`); `Services/` does the work; `Controllers/` are AppKit's window and menu controllers; `Views/` are SwiftUI's, with the shared look (the components, most used in several places) in `Views/Components/`; `Text/` holds the words people read, a window's own too; `Utilities/` are small helpers, the alerts too (`InfoAlert`, `PlayerAlerts`). A file holds one kind of code and is named after its main type; a large type is split by topic into `Type+Topic.swift` files beside it (`PlaybackArbiter+Pausing.swift`, `AppDelegate+Player.swift`).
 - **A player module** (`<App>Support`, in `PlayersSupport/`) holds everything specific to one media app. Apps scripted with Apple events share `ScriptablePlayers`, so their module is just a `ScriptablePlayerProfile`; apps controlled through their playback menu share `MenuPlayers`, so theirs is a `MenuPlayerProfile` and a way to read their words for Play and Pause.
 - **`Utilities/PrivateAPI/`** (in the engine) holds the undocumented macOS functions AutoHush calls. The only other undocumented parts of macOS it relies on: Control Center's `NowPlaying` preference and its flags (`NowPlayingSetting`, written), the `NSStatusItem Preferred Position Item-0` default, where macOS keeps the menu bar icon's place (`MenuBarIconPlace`, written), MenuBarAgent's windows for each menu bar item and `com.apple.menuextra.now-playing` (`AccessibilityNowPlayingPanel`), `_AXUIElementGetWindow` (`AppWindows`, in CheckedPlayers: how the check and Add an App read an app's windows), SkyLight's `_SLPSGetFrontProcess` and `_SLPSSetFrontProcessWithOptions` and Carbon's deprecated `GetProcessForPID` and `GetProcessPID` (`WindowStates`, in playercheck: bringing the checked app and its window forward), the symbolic hot keys 79 and 81 in `com.apple.symbolichotkeys` (`DesktopShortcuts`, in PlayerCheckKit, read: whether Mission Control's “Move left/right a Space” are on, and their keys, which the check presses to show another desktop), and AppKit's private toolbar view classes, found by name (`…ToolbarView`, `…SegmentedControl`), where Settings' Back and Forward sit (`SettingsToolbarKeys.findArrows`: Tab's stops on them; not found, Tab skips them and the log says so once; its tests fail on a change), and the `AppleTextDirection` default, registered at launch in Arabic and Hebrew so AppKit and SwiftUI lay AutoHush out right to left (`RightToLeftLayout`; without it, views made in code stay left to right). It also relies on one call macOS 14's SDK marks to be deprecated, `NSApplication.activate(ignoringOtherApps:)`: `becomeActive()` uses it to bring a window opened from the menu's panel forward, since macOS ignores `activate()` from a menu bar app that isn't active. Check all of them after every major macOS release.
 - **Text people read** lives in the app, never in the engine: the status's in `Models/StatePresentation.swift`, the words in `Text/` (one type per topic, such as `ButtonText` and `PermissionText`, a window's own too: `AddAppText`, `LearningText`), while Diagnostics gets plain facts from the engine (`ActiveAudioReport`) and words them. Models and Services take words from `Text/` or from Models, never from a view. Write it as `String(localized:table:)` or a SwiftUI text with `tableName:`, naming its area's table, with a `comment:` for translators when the context isn't obvious (see [Translations](#translations)). Logs stay in English.

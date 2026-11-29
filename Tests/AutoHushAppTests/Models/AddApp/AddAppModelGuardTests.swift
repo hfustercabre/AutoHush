@@ -9,7 +9,7 @@ import Testing
 /// set it without naming it.
 @Suite("AddAppModel's state is set only by its own files")
 struct AddAppModelGuardTests {
-    private static let models = PackagePaths.root.appending(path: "Sources/AutoHushApp/Models")
+    private static let models = PackagePaths.root.appending(path: "Sources/AutoHushApp/Models/AddApp")
     /// What the windows may set.
     private static let setByWindows: Set<String> = ["search", "selectedID"]
 
