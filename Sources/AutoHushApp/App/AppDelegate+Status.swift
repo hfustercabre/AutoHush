@@ -14,7 +14,7 @@ extension AppDelegate {
         shown.playback = state.playback
         shown.detection = state.detection
         shown.controlError = state.controlError
-        shown.playerMutedInstead = state.mutedInstead
+        shown.playerMutedInstead = state.pauseHold.isMutedByTap
         shown.resumeError = state.resumeError
         if shown != status { status = shown }
         // The monitoring recorded the apps it heard: Settings → Sound Sources lists them.

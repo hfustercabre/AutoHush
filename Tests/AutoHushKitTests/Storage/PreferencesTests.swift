@@ -323,12 +323,12 @@ struct PreferencesTests {
         let preferences = Preferences(store: store)
         let at = Date(timeIntervalSinceReferenceDate: 5_000)
         let handover = PauseHandover(at: at, player: "com.example.jukebox", held: ["com.example.radio"],
-                                     callDuringPause: ["com.example.jukebox", "com.example.radio"])
+                                     calls: ["com.example.jukebox", "com.example.radio"])
         preferences.pauseHandover = handover
         #expect(Preferences(store: store).pauseHandover == handover)
         // Only the held ones' calls: written all the same.
         let heldOnly = PauseHandover(at: at, player: nil, holdsChosen: false, held: ["com.example.radio"],
-                                     callDuringPause: ["com.example.radio"])
+                                     calls: ["com.example.radio"])
         preferences.pauseHandover = heldOnly
         #expect(Preferences(store: store).pauseHandover == heldOnly)
 

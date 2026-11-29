@@ -200,14 +200,13 @@ package final class MonitoringPipeline {
     /// a pause handed over by the AutoHush before this one when asked to, then
     /// starts audio monitoring — unless `stop()` was called in the meantime.
     /// `true` when it took a pause over (`takingOverPause`, and the player is
-    /// paused, or muted again as `mutedBefore` says: see
-    /// `PlaybackArbiter.takeOverPause`), a call having come into it when
-    /// `callDuringPause`. Started while the Mac sleeps
-    /// (`asleep`), the arbiter knows it before any app reaches it; a wake
-    /// told meanwhile wins, though it may reach the arbiter first (the
-    /// changes are numbered).
+    /// paused, or muted again as `pauseHold` says, a call having come into
+    /// it when it says so: see `PlaybackArbiter.takeOverPause`). Started
+    /// while the Mac sleeps (`asleep`), the arbiter knows it before any app
+    /// reaches it; a wake told meanwhile wins, though it may reach the
+    /// arbiter first (the changes are numbered).
     @discardableResult
-    package func start(takingOverPause: Bool = false, mutedBefore: TakenBackMute? = nil, callDuringPause: Bool = false,
+    package func start(takingOverPause: Bool = false, pauseHold: PauseHold = PauseHold(),
                        asleep: Bool = false) async -> Bool {
         if asleep {
             sleepChanges += 1
@@ -222,7 +221,7 @@ package final class MonitoringPipeline {
         guard !isStopped else { return false }
         // Before monitoring starts, so the apps it finds see the pause as ours.
         let tookOver = takingOverPause
-            ? await arbiter.takeOverPause(mutedBefore: mutedBefore, callDuringPause: callDuringPause) : false
+            ? await arbiter.takeOverPause(pauseHold: pauseHold) : false
         guard !isStopped else { return tookOver }
         // A report meanwhile told the monitor already, and is newer.
         if playerReports.withLock({ $0 }) == reports { monitor.setPlayerPlaying(initialState == .playing) }

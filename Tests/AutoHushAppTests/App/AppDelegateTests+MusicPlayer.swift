@@ -193,7 +193,7 @@ extension AppDelegateTests {
         monitoring.send(.playback(.playingSilently))
         #expect(sut.status.statusLine == "Playing silently")
         monitoring.send(.playback(.pausedByMonitor))
-        monitoring.send(.mutedInstead(true))
+        monitoring.send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false))))
         #expect(sut.status.playerMutedInstead && sut.status.statusLine == "Muted — another app is playing")
     }
 
@@ -489,7 +489,7 @@ extension AppDelegateTests {
         let (sut, monitorings) = makeSUT()
         await start(sut)
         monitorings.made[0].send(.playback(.pausedByMonitor))
-        monitorings.made[0].send(.mutedInstead(true))
+        monitorings.made[0].send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false))))
         await TestWait.until { sut.status.playerMutedInstead }
         sut.unmutePlayer()
         #expect(monitorings.made[0].unmutesInstead == 1)

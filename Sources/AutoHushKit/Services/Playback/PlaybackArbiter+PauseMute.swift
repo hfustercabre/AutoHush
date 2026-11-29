@@ -46,8 +46,6 @@ extension PlaybackArbiter {
         private(set) var generation = 0
 
         var isInsteadOfPause: Bool { kind == .insteadOfPause }
-        /// Muted in place of the pause, while it said it doesn't play (`whileQuiet`).
-        var isInsteadWhileQuiet: Bool { isInsteadOfPause && whileQuiet }
         /// Muted in place of the pause, which is kept (`outlastsApps`).
         var isInsteadKept: Bool { isInsteadOfPause && outlastsApps }
 

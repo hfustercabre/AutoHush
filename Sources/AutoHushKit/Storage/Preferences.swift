@@ -247,7 +247,7 @@ package final class Preferences {
             // 1.4.7 no call was said.
             return PauseHandover(at: at, player: named["player"] as? String,
                                  holdsChosen: named["chosen"] as? Bool ?? true, held: named["held"] as? [String] ?? [],
-                                 callDuringPause: named["calls"] as? [String] ?? [])
+                                 calls: named["calls"] as? [String] ?? [])
         }
         set {
             defaults.set(newValue?.at, forKey: Key.pauseHandedOver)
@@ -256,7 +256,7 @@ package final class Preferences {
                 var named: [String: Any] = ["at": handover.at, "chosen": handover.holdsChosen, "held": handover.held]
                 if let player = handover.player { named["player"] = player }
                 // A key of its own: earlier versions read the others as before.
-                if !handover.callDuringPause.isEmpty { named["calls"] = handover.callDuringPause }
+                if !handover.calls.isEmpty { named["calls"] = handover.calls }
                 return named
             }
             defaults.set(named, forKey: Key.pauseHandedOverPlayer)

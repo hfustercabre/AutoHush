@@ -31,14 +31,14 @@ extension PlayerSessionTests {
         bench.monitorings.findPauses = true
         let session = await bench.started()
         bench.monitorings.made[0].send(.playback(.pausedByMonitor))
-        bench.monitorings.made[0].send(.mutedInstead(true))
+        bench.monitorings.made[0].send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false))))
         session.choose(bench.second)
         await TestWait.until { session.state.health == .ready && !bench.monitorings.of(Players.second).isEmpty }
         let held = bench.monitorings.of(Players.first)[0]
         session.choose(bench.first)
         await TestWait.until { bench.monitorings.of(Players.first).count == 2 && session.state.health == .ready }
         let start = bench.monitorings.of(Players.first)[1].starts.first
-        #expect(start?.takingOverPause == true && start?.mutedBefore == .byTap(whileQuiet: false))
+        #expect(start?.takingOverPause == true && start?.pauseHold.mute == .tap(whileQuiet: false))
         #expect(held.handOverStops == 1 && held.stops == 0)
     }
 
@@ -50,12 +50,12 @@ extension PlayerSessionTests {
         let session = await bench.started()
         bench.monitorings.made[0].send(.playback(.pausedByMonitor))
         bench.monitorings.made[0].send(.holdsPause(true))
-        bench.monitorings.made[0].send(.mutedInstead(true, kept: true))
+        bench.monitorings.made[0].send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false), kept: true)))
         session.choose(bench.second)
         await TestWait.until { session.state.health == .ready && !bench.monitorings.of(Players.second).isEmpty }
         session.choose(bench.first)
         await TestWait.until { bench.monitorings.of(Players.first).count == 2 && session.state.health == .ready }
-        #expect(bench.monitorings.of(Players.first)[1].starts.first?.mutedBefore == .byTap(whileQuiet: false, kept: true))
+        #expect(bench.monitorings.of(Players.first)[1].starts.first?.pauseHold == PauseHold(mute: .tap(whileQuiet: false), kept: true))
     }
 
     @MainActor
@@ -66,14 +66,14 @@ extension PlayerSessionTests {
         let session = await bench.started()
         bench.monitorings.made[0].send(.playback(.pausedByMonitor))
         bench.monitorings.made[0].send(.holdsPause(true))
-        bench.monitorings.made[0].send(.callDuringPause(true))
+        bench.monitorings.made[0].send(.pauseHold(PauseHold(call: true)))
         session.choose(bench.second)
         await TestWait.until { session.state.health == .ready && !bench.monitorings.of(Players.second).isEmpty }
-        #expect(bench.monitorings.of(Players.second)[0].starts.first?.callDuringPause == false) // not its pause
+        #expect(bench.monitorings.of(Players.second)[0].starts.first?.pauseHold.call == false) // not its pause
         session.choose(bench.first)
         await TestWait.until { bench.monitorings.of(Players.first).count == 2 && session.state.health == .ready }
         let start = bench.monitorings.of(Players.first)[1].starts.first
-        #expect(start?.takingOverPause == true && start?.callDuringPause == true)
+        #expect(start?.takingOverPause == true && start?.pauseHold.call == true)
     }
 
     @MainActor
@@ -135,7 +135,36 @@ extension PlayerSessionTests {
         await TestWait.until { bench.monitorings.of(Players.first).count == 2 && session.state.health == .ready }
         let start = bench.monitorings.of(Players.first)[1].starts.first
         #expect(start?.takingOverPause == true)
-        #expect(start?.mutedBefore == (stillMuted ? .byPlayer : nil))
+        #expect(start?.pauseHold.mute == (stillMuted ? .own : nil))
+    }
+
+    @MainActor
+    @Test("taken back, a pause is held as it was, every part of it: by the tap's mute, kept, a call in it; or by the player's own mute, a call in it")
+    func pauseHoldTakenBackWhole() async {
+        let bench = Bench()
+        bench.monitorings.findPauses = true
+        let session = await bench.started()
+        let whole = PauseHold(mute: .tap(whileQuiet: false), kept: true, call: true)
+        bench.monitorings.made[0].send(.playback(.pausedByMonitor))
+        bench.monitorings.made[0].send(.holdsPause(true))
+        bench.monitorings.made[0].send(.pauseHold(whole))
+        session.choose(bench.second)
+        await TestWait.until { session.state.health == .ready && !bench.monitorings.of(Players.second).isEmpty }
+        session.choose(bench.first)
+        await TestWait.until { bench.monitorings.of(Players.first).count == 2 && session.state.health == .ready }
+        #expect(bench.monitorings.of(Players.first)[1].starts.first?.pauseHold == whole)
+
+        // Its own mute, checked again: the call comes with it.
+        let ownBench = Bench()
+        let muted = MockMusicPlayer(bundleID: Players.first, name: "First", state: .paused, pausesByMuting: true)
+        let ownSession = ownBench.makeSession(muted)
+        ownSession.launch()
+        await TestWait.until { ownSession.state.health == .ready }
+        ownBench.monitorings.made[0].send(.playback(.pausedByMonitor))
+        ownBench.monitorings.made[0].send(.pauseHold(PauseHold(call: true)))
+        ownSession.choose(MockMusicPlayer(bundleID: Players.first, name: "First", pausesByMuting: true))
+        await TestWait.until { ownBench.monitorings.of(Players.first).count == 2 && ownSession.state.health == .ready }
+        #expect(ownBench.monitorings.of(Players.first)[1].starts.first?.pauseHold == PauseHold(mute: .own, call: true))
     }
 
     @MainActor
@@ -172,7 +201,7 @@ extension PlayerSessionTests {
         let bench = Bench()
         let session = await bench.started()
         bench.monitorings.made[0].send(.playback(.pausedByMonitor))
-        bench.monitorings.made[0].send(.callDuringPause(true))
+        bench.monitorings.made[0].send(.pauseHold(PauseHold(call: true)))
         await bench.first.setFailVerify(MusicPlayerError.accessibilityPermissionDenied)
         session.checkAccess()
         await TestWait.until { session.state.health == .needsPermission(.accessibility(player: "First")) }
@@ -180,7 +209,7 @@ extension PlayerSessionTests {
         await bench.first.setFailVerify(nil) // given back: the next try starts
         await TestWait.until { session.state.health == .ready && bench.monitorings.made.count == 2 }
         let start = bench.monitorings.made[1].starts.first
-        #expect(start?.takingOverPause == true && start?.callDuringPause == true)
+        #expect(start?.takingOverPause == true && start?.pauseHold.call == true)
     }
 
     @MainActor
@@ -306,38 +335,38 @@ extension PlayerSessionTests {
     func pauseAfterCallHandedOver() async {
         let bench = Bench()
         let session = await bench.holdingFirst()
-        bench.monitorings.of(Players.first)[0].send(.callDuringPause(true)) // the held one's
+        bench.monitorings.of(Players.first)[0].send(.pauseHold(PauseHold(call: true))) // the held one's
         let chosen = bench.monitorings.of(Players.second)[0]
         chosen.send(.playback(.pausedByMonitor))
         _ = session.quit()
-        #expect(bench.preferences.pauseHandover?.callDuringPause == [Players.first])
+        #expect(bench.preferences.pauseHandover?.calls == [Players.first])
         let both = Bench()
         let session2 = await both.holdingFirst()
         let chosen2 = both.monitorings.of(Players.second)[0]
         chosen2.send(.playback(.pausedByMonitor))
-        chosen2.send(.callDuringPause(true))
+        chosen2.send(.pauseHold(PauseHold(call: true)))
         _ = session2.quit()
-        #expect(both.preferences.pauseHandover?.callDuringPause == [Players.second])
+        #expect(both.preferences.pauseHandover?.calls == [Players.second])
 
         // The next one: the chosen player's own pause, and a held one's.
         let next = Bench()
         next.monitorings.findPauses = true
         next.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: Players.first,
-                                                       held: [Players.second], callDuringPause: [Players.first, Players.second])
+                                                       held: [Players.second], calls: [Players.first, Players.second])
         let nextSession = await next.started()
         await TestWait.until { next.monitorings.of(Players.second).first?.starts.isEmpty == false }
-        #expect(next.monitorings.of(Players.first)[0].starts.first?.callDuringPause == true)
-        #expect(next.monitorings.of(Players.second)[0].starts.first?.callDuringPause == true)
+        #expect(next.monitorings.of(Players.first)[0].starts.first?.pauseHold.call == true)
+        #expect(next.monitorings.of(Players.second)[0].starts.first?.pauseHold.call == true)
 
         // Quit again before the held one's take-over ends: its call is
         // handed over again (F1 of the fix's review).
         _ = nextSession.quit()
-        #expect(next.preferences.pauseHandover?.callDuringPause.contains(Players.second) == true)
+        #expect(next.preferences.pauseHandover?.calls.contains(Players.second) == true)
 
         let noCall = Bench() // 1.4.6 and earlier: no calls said
         noCall.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: Players.first)
         _ = await noCall.started()
-        #expect(noCall.monitorings.made[0].starts.first.map { $0.takingOverPause && !$0.callDuringPause } == true)
+        #expect(noCall.monitorings.made[0].starts.first.map { $0.takingOverPause && !$0.pauseHold.call } == true)
     }
 
     @MainActor

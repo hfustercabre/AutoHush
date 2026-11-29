@@ -147,14 +147,9 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// AutoHush's mute of the player during its pause (`PlayerMuting`),
     /// lifted in one place (`endPauseMute`); the app is told whether it's
     /// muted in place of the pause, and whether so while it said it
-    /// doesn't play, or kept (for a pause taken back: `TakenBackMute.byTap`).
+    /// doesn't play, or kept (`pauseHold`: for a pause taken back).
     var mute = MuteState() {
-        didSet {
-            if mutedInstead != oldValue.isInsteadOfPause || mute.isInsteadWhileQuiet != oldValue.isInsteadWhileQuiet
-                || mute.isInsteadKept != oldValue.isInsteadKept {
-                onStatusUpdate(.mutedInstead(mutedInstead, whileQuiet: mute.isInsteadWhileQuiet, kept: mute.isInsteadKept))
-            }
-        }
+        didSet { publishPauseHold() }
     }
     /// Muted in place of the pause: it plays on, silent (`PauseMute.insteadOfPause`).
     var mutedInstead: Bool { mute.isInsteadOfPause }
@@ -179,11 +174,13 @@ actor PlaybackArbiter: PlaybackArbiting {
     var outputGoneDuringPause = false
     /// A call came during our pause (or the fade-out before it): with
     /// `AppConfiguration.staysPausedAfterCalls`, the music isn't resumed.
-    /// Told on each change, so a pause taken back or handed over at a quit
-    /// carries it (`takeOverPause`; C-1 of 1.4.7's review).
+    /// Told on each change (`pauseHold`), so a pause taken back or handed
+    /// over at a quit carries it (`takeOverPause`; C-1 of 1.4.7's review).
     var callDuringPause = false {
-        didSet { if callDuringPause != oldValue { onStatusUpdate(.callDuringPause(callDuringPause)) } }
+        didSet { publishPauseHold() }
     }
+    /// How the pause is held as the app was last told (`publishPauseHold`).
+    var publishedPauseHold = PauseHold()
     var pendingResumeTask: Task<Void, Never>?
     var pendingResumeID: UUID?
     /// The resume under way: the player plays and fades back in

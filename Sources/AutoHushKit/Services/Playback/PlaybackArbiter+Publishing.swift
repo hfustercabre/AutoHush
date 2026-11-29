@@ -25,6 +25,22 @@ extension PlaybackArbiter {
         }
     }
 
+    /// How it holds its pause, as the app is told (`MonitoringStatusUpdate.pauseHold`):
+    /// its tap's mute in place of the pause (so while it said it doesn't
+    /// play, or kept), and a call in it.
+    var pauseHold: PauseHold {
+        PauseHold(mute: mutedInstead ? .tap(whileQuiet: mute.whileQuiet) : nil, kept: mute.isInsteadKept,
+                  call: callDuringPause)
+    }
+
+    /// Tells the app how it holds its pause, once any part of it changed.
+    func publishPauseHold() {
+        let hold = pauseHold
+        guard hold != publishedPauseHold else { return }
+        publishedPauseHold = hold
+        onStatusUpdate(.pauseHold(hold))
+    }
+
     /// Audio levels only matter while they can change a decision: whether to
     /// pause a player playing on this Mac, or when to resume one we paused.
     /// Otherwise the monitor captures nothing (no recording indicator).

@@ -91,7 +91,7 @@ extension PlaybackArbiterTests {
         let player = MockMusicPlayer()
         let calls = Locked<[Bool]>([])
         let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
-                                      onStatusUpdate: { if case .callDuringPause(let call) = $0 { calls.value.append(call) } })
+                                      onStatusUpdate: pauseHoldChanges(call: { calls.append($0) }))
         await arbiter.refreshPlaybackState() // as monitoring starts
         let call = "us.zoom.xos"
         await arbiter.handleCallChange(sourceID: call, inCall: true)

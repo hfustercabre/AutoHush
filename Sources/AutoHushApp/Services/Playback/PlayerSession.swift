@@ -6,12 +6,12 @@ import AutoHushKit
 @MainActor
 protocol SessionMonitoring: HeldMonitoring {
     /// Starts it, taking over a pause handed over when `takingOverPause`,
-    /// muted again as `mutedBefore` says when it's found playing (or heard
-    /// as it says it's paused: `PlaybackArbiter.takeOverPause`), a call
-    /// having come into it when `callDuringPause`; `true` when it took one
-    /// over (see `MonitoringPipeline.start`).
+    /// held as `pauseHold` says: muted again so when it's found playing (or
+    /// heard as it says it's paused: `PlaybackArbiter.takeOverPause`), a
+    /// call having come into it; `true` when it took one over (see
+    /// `MonitoringPipeline.start`).
     @discardableResult
-    func start(takingOverPause: Bool, mutedBefore: TakenBackMute?, callDuringPause: Bool, asleep: Bool) async -> Bool
+    func start(takingOverPause: Bool, pauseHold: PauseHold, asleep: Bool) async -> Bool
     func setAsleep(_ asleep: Bool)
     func setConfiguration(_ configuration: AppConfiguration)
     func activeAudioReport() -> [ActiveAudioReport.Entry]
@@ -47,27 +47,19 @@ final class PlayerSession {
         /// Why the player couldn't be controlled, while that's what the menu
         /// says: a start that failed with an error, or a pause that failed.
         var controlError: ControlError?
-        /// The player is muted in place of AutoHush's pause (one that didn't
-        /// take, a start by itself, or a refused one): the menu says Muted.
-        var mutedInstead = false
-        /// Muted so as it was heard while it said it doesn't play
-        /// (`MonitoringStatusUpdate.mutedInstead`'s `whileQuiet`): taken
-        /// back, it's muted again whatever it says (`TakenBackMute.byTap`).
-        var mutedWhileQuiet = false
-        /// Muted so as its pause was kept, its real pause refused
-        /// (`MonitoringStatusUpdate.mutedInstead`'s `kept`): taken back, it
-        /// stays kept, never resumed (`TakenBackMute.byTap`).
-        var mutedKept = false
+        /// How AutoHush holds the player's pause, as its monitoring last
+        /// said (`MonitoringStatusUpdate.pauseHold`): muted by its tap in
+        /// place of the pause (one that didn't take, a start by itself, or a
+        /// refused one), the menu saying Muted, so while quiet or kept; a
+        /// call in it. Taken back or handed over at a quit, it's muted again
+        /// so, kept, and still kept after the call with Stay paused after
+        /// calls (C-1 of 1.4.7's review).
+        var pauseHold = PauseHold()
         /// AutoHush holds the player's pause, or its mute in place of one,
         /// as its monitoring last said (`MonitoringStatusUpdate.holdsPause`),
         /// shown or not: a pause just taken over or back, or a resume still
         /// waiting, though no app plays (G-2 of 11-27).
         var holdsPause = false
-        /// A call came into the pause AutoHush holds, as its monitoring last
-        /// said (`MonitoringStatusUpdate.callDuringPause`): taken back or
-        /// handed over at a quit, it's still kept after the call with Stay
-        /// paused after calls (C-1 of 1.4.7's review).
-        var callDuringPause = false
         /// Why the last resume was given up (no answer, or its play failed),
         /// while the menu says so with Try Again.
         var resumeError: ControlError?

@@ -57,7 +57,7 @@ extension PlaybackArbiterTests {
         let mute = FakeMute()
         let tapped = PlaybackArbiter(player: MockMusicPlayer(state: .playing), configuration: .testing,
                                      debounceScheduler: ManualDebounceScheduler(), playerMute: mute)
-        #expect(await tapped.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await tapped.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         await tapped.shutdown(handingOver: true)
         #expect(mute.unmuteCount == 1)
     }
@@ -67,7 +67,7 @@ extension PlaybackArbiterTests {
         let player = MockMusicPlayer(state: .playing)
         let mute = FakeMute(), scheduler = ManualDebounceScheduler()
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler, playerMute: mute)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(mute.muteCount == 1)
         #expect(await arbiter.pausedByUs)
         #expect(await arbiter.mutedInstead)
@@ -85,7 +85,7 @@ extension PlaybackArbiterTests {
         let mute = FakeMute()
         let arbiter = PlaybackArbiter(player: MockMusicPlayer(state: .paused), configuration: .testing,
                                       debounceScheduler: ManualDebounceScheduler(), playerMute: mute)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(mute.muteCount == 0)
         #expect(await !arbiter.mutedInstead)
     }
@@ -96,9 +96,9 @@ extension PlaybackArbiterTests {
         let player = MockMusicPlayer(state: state)
         let mute = FakeMute(), scheduler = ManualDebounceScheduler(), whileQuiet = Locked<[Bool]>([])
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler,
-                                      onStatusUpdate: { if case .mutedInstead(true, let quiet, _) = $0 { whileQuiet.append(quiet) } },
+                                      onStatusUpdate: pauseHoldChanges(mute: { if $0.isMutedByTap { whileQuiet.append($0.isMutedWhileQuiet) } }),
                                       playerMute: mute)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: true)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: true))))
         #expect(mute.muteCount == 1)
         #expect(await arbiter.mutedInstead)
         #expect(whileQuiet.value.last == true) // so a later take-back mutes it again so too
@@ -115,7 +115,7 @@ extension PlaybackArbiterTests {
         let mute = FakeMute()
         let arbiter = PlaybackArbiter(player: MockMusicPlayer(state: .notRunning), configuration: .testing,
                                       debounceScheduler: ManualDebounceScheduler(), playerMute: mute)
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: true)))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: true))))
         #expect(mute.muteCount == 0)
     }
 
@@ -124,7 +124,7 @@ extension PlaybackArbiterTests {
         let mute = FakeMute(works: false)
         let arbiter = PlaybackArbiter(player: MockMusicPlayer(state: .playing), configuration: .testing,
                                       debounceScheduler: ManualDebounceScheduler(), playerMute: mute)
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(await !arbiter.pausedByUs)
         #expect(await !arbiter.mutedInstead)
     }
@@ -137,7 +137,7 @@ extension PlaybackArbiterTests {
         mute.whileMuting = { [arbiter] in
             if asleep { await arbiter.setAsleep(true, change: 1) } else { await arbiter.shutdown() }
         }
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(mute.muteCount == 1 && mute.unmuteCount == 1)
         #expect(await !arbiter.pausedByUs)
     }
@@ -146,7 +146,7 @@ extension PlaybackArbiterTests {
     func mutedAgainByPlayer() async {
         let player = MockMusicPlayer(state: .playing, pausesByMuting: true)
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
-        #expect(await arbiter.takeOverPause(mutedBefore: .byPlayer))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await player.quietPauses == 1)
         #expect(await arbiter.pausedByUs)
         await arbiter.sourceChanged("org.example.viewer", playing: true)
@@ -161,7 +161,7 @@ extension PlaybackArbiterTests {
         let mute = FakeMute()
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
                                       playerMute: mute)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(mute.muteCount == 1)
         #expect(await arbiter.pausedByUs)
         #expect(await arbiter.mutedInstead)
@@ -174,7 +174,7 @@ extension PlaybackArbiterTests {
         await mock.setPlaysAnyway(true)
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
-        #expect(await arbiter.takeOverPause(mutedBefore: .byPlayer))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await mock.muteIfPlayingAnywayCount == 1)
         #expect(await mock.pauseCallCount == 0)
         #expect(await arbiter.pausedByUs)
@@ -192,7 +192,7 @@ extension PlaybackArbiterTests {
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
                                       inputToPlayer: { _ in false })
-        #expect(await arbiter.takeOverPause(mutedBefore: .byPlayer))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await mock.pauseCallCount == 1)
         #expect(await !arbiter.heldByMute) // a real pause, its press this arbiter's
         await arbiter.sourceChanged("org.example.viewer", playing: true)
@@ -207,7 +207,7 @@ extension PlaybackArbiterTests {
         let mock = MockMusicPlayer.webPage(state: .paused)
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
-        #expect(await arbiter.takeOverPause(mutedBefore: .byPlayer))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await arbiter.pausedByUs)
         #expect(await !arbiter.heldByMute)
     }
@@ -222,7 +222,7 @@ extension PlaybackArbiterTests {
         await page.setBeforeMute { [arbiter] in
             if asleep { await arbiter.setAsleep(true, change: 1) } else { await arbiter.shutdown() }
         }
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byPlayer))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await page.releasedMutes == 1)
         #expect(await mock.playCallCount == 0)
         #expect(await !arbiter.pausedByUs)
@@ -253,7 +253,7 @@ extension PlaybackArbiterTests {
             case .asleep: await arbiter.setAsleep(true, change: 1)
             }
         }
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byPlayer))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await page.releasedMutes == 1)
         #expect(await mock.playCallCount == 0)
         #expect(await !arbiter.pausedByUs)
@@ -264,7 +264,7 @@ extension PlaybackArbiterTests {
         let player = MockMusicPlayer(state: .playing, pausesByMuting: true,
                                      failPauseWith: MusicPlayerError.playerCommandFailed(.muteUnavailable))
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byPlayer))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await !arbiter.pausedByUs)
     }
 
@@ -276,7 +276,7 @@ extension PlaybackArbiterTests {
         await player.setBeforePause { [arbiter] in
             if asleep { await arbiter.setAsleep(true, change: 1) } else { await arbiter.shutdown() }
         }
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byPlayer))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await player.playCallCount == 1)
         #expect(await player.state == .playing)
         #expect(await !arbiter.pausedByUs)
@@ -310,7 +310,7 @@ extension PlaybackArbiterTests {
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
         await page.setBeforeMutedForPause { [arbiter] in await arbiter.setAsleep(true, change: 1) }
-        #expect(await !arbiter.takeOverPause(mutedBefore: pressed ? .byPlayer : nil))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: pressed ? .own : nil)))
         #expect(await !arbiter.pausedByUs)
         #expect(await mock.playCallCount == (pressed ? 1 : 0))
     }
@@ -322,7 +322,7 @@ extension PlaybackArbiterTests {
         configuration.resumesPlayback = false
         let mute = FakeMute(), scheduler = ManualDebounceScheduler()
         let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler, playerMute: mute)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         await scheduler.completeNext() // no app found: its pause kept, its real pause refused
         await TestWait.until { scheduler.scheduledDelays.count == 2 } // its look
         await scheduler.completeNext()
@@ -340,9 +340,9 @@ extension PlaybackArbiterTests {
         configuration.resumesPlayback = false
         let mute = FakeMute(), scheduler = ManualDebounceScheduler(), kept = Locked<[Bool]>([])
         let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
-                                      onStatusUpdate: { if case .mutedInstead(true, _, let isKept) = $0 { kept.append(isKept) } },
+                                      onStatusUpdate: pauseHoldChanges(mute: { if $0.isMutedByTap { kept.append($0.kept) } }),
                                       playerMute: mute)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(kept.value == [false])
         await scheduler.completeNext() // no app found: its pause kept, its real pause refused
         await TestWait.until { kept.value.count == 2 }
@@ -355,7 +355,7 @@ extension PlaybackArbiterTests {
         let mute = FakeMute(), scheduler = ManualDebounceScheduler(), states = Locked<[PlaybackState]>([])
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler,
                                       onStatusUpdate: statuses(playback: { states.append($0) }), playerMute: mute)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false, kept: true)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false), kept: true)))
         #expect(mute.muteCount == 1)
         #expect(await arbiter.keptMuteStands)
         #expect(states.value.last == .pausedByMonitor) // shown as muted, with Unmute
@@ -375,7 +375,7 @@ extension PlaybackArbiterTests {
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
                                       playerMute: mute)
         await arbiter.setKeptMuteShown(false)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false, kept: true)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false), kept: true)))
         await arbiter.waitUntilIdle()
         #expect(mute.muteCount == 1 && mute.unmuteCount == 1)
         #expect(await !arbiter.pausedByUs)
@@ -389,7 +389,7 @@ extension PlaybackArbiterTests {
         let mute = FakeMute()
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
                                       playerMute: mute)
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(await arbiter.mutedInstead)
         #expect(await arbiter.heldByMute)
         await arbiter.shutdown()
@@ -406,7 +406,7 @@ extension PlaybackArbiterTests {
             tapsAllowed.value = false
             await arbiter.setTapsAllowed(false)
         }
-        #expect(await arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(mute.unmuteCount == 1)
         #expect(await !arbiter.mutedInstead)
         #expect(await player.uncoveredPauses == 1)
@@ -426,7 +426,7 @@ extension PlaybackArbiterTests {
             await arbiter.setTapsAllowed(false)
         }
         await arbiter.refreshPlaybackState() // seeded as the monitoring starts (`MonitoringPipeline.start`)
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false)))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         await TestWait.until { mute.unmuteCount == 1 }
         #expect(await !arbiter.mutedInstead)
         #expect(await !arbiter.pausedByUs)
@@ -445,7 +445,7 @@ extension PlaybackArbiterTests {
             await arbiter.setTapsAllowed(false)
         }
         await arbiter.refreshPlaybackState() // seeded as the monitoring starts
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false, kept: true)))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false), kept: true)))
         #expect(mute.unmuteCount == 1)
         #expect(await !arbiter.pausedByUs)
         #expect(await !arbiter.heldByMute)
@@ -457,7 +457,7 @@ extension PlaybackArbiterTests {
         let mute = FakeMute(), scheduler = ManualDebounceScheduler()
         let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler, playerMute: mute)
         await arbiter.refreshPlaybackState()
-        #expect(await !arbiter.takeOverPause(mutedBefore: .byTap(whileQuiet: false, kept: true)))
+        #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false), kept: true)))
         #expect(await !arbiter.pausedByUs)
         #expect(mute.muteCount == 0)
         #expect(scheduler.scheduledDelays.isEmpty) // no resume

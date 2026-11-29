@@ -230,33 +230,33 @@ struct HeldPausesTests {
     func takeBackMutedInstead() throws {
         let held = HeldPauses()
         let token = UUID()
-        _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true, mutedInstead: true)
-        _ = held.takes(.mutedInstead(false), from: token) // paused for real since
-        _ = held.takes(.mutedInstead(true), from: token) // muted again: an app started
+        _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true, pauseHold: PauseHold(mute: .tap(whileQuiet: false)))
+        _ = held.takes(.pauseHold(PauseHold()), from: token) // paused for real since
+        _ = held.takes(.pauseHold(PauseHold(mute: .tap(whileQuiet: false))), from: token) // muted again: an app started
         _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
         let takeBack = try #require(held.takesBack("org.example.viewer"))
-        #expect(takeBack.mutedInstead)
+        #expect(takeBack.pauseHold.isMutedByTap)
         #expect(takeBack.heldBy.map { PlayerSession.isSame($0, viewer) } == true)
 
         _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true)
         _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
-        #expect(held.takesBack("org.example.viewer")?.mutedInstead == false)
+        #expect(held.takesBack("org.example.viewer")?.pauseHold.isMutedByTap == false)
     }
 
     @Test("a held one whose mute was kept in place of a kept pause is taken back as kept, as it last said (K1a-1 of 11-27)")
     func takeBackKeptMute() throws {
         let held = HeldPauses()
         let token = UUID()
-        _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true, mutedInstead: true)
-        _ = held.takes(.mutedInstead(true, kept: true), from: token) // no app plays: its pause kept, its real pause refused
+        _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true, pauseHold: PauseHold(mute: .tap(whileQuiet: false)))
+        _ = held.takes(.pauseHold(PauseHold(mute: .tap(whileQuiet: false), kept: true)), from: token) // no app plays: its pause kept, its real pause refused
         _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
-        #expect(try #require(held.takesBack("org.example.viewer")).mutedKept)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.kept)
 
         // The one held now, its app checked again: kept as the session says.
         let checkedAgain = MockMusicPlayer(bundleID: "org.example.viewer", name: "Viewer")
         _ = held.choose(checkedAgain, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true,
-                        mutedInstead: true, mutedKept: true)
-        #expect(try #require(held.takesBack("org.example.viewer")).mutedKept)
+                        pauseHold: PauseHold(mute: .tap(whileQuiet: false), kept: true))
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.kept)
     }
 
     @Test("a held one a call came into is taken back so, as it last said or as the session said, also once what held it stopped (its access check failed: a real pause); handed over at a quit so too (C-1 of 1.4.7's review)")
@@ -265,46 +265,46 @@ struct HeldPausesTests {
         let token = UUID()
         _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true)
         #expect(held.bundleIDsAfterCalls.isEmpty)
-        _ = held.takes(.callDuringPause(true), from: token) // a call came into its pause
+        _ = held.takes(.pauseHold(PauseHold(call: true)), from: token) // a call came into its pause
         #expect(held.bundleIDsAfterCalls == ["org.example.viewer"])
         _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false) // parked
-        #expect(try #require(held.takesBack("org.example.viewer")).callDuringPause)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.call)
 
         // The one held now (its permission lost), as the session says; its
         // start fails, what held it stops, and the next start takes it back.
         _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true,
-                        callDuringPause: true)
+                        pauseHold: PauseHold(call: true))
         held.endParked()
-        #expect(try #require(held.takesBack("org.example.viewer")).callDuringPause)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.call)
 
         // A call noted while parked counts; none, nothing.
         let parkedToken = UUID()
         _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: parkedToken, holdsPause: true)
-        _ = held.takes(.callDuringPause(true), from: parkedToken)
-        #expect(try #require(held.takesBack("org.example.viewer")).callDuringPause)
+        _ = held.takes(.pauseHold(PauseHold(call: true)), from: parkedToken)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.call)
         _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true)
         held.endParked()
-        #expect(try #require(held.takesBack("org.example.viewer")).callDuringPause == false)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.call == false)
     }
 
     @Test("a parked monitoring's mute or pause that ends before the next start is taken back as it is then: paused for real under its tap, no tap; its pause over, nothing (K1a-5 of 11-27)")
     func parkedChangesBeforeTakeBack() throws {
         let held = HeldPauses()
         let token = UUID(), holding = FakeMonitoring()
-        _ = held.choose(streamer, leaving: viewer, current: holding, token: token, holdsPause: true, mutedInstead: true,
-                        mutedWhileQuiet: true)
+        _ = held.choose(streamer, leaving: viewer, current: holding, token: token, holdsPause: true,
+                        pauseHold: PauseHold(mute: .tap(whileQuiet: true)))
         _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false) // parked
-        _ = held.takes(.mutedInstead(false), from: token) // paused for real under its tap since
+        _ = held.takes(.pauseHold(PauseHold()), from: token) // paused for real under its tap since
         let takeBack = try #require(held.takesBack("org.example.viewer"))
-        #expect(!takeBack.mutedInstead && !takeBack.mutedWhileQuiet)
+        #expect(!takeBack.pauseHold.isMutedByTap && !takeBack.pauseHold.isMutedWhileQuiet)
         held.handOver(takeBack, tookOver: true, to: viewer)
 
         // Silent while muted as it said it doesn't play: unmuted, its pause over.
         let current = FakeMonitoring(), currentToken = UUID()
         let checkedAgain = MockMusicPlayer(bundleID: "org.example.viewer", name: "Viewer")
         #expect(held.choose(checkedAgain, leaving: viewer, current: current, token: currentToken, holdsPause: true,
-                            mutedInstead: true, mutedWhileQuiet: true))
-        _ = held.takes(.mutedInstead(false), from: currentToken)
+                            pauseHold: PauseHold(mute: .tap(whileQuiet: true))))
+        _ = held.takes(.pauseHold(PauseHold()), from: currentToken)
         _ = held.takes(.playback(.musicIdle), from: currentToken)
         _ = held.takes(.holdsPause(false), from: currentToken)
         #expect(current.stops == 1 && held.isEmpty)

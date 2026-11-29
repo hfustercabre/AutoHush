@@ -38,9 +38,9 @@ extension PlaybackArbiterTests {
         let scheduler = ManualDebounceScheduler()
         let calls = Locked<[Bool]>([])
         let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
-                                      onStatusUpdate: { if case .callDuringPause(let call) = $0 { calls.value.append(call) } },
+                                      onStatusUpdate: pauseHoldChanges(call: { calls.append($0) }),
                                       playerMute: FakeMute())
-        #expect(await arbiter.takeOverPause(mutedBefore: mutedByTap ? .byTap(whileQuiet: false) : nil, callDuringPause: true))
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: mutedByTap ? .tap(whileQuiet: false) : nil, call: true)))
         #expect(calls.value == [true]) // told, so a later take-back or quit carries it on
         await scheduler.completeNext() // no app turned up: the call ended before
         await arbiter.waitUntilIdle()
@@ -48,6 +48,24 @@ extension PlaybackArbiterTests {
         #expect(await player.state == .paused) // muted by its tap, it's paused for real, not unmuted playing
         #expect(await !arbiter.pausedByUs) // kept: the user's
         #expect(calls.value == [true, false])
+    }
+
+    @Test("how the pause is held is told once for each change, never the same twice in a row: a mute and a call taken back, then the pause over")
+    func pauseHoldToldOncePerChange() async {
+        var configuration = AppConfiguration.testing
+        configuration.staysPausedAfterCalls = true
+        let player = MockMusicPlayer(state: .playing)
+        let scheduler = ManualDebounceScheduler()
+        let told = Locked<[PauseHold]>([])
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
+                                      onStatusUpdate: { if case .pauseHold(let hold) = $0 { told.append(hold) } },
+                                      playerMute: FakeMute())
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false), call: true)))
+        await scheduler.completeNext() // no app turned up: paused for real, kept after the call
+        await arbiter.waitUntilIdle()
+        #expect(await !arbiter.pausedByUs)
+        #expect(told.value == [PauseHold(call: true), PauseHold(mute: .tap(whileQuiet: false), call: true),
+                               PauseHold(mute: .tap(whileQuiet: false)), PauseHold()]) // the pause over, then its mute
     }
 
     @Test("a taken-over pause holds while an app is still playing, and ends when it stops")

@@ -82,14 +82,34 @@ struct PlaybackArbiterTests {
         resumeFailure: @escaping @Sendable (MusicPlayerError?) -> Void = { _ in },
         mutedInstead: @escaping @Sendable (Bool) -> Void = { _ in }
     ) -> @Sendable (MonitoringStatusUpdate) -> Void {
-        { update in
+        let holdChanges = pauseHoldChanges(mute: { mutedInstead($0.isMutedByTap) })
+        return { update in
             switch update {
             case .playback(let state): playback(state)
             case .pauseFailure(let failure): pauseFailure(failure)
             case .resumeFailure(let failure): resumeFailure(failure)
-            case .mutedInstead(let muted, _, _): mutedInstead(muted)
-            case .activeSources, .detection, .learnedAssertions, .holdsPause, .callDuringPause: break
+            case .pauseHold: holdChanges(update)
+            case .activeSources, .detection, .learnedAssertions, .holdsPause: break
             }
+        }
+    }
+
+    /// The arbiter's `.pauseHold` updates, each part told only as it
+    /// changes, as the tests follow them: its tap's mute (so while quiet,
+    /// and kept) and the call.
+    func pauseHoldChanges(
+        mute: @escaping @Sendable (PauseHold) -> Void = { _ in },
+        call: @escaping @Sendable (Bool) -> Void = { _ in }
+    ) -> @Sendable (MonitoringStatusUpdate) -> Void {
+        let last = Locked(PauseHold())
+        return { update in
+            guard case .pauseHold(let hold) = update else { return }
+            let before = last.withLock { told in
+                defer { told = hold }
+                return told
+            }
+            if hold.mute != before.mute || hold.kept != before.kept { mute(hold) }
+            if hold.call != before.call { call(hold.call) }
         }
     }
 
