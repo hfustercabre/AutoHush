@@ -1,117 +1,9 @@
 import Foundation
 
 // PlaybackArbiter: its mute of the player in place of a pause (the user,
-// 2026-10-24: "If pauses didn't work, you should mute it"), and where it stands.
+// 2026-10-24: "If pauses didn't work, you should mute it"); what it is, in
+// `MuteState`.
 extension PlaybackArbiter {
-    /// AutoHush's mute of the player, standing for its pause (the user,
-    /// 2026-10-24: "If pauses didn't work, you should mute it").
-    enum PauseMute: Sendable {
-        /// Not muted by AutoHush.
-        case off
-        /// Muted in place of the pause: the player plays on through it, or
-        /// started again by itself, so the mute stands for the pause until
-        /// it's over.
-        case insteadOfPause
-        /// Muted in place of the pause, then paused once it went silent: the
-        /// mute is kept until it plays again, the resume or the user's play
-        /// (the user, 2026-10-24: "unmute it for the playback"), so a restart
-        /// by itself is never heard.
-        case keptInPause
-    }
-
-    /// Where AutoHush's mute of the player stands, and what its looks
-    /// (`lookWhileMuted`) keep about it: changed only through its methods,
-    /// so each step resets what it must.
-    struct MuteState: Sendable {
-        private(set) var kind = PauseMute.off
-        /// While muted in place of the pause: when its pause was pressed,
-        /// once its own state said it plays again, to be unmuted once it's
-        /// silent since (`lookWhileMuted`).
-        private(set) var pausePressed: Date?
-        /// While muted in place of the pause: how many presses of its pause
-        /// failed in a row, and when the last did (`mutedPauseWait`).
-        private(set) var pauseFailures: (count: Int, last: Date)?
-        /// Muted while it said it doesn't play (`mutesHeardWhileQuiet`): its
-        /// mute is only lifted, never followed by a play, since nothing of
-        /// it was playing to resume. Kept until AutoHush's pause is over.
-        private(set) var whileQuiet = false
-        /// Muted in place of the pause, which was kept rather than resumed
-        /// (or as the output went away) while its real pause was refused
-        /// (`keepPaused`): the mute stands with no app playing, until the
-        /// user's own pause or play in the player, or the menu's Unmute
-        /// (K1-2, the user, 2026-11-07).
-        private(set) var outlastsApps = false
-        /// Which mute this is: changed as one begins or ends, so a step that
-        /// waited tells the same mute from a new one (F-4).
-        private(set) var generation = 0
-
-        var isInsteadOfPause: Bool { kind == .insteadOfPause }
-        /// Muted in place of the pause, which is kept (`outlastsApps`).
-        var isInsteadKept: Bool { isInsteadOfPause && outlastsApps }
-
-        /// Muted in place of the pause, its looks starting afresh. Muted so
-        /// again (an app started while it was kept), its kept pause stays
-        /// kept: never resumed once the apps stop (D1).
-        mutating func begin() {
-            generation += 1
-            kind = .insteadOfPause
-            pausePressed = nil
-            pauseFailures = nil
-        }
-
-        /// Paused once it went silent: still muted until it plays again.
-        mutating func keepInPause() {
-            kind = .keptInPause
-            pausePressed = nil
-            outlastsApps = false
-        }
-
-        /// Its pause kept while its real pause was refused: muted on with no
-        /// app playing.
-        mutating func noteOutlastsApps() {
-            outlastsApps = true
-        }
-
-        /// Another press of its pause failed at `date`: how many in a row.
-        mutating func notePauseFailed(at date: Date) -> Int {
-            let failures = (pauseFailures?.count ?? 0) + 1
-            pauseFailures = (failures, date)
-            return failures
-        }
-
-        /// A press of its pause went through: no failures in a row.
-        mutating func notePauseWorked() {
-            pauseFailures = nil
-        }
-
-        /// Its pause was pressed at `date`.
-        mutating func notePausePressed(at date: Date) {
-            pausePressed = date
-        }
-
-        /// Muted while it said it doesn't play (`mutesHeardWhileQuiet`).
-        mutating func noteMutedWhileQuiet() {
-            whileQuiet = true
-        }
-
-        /// AutoHush's pause is over: so is what a mute while quiet kept.
-        mutating func notePauseOver() {
-            whileQuiet = false
-        }
-
-        /// Not muted by AutoHush any more, saying whether it was.
-        @discardableResult
-        mutating func end() -> Bool {
-            guard kind != .off else { return false }
-            generation += 1
-            kind = .off
-            pausePressed = nil
-            pauseFailures = nil
-            outlastsApps = false
-            return true
-        }
-    }
-
     /// The mute in place of the pause still stands after a wait: the
     /// monitoring goes on, AutoHush holds its pause, and it's still that
     /// mute (`lookWhileMuted` checks it after each await).
@@ -157,11 +49,11 @@ extension PlaybackArbiter {
                 await playerMute.unmute()
                 return true
             }
-            if isAsleep || sleptDuringPause || outputGoneDuringPause {
+            if isAsleep || pause.slept || pause.outputGone {
                 // Asleep (or slept meanwhile), or the output gone: no pause held, so no mute either
                 // (what's shown changed with them).
-                let outputGone = outputGoneDuringPause
-                outputGoneDuringPause = false
+                let outputGone = pause.outputGone
+                pause.forgetOutputGone()
                 mute.end()
                 // The output gone: its pause tried once more uncovered (every
                 // backup) before the tap is lifted, as one playing is paused then
@@ -175,19 +67,19 @@ extension PlaybackArbiter {
             }
             // The user's meanwhile (stopped, quit or played): theirs, its tap
             // lifted here, as their end of the pause found no mute to lift.
-            if held, !pausedByUs, leftToUser {
+            if held, !pausedByUs, pause.leftToUser {
                 logger.info("[arbiter] \(self.player.name, privacy: .public) became the user’s while its mute was made: unmuted, theirs")
                 await playerMute.unmute()
                 return true
             }
-            // A call among the apps was noted as the music faded out.
-            pausedByUs = true
             pauseFailure = nil // muted: an earlier failed pause is over
             if whileQuiet { mute.noteMutedWhileQuiet() }
             mute.begin()
             volumeLeveler?.musicPaused(since: began) // the next resume may lower the volume
             playerState = .playing
-            pausedAt = clock()
+            // Held, timed from now; a call among the apps, noted as the music
+            // faded out, stays noted.
+            pause.hold(at: clock())
             logger.info("[arbiter] \(self.player.name, privacy: .public) \(why, privacy: .public) — muted until the apps stop")
             publishPlaybackState()
             // AntiDot mode turned on while its tap was made: no tap may stay,
@@ -205,7 +97,7 @@ extension PlaybackArbiter {
         }
         if keptMute { mute.end() } // a relaunched process heard: no mute stands
         logger.info("[arbiter] \(self.player.name, privacy: .public) \(why, privacy: .public) and can’t be muted — it plays on")
-        pausedByUs = false
+        pause.end()
         if !activeSources.isEmpty { pauseFailure = failure }
         publishPlaybackState()
         return true
@@ -228,13 +120,13 @@ extension PlaybackArbiter {
     /// measured, as with no app playing, it's judged by its own state
     /// (`lookWhileKeptMuted`).
     func lookWhileMuted() async {
-        guard let pausedAt else { return }
+        guard let pausedAt = pause.pausedAt else { return }
         let stillMuted = await playerMute?.followRelaunch() ?? false
         guard muteStillStands, pauseLookedAt else { return }
         guard stillMuted else {
             // Relaunched, and its new process couldn't be muted: it plays on, heard.
             logger.info("[arbiter] \(self.player.name, privacy: .public) relaunched and can’t be muted — it plays on")
-            pausedByUs = false
+            pause.end()
             if !activeSources.isEmpty { pauseFailure = .playerCommandFailed(.pressIgnored) }
             publishPlaybackState()
             return
@@ -250,7 +142,7 @@ extension PlaybackArbiter {
             if mute.whileQuiet {
                 logger.info("[arbiter] \(self.player.name, privacy: .public) is silent now — unmuted, as it says it doesn’t play")
                 playerState = .paused
-                pausedByUs = false // the mute is lifted as it's published
+                pause.end() // the mute is lifted as it's published
                 publishPlaybackState()
                 return
             }
@@ -261,7 +153,7 @@ extension PlaybackArbiter {
             if mute.outlastsApps {
                 logger.info("[arbiter] \(self.player.name, privacy: .public) is silent now — its pause kept: unmuted, left paused")
                 playerState = .paused
-                pausedByUs = false // the mute is lifted as it's published
+                pause.end() // the mute is lifted as it's published
                 publishPlaybackState()
                 return
             }
@@ -270,16 +162,14 @@ extension PlaybackArbiter {
             if userPlayedJustNow(after: pausedAt) {
                 await liftPauseMute()
                 playerState = .paused
-                pausedByUs = false
-                leftToUser = true
+                pause.end(leftToUser: true)
                 logger.info("[arbiter] \(self.player.name, privacy: .public) was paused by the user while muted: theirs, it won’t be resumed")
                 publishPlaybackState()
                 return
             }
             mute.keepInPause()
             playerState = .paused
-            self.pausedAt = clock()
-            hearingDuringPause = .silent
+            pause.keepInPause(at: clock())
             logger.info("[arbiter] \(self.player.name, privacy: .public) is silent now — paused, muted until it plays again")
             publishPlaybackState()
         case .heard:
@@ -343,8 +233,7 @@ extension PlaybackArbiter {
     func unmuteInstead() {
         guard !isShutDown, pausedByUs, mutedInstead else { return }
         logger.info("[arbiter] \(self.player.name, privacy: .public) unmuted from the menu: the user’s until the other apps stop")
-        pausedByUs = false // the mute is lifted as it's published
-        leftToUser = true
+        pause.end(leftToUser: true) // the mute is lifted as it's published
         publishPlaybackState()
     }
 
@@ -359,7 +248,7 @@ extension PlaybackArbiter {
         if let refused {
             // Refused: it plays on, heard once unmuted, its pause failed (the
             // user, 2026-10-25: "Say Couldn't pause").
-            pausedByUs = false // the mute is lifted as it's published
+            pause.end() // the mute is lifted as it's published
             if !activeSources.isEmpty { pauseFailure = refused }
             publishPlaybackState()
             return
@@ -370,10 +259,10 @@ extension PlaybackArbiter {
         let kept = mute.outlastsApps
         await liftPauseMute()
         playerState = .paused
-        hearingDuringPause = .silent
+        pause.noteHearing(.silent)
         if kept {
             logger.info("[arbiter] AntiDot mode: \(self.player.name, privacy: .public) paused, its pause kept: unmuted, left paused")
-            pausedByUs = false
+            pause.end()
             publishPlaybackState()
             return
         }
@@ -385,18 +274,18 @@ extension PlaybackArbiter {
     /// Mute It Instead, or a web page muted during an ad. AutoHush's restart
     /// watch and its mute leave such a player to it.
     func pauseIsItsOwnMute() async -> Bool {
-        if player.pausesByMuting || heldByMute { return true }
+        if player.pausesByMuting || pause.heldByMute { return true }
         return await (player as? any MutingMusicPlayer)?.isMutedForPause() ?? false
     }
 
-    /// AutoHush's pause, held by a mute of the player's own (`heldByMute`),
+    /// AutoHush's pause, held by a mute of the player's own (`PauseState.heldByMute`),
     /// ends with nothing played (its resume skipped or given up, or the
     /// player quit or, one that only mutes, unmuted): that mute is lifted, as
     /// nothing else would lift it (N4 of 11-27: a page read playing over its
     /// mute stayed muted). A play lifts it itself.
     func releaseHeldMute() async {
-        guard heldByMute, let muting = player as? any MutingMusicPlayer else { return }
-        heldByMute = false
+        guard pause.heldByMute, let muting = player as? any MutingMusicPlayer else { return }
+        pause.forgetHeldMute()
         await muting.releaseMute()
     }
 

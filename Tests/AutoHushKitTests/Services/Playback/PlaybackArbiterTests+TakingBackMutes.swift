@@ -29,7 +29,7 @@ extension PlaybackArbiterTests {
         await page.setMutedForPause(true)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
         #expect(await arbiter.takeOverPause())
-        #expect(await arbiter.heldByMute)
+        #expect(await arbiter.pause.heldByMute)
         await arbiter.shutdown()
         #expect(await page.releasedMutes == 1)
     }
@@ -178,7 +178,7 @@ extension PlaybackArbiterTests {
         #expect(await mock.muteIfPlayingAnywayCount == 1)
         #expect(await mock.pauseCallCount == 0)
         #expect(await arbiter.pausedByUs)
-        #expect(await arbiter.heldByMute)
+        #expect(await arbiter.pause.heldByMute)
         await arbiter.sourceChanged("org.example.viewer", playing: true)
         await arbiter.handlePlayerHeard() // heard through its mute: left to it
         #expect(await arbiter.pausedByUs)
@@ -194,7 +194,7 @@ extension PlaybackArbiterTests {
                                       inputToPlayer: { _ in false })
         #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await mock.pauseCallCount == 1)
-        #expect(await !arbiter.heldByMute) // a real pause, its press this arbiter's
+        #expect(await !arbiter.pause.heldByMute) // a real pause, its press this arbiter's
         await arbiter.sourceChanged("org.example.viewer", playing: true)
         await mock.setState(.playing) // by itself, not by the user
         await arbiter.handlePlayerStateChange(.playing)
@@ -209,7 +209,7 @@ extension PlaybackArbiterTests {
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
         #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .own)))
         #expect(await arbiter.pausedByUs)
-        #expect(await !arbiter.heldByMute)
+        #expect(await !arbiter.pause.heldByMute)
     }
 
     @Test("stopped, or the Mac asleep, while an ad's page is muted again: its mute is lifted, and nothing is taken over",
@@ -391,7 +391,7 @@ extension PlaybackArbiterTests {
                                       playerMute: mute)
         #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         #expect(await arbiter.mutedInstead)
-        #expect(await arbiter.heldByMute)
+        #expect(await arbiter.pause.heldByMute)
         await arbiter.shutdown()
         #expect(await page.releasedMutes == 1)
     }
@@ -448,7 +448,7 @@ extension PlaybackArbiterTests {
         #expect(await !arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false), kept: true)))
         #expect(mute.unmuteCount == 1)
         #expect(await !arbiter.pausedByUs)
-        #expect(await !arbiter.heldByMute)
+        #expect(await !arbiter.pause.heldByMute)
     }
 
     @Test("taken back as a mute kept in place of a kept pause, a player found paused is the user's: not taken over, never played (K1a-1 of 11-27, R2 of its fixes' review)")

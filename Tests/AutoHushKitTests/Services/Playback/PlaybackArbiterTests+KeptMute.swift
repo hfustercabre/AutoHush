@@ -70,6 +70,23 @@ extension PlaybackArbiterTests {
         #expect(published.state == .pausedByMonitor)
     }
 
+    @Test("muted with a call in the pause, the output going away, its real pause refused: kept muted, the call no longer counts")
+    func disconnectForgetsCall() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = await mutedForAnotherApp(player, clock: clock, mute: mute, published: published,
+                                               configuration: configuration, scheduler: scheduler)
+        await arbiter.handleCallChange(sourceID: "org.example.viewer", inCall: true)
+        #expect(await arbiter.pause.call)
+        await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
+        await arbiter.handleOutputDisconnected()
+        await arbiter.waitUntilIdle()
+        #expect(await arbiter.pausedByUs) // kept muted
+        #expect(await !arbiter.pause.call)
+    }
+
     @Test("muted, the output going away while an app plays, its real pause refused: once the apps stop it stays muted, shown with Unmute, never resumed on the next output (D1)")
     func disconnectKeptMuteOutlastsApps() async {
         let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
@@ -266,7 +283,7 @@ extension PlaybackArbiterTests {
         await TestWait.until { mute.unmuteCount == 1 }
         await arbiter.waitUntilIdle()
         #expect(await arbiter.pausedByUs == false)
-        #expect(await arbiter.leftToUser)
+        #expect(await arbiter.pause.leftToUser)
         #expect(published.state != .pausedByMonitor) // the hold ends
         #expect(await player.playCallCount == 0) // it plays already
     }

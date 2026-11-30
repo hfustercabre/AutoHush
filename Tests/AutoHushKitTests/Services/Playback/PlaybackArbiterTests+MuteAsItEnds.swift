@@ -39,7 +39,7 @@ extension PlaybackArbiterTests {
         #expect(mute.muteCount == 1)
         #expect(mute.unmuteCount == 1)
         #expect(await arbiter.pausedByUs == false)
-        #expect(await arbiter.leftToUser)
+        #expect(await arbiter.pause.leftToUser)
         #expect(mutedInstead.value.isEmpty) // never said Muted
         #expect(published.state == .musicIdle)
 
@@ -141,6 +141,7 @@ extension PlaybackArbiterTests {
         await TestWait.until { await player.playCallCount == 1 }
         await arbiter.waitUntilIdle()
         #expect(published.state == .musicPlaying)
+        #expect(await arbiter.pause.hearing == .silent) // paused for real, silent (the resume's `pausedUnheard`)
     }
 
     @Test("muted, a relaunched player whose new process can't be muted plays on, its pause failed")
@@ -365,7 +366,7 @@ extension PlaybackArbiterTests {
         await arbiter.handlePlayerStateChange(stopped)
         await TestWait.until { mute.unmuteCount == 1 }
         #expect(await arbiter.pausedByUs == false)
-        #expect(await arbiter.leftToUser)
+        #expect(await arbiter.pause.leftToUser)
         #expect(published.state == .musicIdle)
         #expect(mutedInstead.value.last == false)
 
@@ -386,7 +387,7 @@ extension PlaybackArbiterTests {
         await arbiter.handlePlayerStateChange(.paused)
         await arbiter.waitUntilIdle()
         #expect(await arbiter.pausedByUs) // still AutoHush's pause, resumed with the apps
-        #expect(await arbiter.leftToUser == false)
+        #expect(await arbiter.pause.leftToUser == false)
         #expect(mute.unmuteCount == 0)
         #expect(published.state == .pausedByMonitor)
     }

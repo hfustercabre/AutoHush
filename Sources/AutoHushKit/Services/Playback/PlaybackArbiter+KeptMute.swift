@@ -19,7 +19,7 @@ extension PlaybackArbiter {
         switch state {
         case .paused, .stopped, .notRunning:
             logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public) now — its pause kept: unmuted, left paused")
-            pausedByUs = false // the mute is lifted as it's published
+            pause.end() // the mute is lifted as it's published
             publishPlaybackState()
         case .playing, .unknown:
             await pressPauseWhileMuted()

@@ -17,7 +17,7 @@ extension PlaybackArbiter {
             if autoPauseEnabled { cancelPendingResume() }
             cancelPendingPause() // this app pauses the music now
             if activeSources.isEmpty { appsPlayingSince = clock() }
-            leftToUser = false // a new app: the player is paused for it, as any
+            pause.takeBackFromUser() // a new app: the player is paused for it, as any
             activeSources.insert(sourceID)
             logActiveSources(after: "\(sourceID) started playing")
             noteCalls()
@@ -50,7 +50,7 @@ extension PlaybackArbiter {
             } else if activeSources.isEmpty {
                 pauseFailure = nil // nothing to pause for any more
                 appsPlayingSince = nil
-                leftToUser = false
+                pause.takeBackFromUser()
                 heardWhileQuietSince = nil
                 // Measured no more: a player playing silently is what it says
                 // it is again, playing (the user, 2026-10-26).
@@ -76,8 +76,8 @@ extension PlaybackArbiter {
     /// Notes a call among the apps playing while the music is paused by us,
     /// or fades out to be.
     func noteCalls() {
-        guard pausedByUs || isFadingOut, !callDuringPause, !callSources.isDisjoint(with: activeSources) else { return }
-        callDuringPause = true
+        guard pausedByUs || isFadingOut, !pause.call, !callSources.isDisjoint(with: activeSources) else { return }
+        pause.noteCall()
         logger.info("[arbiter] a call came during the pause")
     }
 

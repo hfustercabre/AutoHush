@@ -9,7 +9,7 @@ extension PlaybackArbiter {
     /// is still paused, it counts as paused by this arbiter, so the music
     /// comes back once no other app plays. Paused by a mute of its own (a
     /// page's, an app only ever muted), that mute is this arbiter's to lift
-    /// (`heldByMute`), and the player heard through it is left to it, as in
+    /// (`PauseState.heldByMute`), and the player heard through it is left to it, as in
     /// the pause it was made for (`handleRestart`). Found playing (or, for
     /// a tap, not answering, or saying anything when that tap was made as
     /// it said it doesn't play; for a page, heard though it says it's
@@ -59,14 +59,11 @@ extension PlaybackArbiter {
             if how == .pressed { try? await player.play() }
             return false
         }
-        pausedByUs = true
-        heldByMute = ownMute
-        if call { callDuringPause = true }
         // Pressed just now, it's this arbiter's pause, timed as any it
         // pressed (N2 of 11-27); one found, or its own mute, has no time
-        // (`forgetEarlierPause`): heard through its own mute, it's left to
-        // it all the same (`handleRestart`).
-        if how == .pressed { pausedAt = clock() }
+        // (`PauseState.forgetEarlier`): heard through its own mute, it's left
+        // to it all the same (`handleRestart`).
+        pause.hold(byMute: ownMute, call: call, at: how == .pressed ? clock() : nil)
         logger.info("[arbiter] took over the pause of the previous AutoHush")
         startTakenOverPause()
         return true
@@ -108,15 +105,12 @@ extension PlaybackArbiter {
                 await playerMute.unmute()
                 return false
             }
-            pausedByUs = true
-            heldByMute = ownMute
-            if call { callDuringPause = true }
+            pause.hold(byMute: ownMute, call: call, at: clock())
             if whileQuiet { mute.noteMutedWhileQuiet() } // told with the mute, at once
             mute.begin()
             // Kept in place of a kept pause, it stays kept: never resumed
             // (D1, K1a-1 of 11-27).
             if kept { mute.noteOutlastsApps() }
-            pausedAt = clock()
             logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public), muted in place of the pause taken back: muted again\(kept ? ", its pause kept" : "", privacy: .public)")
             // AntiDot mode turned on while its tap was made: no tap may stay,
             // so paused for real and unmuted, still AutoHush's pause, as at

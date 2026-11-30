@@ -12,7 +12,7 @@ extension PlaybackArbiter {
         }
         if pausedByUs != publishedPausedByUs {
             publishedPausedByUs = pausedByUs
-            if !pausedByUs { callDuringPause = false; heldByMute = false; mute.notePauseOver() } // that pause is over
+            if !pausedByUs { pause.notePauseOver(); mute.notePauseOver() } // that pause is over
             // A mute standing for it, or kept through it, is lifted: the
             // player plays on, heard, or can be played.
             if !pausedByUs, endPauseMute() {
@@ -30,7 +30,7 @@ extension PlaybackArbiter {
     /// play, or kept), and a call in it.
     var pauseHold: PauseHold {
         PauseHold(mute: mutedInstead ? .tap(whileQuiet: mute.whileQuiet) : nil, kept: mute.isInsteadKept,
-                  call: callDuringPause)
+                  call: pause.call)
     }
 
     /// Tells the app how it holds its pause, once any part of it changed.

@@ -64,7 +64,7 @@ struct CheckedPlayerPageMuteTests {
                                       debounceScheduler: ManualDebounceScheduler())
         await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: true)
         await arbiter.waitForPause()
-        #expect(await arbiter.heldByMute)
+        #expect(await arbiter.pause.heldByMute)
         await jukebox.script.setState(.playing) // the ad, read playing over the mute
 
         await jukebox.adEnds(scriptFollows: true)
@@ -125,7 +125,7 @@ struct CheckedPlayerPageMuteTests {
         if way == .stayPausedAfterCall { await arbiter.handleCallChange(sourceID: call, inCall: true) }
         await arbiter.handleSourceChange(sourceID: app, isPlaying: true)
         await arbiter.waitForPause()
-        #expect(await arbiter.heldByMute) // its script says paused, its page is heard: muted
+        #expect(await arbiter.pause.heldByMute) // its script says paused, its page is heard: muted
         #expect(jukebox.muter.isMuted)
         if then == .windowClosed {
             await jukebox.closeWindow()

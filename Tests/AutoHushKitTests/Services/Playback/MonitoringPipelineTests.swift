@@ -138,7 +138,7 @@ struct MonitoringPipelineTests {
     func callDuringPauseTakenOver(_ call: Bool) async {
         let setup = Setup(player: MockMusicPlayer(state: .paused))
         #expect(await setup.pipeline.start(takingOverPause: true, pauseHold: PauseHold(call: call)))
-        #expect(await setup.pipeline.arbiter.callDuringPause == call)
+        #expect(await setup.pipeline.arbiter.pause.call == call)
         setup.pipeline.stop()
     }
 

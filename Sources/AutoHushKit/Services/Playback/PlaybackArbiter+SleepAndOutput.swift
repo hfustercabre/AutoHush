@@ -13,7 +13,7 @@ extension PlaybackArbiter {
         // whose real pause is refused, and play it on the next output (K1-3).
         if pausedByUs {
             cancelPendingResume()
-            callDuringPause = false
+            pause.forgetCall()
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) stays paused")
             await keepPaused()
             return
@@ -23,9 +23,9 @@ extension PlaybackArbiter {
         // Called off, the music coming back up, it's paused at once below,
         // as when it plays.
         if isFadingOut {
-            outputGoneDuringPause = true
+            pause.noteOutputGone()
             if await fader.cutFadeOutShort() { return }
-            outputGoneDuringPause = false
+            pause.forgetOutputGone()
         }
         guard playsLocally else { return }
         let state = await livePlayerState()
@@ -64,7 +64,7 @@ extension PlaybackArbiter {
         if asleep {
             // A pause under way may end only after the Mac wakes (frozen
             // mid-fade): it's forgotten all the same.
-            if pauseTask != nil { sleptDuringPause = true }
+            if pauseTask != nil { pause.noteSlept() }
             pauseFailure = nil
             cancelPendingPause()
             cancelPendingResume()
@@ -82,10 +82,10 @@ extension PlaybackArbiter {
                 if refused != nil, kept, mutedInstead, mute.generation == muted {
                     logger.info("[arbiter] the Mac sleeps: \(self.player.name, privacy: .public) refused its pause, it stays muted")
                 } else if let refused {
-                    pausedByUs = false
+                    pause.end()
                     if !activeSources.isEmpty { pauseFailure = refused }
                 } else {
-                    pausedByUs = false
+                    pause.end()
                     forgotPauseInSleep = true
                     logger.info("[arbiter] the Mac sleeps: \(self.player.name, privacy: .public) stays paused")
                 }

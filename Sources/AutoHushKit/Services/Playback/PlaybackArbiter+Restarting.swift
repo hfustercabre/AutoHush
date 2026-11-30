@@ -78,8 +78,7 @@ extension PlaybackArbiter {
     private func letUserHaveIt() {
         guard pausedByUs else { return }
         logger.info("[arbiter] \(self.player.name, privacy: .public) is heard again, played by the user: theirs, it won’t be resumed")
-        pausedByUs = false // a mute standing for it is lifted as it's published
-        leftToUser = true
+        pause.end(leftToUser: true) // a mute standing for it is lifted as it's published
         playerState = .playing
         publishPlaybackState()
     }
@@ -96,7 +95,7 @@ extension PlaybackArbiter {
     func playerStartedDuringApps() async {
         guard mayPauseStartedPlayer else { return }
         if !playsSilently, let appsPlayingSince, userPlayedJustNow(after: appsPlayingSince) {
-            leftToUser = true
+            pause.leaveToUser()
             logger.info("[arbiter] \(self.player.name, privacy: .public) was started by the user while other apps play — left playing")
             return
         }
@@ -115,7 +114,7 @@ extension PlaybackArbiter {
     /// Nothing stops a pause of the player that started while apps play: no
     /// pause of AutoHush's or failed one, nor one under way, and not the user's.
     private var mayPauseStartedPlayer: Bool {
-        !isShutDown && !pausedByUs && !leftToUser && pauseFailure == nil && pauseTask == nil && !isFadingOut
+        !isShutDown && !pausedByUs && !pause.leftToUser && pauseFailure == nil && pauseTask == nil && !isFadingOut
             && autoPauseEnabled && !isAsleep && !activeSources.isEmpty
     }
 
@@ -123,7 +122,7 @@ extension PlaybackArbiter {
     /// what was measured stands once nothing is (the other app's output closed).
     private func noteHearingDuringPause(_ hearing: PlayerHearing) {
         switch hearing {
-        case .heard, .silent: hearingDuringPause = hearing
+        case .heard, .silent: pause.noteHearing(hearing)
         case .measuring, .unknown: break
         }
     }
@@ -148,13 +147,13 @@ extension PlaybackArbiter {
         // player, and left to it (the user, 2026-10-25). One that only mutes,
         // said to play, was unmuted (the menu's Unmute): the user's. Asked
         // before its time: a mute it made as it said it was paused has none
-        // (`forgetEarlierPause`; P1 of 11-27: taken for the user's, it stayed muted).
+        // (`PauseState.forgetEarlier`; P1 of 11-27: taken for the user's, it stayed muted).
         if await pauseIsItsOwnMute() { return !(reported && player.pausesByMuting) }
-        guard let pausedAt else { return false }
+        guard let pausedAt = pause.pausedAt else { return false }
         let hearing = await hearsPlayer(pausedAt.addingTimeInterval(Self.pauseTail))
         guard !isShutDown, pausedByUs, !mutedInstead else { return true }
         // Only a player that was silent can be played again (the user, 2026-10-24).
-        let wasSilent = hearingDuringPause == .silent
+        let wasSilent = pause.hearing == .silent
         noteHearingDuringPause(hearing)
         switch hearing {
         case .silent:

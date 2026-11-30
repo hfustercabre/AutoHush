@@ -10,16 +10,14 @@ extension PlaybackArbiter {
             await pauseMusicIfNeeded()
             // The Mac slept during it: a pause it came to is forgotten, and,
             // awake again by now, the player is told at once.
-            let slept = sleptDuringPause
+            let slept = pause.slept
             if slept, !isAsleep { await tellForgottenPause() }
-            // Cleared only now: a sleep while the player was told set it again,
-            // and the next pause must start without it (F1, 2026-11-10).
-            sleptDuringPause = false
             pauseTask = nil
-            // No pause came of it (the fade-out called off, the pause failed,
+            // Cleared only now: a sleep while the player was told set it again,
+            // and the next pause must start without it (F1, 2026-11-10). No
+            // pause came of it (the fade-out called off, the pause failed,
             // the player still learning): a call during its fade-out is forgotten.
-            if !pausedByUs { callDuringPause = false }
-            outputGoneDuringPause = false
+            pause.endAttempt()
             publishPlaybackState()
             // Awake again, apps still playing: paused again now, as the wake
             // would have done had this one not been under way (R4 of the
@@ -78,7 +76,7 @@ extension PlaybackArbiter {
     private func pauseMusicIfNeeded(heardAlready: Bool = false) async {
         guard autoPauseEnabled, !isAsleep else { return }
         let checked = clock()
-        pauseBegan = volumeLeveler?.lowerings ?? 0
+        pause.begin(lowerings: volumeLeveler?.lowerings ?? 0)
         guard playsLocally else {
             // A player paused here closes its output a few seconds later,
             // maybe before the app that paused it counts as playing.
@@ -149,7 +147,7 @@ extension PlaybackArbiter {
                 // one playing is paused then (diff-kit-1 of 11-19). Unchecked,
                 // so shown as it reads afterwards: one that went through
                 // without taking plays on (R3 of 1.4.4's fixes' review).
-                if outputGoneDuringPause, autoPauseEnabled, !isAsleep, !isShutDown,
+                if pause.outputGone, autoPauseEnabled, !isAsleep, !isShutDown,
                    await pauseForReal(uncovered: true) == nil {
                     if await player.playerState() == .playing {
                         playerState = .playing
@@ -192,11 +190,9 @@ extension PlaybackArbiter {
             await fader.restoreIfLeftDown()
             return
         }
-        volumeLeveler?.musicPaused(since: pauseBegan) // the next resume may lower the volume
+        volumeLeveler?.musicPaused(since: pause.began) // the next resume may lower the volume
         playerState = .paused
-        pausedAt = clock()
-        hearingDuringPause = nil
-        leftToUser = false
+        pause.notePressed(at: clock())
         logger.info("[arbiter] \(self.player.name, privacy: .public) paused, because these apps play: \(self.playingApps, privacy: .public)")
         guard holdPause() else { return }
         if !autoPauseEnabled {
@@ -227,13 +223,13 @@ extension PlaybackArbiter {
             return true
         }
         pauseFailure = nil
-        volumeLeveler?.musicPaused(since: pauseBegan) // the next resume may lower the volume
+        volumeLeveler?.musicPaused(since: pause.began) // the next resume may lower the volume
         playerState = .paused
         logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public) but can be heard — muted, because these apps play: \(self.playingApps, privacy: .public)")
-        forgetEarlierPause()
+        pause.forgetEarlier()
         // Held only when the pause is (not with the Mac asleep meanwhile).
         guard holdPause() else { return true }
-        heldByMute = true
+        pause.noteHeldByMute()
         // Things may have changed while it was measured.
         if !isShutDown, !autoPauseEnabled || activeSources.isEmpty { scheduleResume(after: nil) }
         return true
@@ -271,22 +267,12 @@ extension PlaybackArbiter {
             return false
         }
         pauseFailure = nil
-        volumeLeveler?.musicPaused(since: pauseBegan) // the next resume may lower the volume
+        volumeLeveler?.musicPaused(since: pause.began) // the next resume may lower the volume
         logger.info("[arbiter] \(self.player.name, privacy: .public) stopped as another app started — it comes back once the apps stop (playing now: \(self.playingApps, privacy: .public))")
-        forgetEarlierPause()
+        pause.forgetEarlier()
         // Things may have changed while the player answered.
         if holdPause(), !isShutDown, activeSources.isEmpty { scheduleResume(after: nil) }
         return true
-    }
-
-    /// A pause held that AutoHush didn't press (taken over, or the player's
-    /// own mute) is judged as with no pause before: by no time it took, nor
-    /// by what an earlier pause's sound said (`handleRestart`, the resume).
-    /// A pause of AutoHush's held already keeps its own.
-    private func forgetEarlierPause() {
-        guard !pausedByUs else { return }
-        pausedAt = nil
-        hearingDuringPause = nil
     }
 
     /// Whether, by timing alone, the player's stop could be the doing of the
@@ -309,13 +295,13 @@ extension PlaybackArbiter {
     /// long), the pause is forgotten at once, as any pause held then (see
     /// `setAsleep`), even when it's awake again by now: `false`.
     private func holdPause() -> Bool {
-        if outputGoneDuringPause {
-            outputGoneDuringPause = false
+        if pause.outputGone {
+            pause.forgetOutputGone()
             logger.info("[arbiter] paused as the output went away: \(self.player.name, privacy: .public) stays paused")
             return false
         }
-        guard isAsleep || sleptDuringPause else {
-            pausedByUs = true
+        guard isAsleep || pause.slept else {
+            pause.hold()
             // A call already playing counts too: a pause taken over, or a
             // mute, has no fade-out that noted it.
             noteCalls()

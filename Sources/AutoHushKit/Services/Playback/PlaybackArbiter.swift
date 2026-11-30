@@ -40,9 +40,6 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// resume for the same quiet, as done. Nothing ever raises it back.
     let volumeLeveler: any ResumeLeveling?
     let resumeOffset: @Sendable () async -> Float?
-    /// The leveler's `lowerings` as the pause under way began: a lowering
-    /// since, by another monitoring, was for the quiet this pause ends in.
-    var pauseBegan = 0
     var publishedPausedByUs: Bool?
     /// The last pause failed, while other apps play: the music plays on.
     /// Over once they stop, a pause works, or the player stops playing.
@@ -59,15 +56,14 @@ actor PlaybackArbiter: PlaybackArbiting {
     var publishedAudioLevelsNeeded: Bool?
     let logger = AutoHushLogger(category: "PlaybackArbiter")
 
-    /// AutoHush holds the player's pause (or its mute in place of one).
-    /// Held, it's never the user's (`leftToUser`), however it was taken: a
-    /// mute after a wake left their earlier start standing, so the player
-    /// starting again by itself played on over the apps.
-    var pausedByUs = false {
-        didSet { if pausedByUs { leftToUser = false } }
+    /// Where AutoHush's pause stands: the one being taken, the one held,
+    /// and the player left to the user after it. Its call is told on each
+    /// change (`publishPauseHold`).
+    var pause = PauseState() {
+        didSet { publishPauseHold() }
     }
-    /// The pause held is a mute (`muteIfPlayingAnyway`), lifted by `shutdown`.
-    var heldByMute = false
+    /// AutoHush holds the player's pause (or its mute in place of one).
+    var pausedByUs: Bool { pause.held }
     /// When the player was seen to stop playing here, as far as the arbiter
     /// knows: it went from playing on this Mac to paused. `nil` while it plays.
     var stoppedPlayingAt: Date?
@@ -81,10 +77,6 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// A pause held when the Mac went to sleep, forgotten: the player is
     /// told once the Mac is awake.
     var forgotPauseInSleep = false
-    /// The Mac went to sleep while a pause was under way (`pauseTask`): what
-    /// it comes to is forgotten, even once the Mac is awake again
-    /// (`holdPause`).
-    var sleptDuringPause = false
     /// The number of the latest sleep or wake applied (see `setAsleep`).
     private var sleepChange = 0
     /// While held, nothing paused by us is resumed (see `holdResumes`).
@@ -117,20 +109,6 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// yet though they can be (`AudioMonitor.appsNotMeasuredYet`): a player
     /// starting among them waits for their measure (K1-1, the user, 2026-11-02).
     let appsNotMeasuredYet: @Sendable () async -> Set<String>
-    /// When AutoHush's pause, or its mute in place of one, took
-    /// (`handleRestart`), a pause pressed as it was taken back included
-    /// (`takeOverPause`); `nil` for a pause it didn't press: taken over as
-    /// it was found, a starting app's, or a mute of the player's own
-    /// (`forgetEarlierPause`), which `handleRestart` leaves to it before
-    /// asking.
-    var pausedAt: Date?
-    /// What the player's sound said when last asked during AutoHush's pause
-    /// (`watchRestart`): `nil` until then, or with nothing measured.
-    var hearingDuringPause: PlayerHearing?
-    /// The user played the player while other apps play (or AutoHush let
-    /// them have it): left alone until another app starts, none plays, or
-    /// AutoHush holds its pause again (`pausedByUs`).
-    var leftToUser = false
     /// Since when other apps play, without a gap: input to the player since
     /// then makes a start the user's (`playerStartedDuringApps`).
     var appsPlayingSince: Date?
@@ -169,16 +147,6 @@ actor PlaybackArbiter: PlaybackArbiting {
     var activeSources: Set<String> = []
     /// The apps playing with their microphone on (calls).
     var callSources: Set<String> = []
-    /// The output went away while a pause was fading out: once it's held,
-    /// it's forgotten (`handleOutputDisconnected`).
-    var outputGoneDuringPause = false
-    /// A call came during our pause (or the fade-out before it): with
-    /// `AppConfiguration.staysPausedAfterCalls`, the music isn't resumed.
-    /// Told on each change (`pauseHold`), so a pause taken back or handed
-    /// over at a quit carries it (`takeOverPause`; C-1 of 1.4.7's review).
-    var callDuringPause = false {
-        didSet { publishPauseHold() }
-    }
     /// How the pause is held as the app was last told (`publishPauseHold`).
     var publishedPauseHold = PauseHold()
     var pendingResumeTask: Task<Void, Never>?
@@ -319,8 +287,8 @@ actor PlaybackArbiter: PlaybackArbiting {
         restartWatch = nil
         await liftPauseMute()
         // Nor muted: a mute, unlike a pause, can't be undone by the user.
-        if heldByMute, !handingOver, let muting = player as? any MutingMusicPlayer { await muting.releaseMute() }
-        heldByMute = false
+        if pause.heldByMute, !handingOver, let muting = player as? any MutingMusicPlayer { await muting.releaseMute() }
+        pause.forgetHeldMute()
     }
 
     /// Whether `change` is newer than the latest sleep or wake applied

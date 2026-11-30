@@ -54,7 +54,16 @@ package actor MockMutingMusicPlayer: MutingMusicPlayer {
     }
     /// How many times a mute was lifted for good (`releaseMute`).
     package private(set) var releasedMutes = 0
-    package func releaseMute() async { releasedMutes += 1 }
+    package func releaseMute() async {
+        releasedMutes += 1
+        if let whileReleasing {
+            self.whileReleasing = nil
+            await whileReleasing()
+        }
+    }
+    /// Runs once, as the next mute is released.
+    private var whileReleasing: (@Sendable () async -> Void)?
+    package func setWhileReleasing(_ hook: (@Sendable () async -> Void)?) { whileReleasing = hook }
     package func verifyControlAccess() async throws { try await mock.verifyControlAccess() }
     package func playerState() async -> PlayerState { await mock.playerState() }
     package func pause() async throws { try await mock.pause() }

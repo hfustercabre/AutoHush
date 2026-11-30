@@ -188,6 +188,7 @@ extension PlaybackArbiterTests {
         await steps.letGo(2)
         await TestWait.until { await steps.count == 4 }
         await arbiter.handleOutputDisconnected()
+        #expect(await !arbiter.pause.outputGone) // paused at once, not the fading pause's
         await steps.letGo(4)
         await arbiter.waitUntilIdle()
         #expect(await player.pauseCallCount == 1)

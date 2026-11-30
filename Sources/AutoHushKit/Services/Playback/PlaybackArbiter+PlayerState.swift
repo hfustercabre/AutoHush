@@ -58,10 +58,9 @@ extension PlaybackArbiter {
             // muted, as one heard through it does, and the resume's skip
             // lifts the mute once the apps stop (T1 of 11-27: lifted at once,
             // an ad was heard over the video). Quit, it's over now.
-            if pausedByUs, !(heldByMute && playerState == .stopped) {
+            if pausedByUs, !(pause.heldByMute && playerState == .stopped) {
                 logger.info("[arbiter] \(self.player.name, privacy: .public) is \(self.playerState.rawValue, privacy: .public): the user took it over, it won’t be resumed")
-                pausedByUs = false
-                leftToUser = true
+                pause.end(leftToUser: true)
                 await releaseHeldMute()
             }
         }
@@ -85,8 +84,7 @@ extension PlaybackArbiter {
         // it plays on: the user's.
         if keptMuteStands, playerState != .playing || was != .playing {
             logger.info("[arbiter] \(self.player.name, privacy: .public) is \(self.playerState.rawValue, privacy: .public) while muted, with no app playing: the user’s, unmuted, it won’t be resumed")
-            pausedByUs = false // the mute is lifted as it's published
-            leftToUser = true
+            pause.end(leftToUser: true) // the mute is lifted as it's published
         }
         publishPlaybackState()
     }

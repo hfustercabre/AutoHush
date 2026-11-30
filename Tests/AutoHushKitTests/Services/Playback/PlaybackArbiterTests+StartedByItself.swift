@@ -76,6 +76,70 @@ extension PlaybackArbiterTests {
         await TestWait.until { await player.pauseCallCount == 1 }
     }
 
+    @Test("the player the user started while another app plays stays theirs while it plays, with no input of theirs since")
+    func startedByUserStaysTheirs() async {
+        let player = MockMusicPlayer(state: .paused), input = Locked(true)
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      hearsPlayer: { _ in .heard }, inputToPlayer: { _ in input.value })
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.waitForPause()
+        await player.setState(.playing)
+        await arbiter.handlePlayerStateChange(.playing)
+        await arbiter.handlePlayerHeard()
+        await arbiter.waitForPause()
+        input.value = false
+        await arbiter.handlePlayerHeard() // heard again: still theirs
+        await arbiter.waitForPause()
+        #expect(await player.pauseCallCount == 0)
+    }
+
+    @Test("the player left to the user is theirs no more once another app starts: started again by itself, it's paused")
+    func leftToUserEndsWithNewApp() async {
+        let player = MockMusicPlayer(state: .paused), input = Locked(true), clock = ManualClock()
+        let heard = Locked(PlayerHearing.silent)
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      clock: { clock.now }, hearsPlayer: { _ in heard.value }, inputToPlayer: { _ in input.value })
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.waitForPause()
+        heard.value = .heard
+        await player.setState(.playing)
+        await arbiter.handlePlayerStateChange(.playing)
+        await arbiter.handlePlayerHeard() // the user's
+        await arbiter.waitForPause()
+        clock.advance(by: 10) // paused by them later, not as an app started
+        heard.value = .silent
+        await player.setState(.paused)
+        await arbiter.handlePlayerStateChange(.paused)
+        clock.advance(by: 10)
+        await arbiter.sourceChanged("com.apple.Safari", playing: true) // a new app, nothing to pause
+        await arbiter.waitForPause()
+        #expect(await player.pauseCallCount == 0)
+
+        input.value = false
+        heard.value = .heard
+        await player.setState(.playing) // by itself
+        await arbiter.handlePlayerStateChange(.playing)
+        await arbiter.handlePlayerHeard()
+        await TestWait.until { await player.pauseCallCount == 1 }
+    }
+
+    @Test("the player left to the user is theirs no more once no app plays")
+    func leftToUserEndsWithNoApp() async {
+        let player = MockMusicPlayer(state: .paused)
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      hearsPlayer: { _ in .heard }, inputToPlayer: { _ in true })
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.waitForPause()
+        await player.setState(.playing)
+        await arbiter.handlePlayerStateChange(.playing)
+        await arbiter.handlePlayerHeard()
+        await arbiter.waitForPause()
+        #expect(await arbiter.pause.leftToUser)
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await arbiter.waitUntilIdle()
+        #expect(await !arbiter.pause.leftToUser)
+    }
+
     @Test("paused again on its report, the earlier look at the pause is called off, and forgotten once its task ends")
     func calledOffLookForgotten() async {
         let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()

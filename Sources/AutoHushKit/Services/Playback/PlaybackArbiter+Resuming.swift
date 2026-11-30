@@ -61,7 +61,7 @@ extension PlaybackArbiter {
             await keepPaused()
             return
         }
-        guard !(configuration.staysPausedAfterCalls && callDuringPause) else {
+        guard !(configuration.staysPausedAfterCalls && pause.call) else {
             logger.info("[arbiter] \(self.player.name, privacy: .public) stays paused: a call came during the pause (Stay paused after calls)")
             await keepPaused()
             return
@@ -100,7 +100,7 @@ extension PlaybackArbiter {
             if restartWatch == nil, tapsAllowed() { watchRestart(after: Self.silentRecheckInterval) }
             return
         }
-        pausedByUs = false
+        pause.end()
         // A mute standing in for the pause: the player is paused for real
         // and the mute lifted, as when the Mac slept (`forgetPause`).
         if let muting = player as? any MutingMusicPlayer { await muting.forgetPause() }
@@ -134,13 +134,13 @@ extension PlaybackArbiter {
         // Muted while it said it doesn't play: only unmuted, never played.
         if mute.whileQuiet {
             logger.info("[arbiter] \(self.player.name, privacy: .public) unmuted, not played: it said it doesn’t play")
-            pausedByUs = false // the mute is lifted as it's published
+            pause.end() // the mute is lifted as it's published
             publishPlaybackState()
             return
         }
         if mutedInstead, currentState == .playing {
             logger.info("[arbiter] \(self.player.name, privacy: .public) unmuted, because \(self.autoPauseEnabled ? "no other app plays" : "Auto-Pause is off", privacy: .public)")
-            pausedByUs = false // the mute is lifted as it's published
+            pause.end() // the mute is lifted as it's published
             publishPlaybackState()
             return
         }
@@ -148,7 +148,7 @@ extension PlaybackArbiter {
         // with Try Again (the user, 2026-10-25).
         if currentState == .unknown {
             logger.info("[arbiter] \(self.player.name, privacy: .public) didn’t answer — the resume is given up")
-            pausedByUs = false
+            pause.end()
             resumeFailure = .playerNotResponding
             await releaseHeldMute()
             publishPlaybackState()
@@ -156,7 +156,7 @@ extension PlaybackArbiter {
         }
         // Said playing, yet not heard through the pause (a player's trailers
         // that report no state and keep its output open): it's still paused.
-        let pausedUnheard = currentState == .playing && hearingDuringPause == .silent
+        let pausedUnheard = currentState == .playing && pause.hearing == .silent
         guard currentState == .paused || pausedUnheard else {
             // Playing: nothing to resume, whoever started it (nothing is
             // judged the user's once no other app plays: the user, 2026-10-24).
@@ -165,7 +165,7 @@ extension PlaybackArbiter {
             } else {
                 logger.info("[arbiter] resume skipped — \(self.player.name, privacy: .public) is \(currentState.rawValue, privacy: .public) (user interaction detected)")
             }
-            pausedByUs = false
+            pause.end()
             await releaseHeldMute()
             publishPlaybackState()
             return
@@ -189,7 +189,7 @@ extension PlaybackArbiter {
         pendingResumeTask = nil
         pendingResumeWait = nil
         pendingResumeID = nil
-        pausedByUs = false
+        pause.end()
         // Muted through the pause, or in place of it (found paused before a
         // look turned the mute into a pause): heard as it plays and fades in.
         await liftPauseMute()
@@ -203,7 +203,7 @@ extension PlaybackArbiter {
             // Still ours to resume, unless something called it off meanwhile.
             if retriesLeft > 0, !isShutDown, !isAsleep, pendingResumeID == nil,
                activeSources.isEmpty || !autoPauseEnabled {
-                pausedByUs = true
+                pause.hold()
                 scheduleResume(after: Self.resumeRetryDelay, retriesLeft: retriesLeft - 1)
             } else {
                 // Its tries done, with nothing playing to pause it again: the menu says so.
@@ -248,7 +248,7 @@ extension PlaybackArbiter {
         resumeFailure = nil
         guard !isAsleep, activeSources.isEmpty || !autoPauseEnabled else { return }
         logger.info("[arbiter] the user asked to try resuming \(self.player.name, privacy: .public) again")
-        pausedByUs = true
+        pause.hold()
         publishPlaybackState()
         scheduleResume(after: nil)
     }

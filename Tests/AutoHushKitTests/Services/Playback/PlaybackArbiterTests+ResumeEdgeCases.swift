@@ -215,7 +215,7 @@ extension PlaybackArbiterTests {
         let page = MockMutingMusicPlayer(mock), scheduler = ManualDebounceScheduler()
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: scheduler)
         await arbiter.sourceChanged("org.example.viewer", playing: true)
-        #expect(await arbiter.heldByMute)
+        #expect(await arbiter.pause.heldByMute)
         switch says {
         case .playing: await mock.setState(.playing)
         case .stopped: await mock.setState(.stopped)
@@ -234,6 +234,22 @@ extension PlaybackArbiterTests {
         #expect(await mock.playCallCount == 0)
     }
 
+    @Test("a page's own mute lifted as its resume is skipped, the monitoring stopping meanwhile: lifted once, not twice")
+    func ownMuteLiftedOnceThroughShutdown() async {
+        let mock = MockMusicPlayer(state: .paused)
+        await mock.setPlaysAnyway(true)
+        let page = MockMutingMusicPlayer(mock)
+        let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        #expect(await arbiter.pause.heldByMute)
+        await mock.setState(.stopped) // the user's doing: no resume
+        await page.setWhileReleasing { await arbiter.shutdown() }
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await TestWait.until { await page.releasedMutes >= 1 }
+        await arbiter.waitUntilIdle()
+        #expect(await page.releasedMutes == 1)
+    }
+
     @Test("a page held paused by its own mute that reads stopped over it as the apps play (its script read first), or says so and doesn't answer, stays paused and muted: that's what its mute was made for, no sign of the user; once they stop, the resume's skip lifts the mute, nothing played. Quit, its mute is lifted at once (T1 of 11-27)",
           arguments: [(PlayerState.stopped, PlayerState.stopped), (.stopped, .unknown), (.notRunning, .notRunning)])
     func ownMuteReadStopped(reported: PlayerState, live: PlayerState) async {
@@ -242,7 +258,7 @@ extension PlaybackArbiterTests {
         let page = MockMutingMusicPlayer(mock)
         let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler())
         await arbiter.sourceChanged("org.example.viewer", playing: true)
-        #expect(await arbiter.heldByMute)
+        #expect(await arbiter.pause.heldByMute)
         await mock.setState(live)
         await arbiter.handlePlayerStateChange(reported)
         let quit = reported == .notRunning
@@ -279,7 +295,7 @@ extension PlaybackArbiterTests {
         await mock.setState(.paused)
         await mock.setPlaysAnyway(true)
         await arbiter.sourceChanged("org.example.viewer", playing: true)
-        #expect(await arbiter.heldByMute)
+        #expect(await arbiter.pause.heldByMute)
         // Read playing over its mute: the ad still plays as the resume reads
         // it (an added app's page read then, the ad over, pauses it for real
         // and it reads paused: played, CheckedPlayerPageMuteTests, U1 of 11-27).
