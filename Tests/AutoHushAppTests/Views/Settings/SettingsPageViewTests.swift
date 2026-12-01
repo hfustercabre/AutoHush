@@ -50,7 +50,7 @@ struct SettingsPageViewTests {
         model.state.status.setHealth(.ready)
         model.state.status.playerNeedsReopen = true
         model.state.status.playback = .pausedByMonitor
-        #expect(model.offersReopenPlayer && model.offersUnmute)
+        #expect(model.cardFixes.reopen && model.cardFixes.unmute)
         #expect(draws(.general, model))
     }
 
@@ -60,7 +60,7 @@ struct SettingsPageViewTests {
         model.state.status.choosePlayer(named: "Jukebox")
         model.state.status.setHealth(.ready)
         model.state.status.resumeError = ControlError(MusicPlayerError.playerNotResponding, player: "Jukebox")
-        #expect(model.showsResumeFailure)
+        #expect(model.cardFixes.retryResume)
         let givenUp = drawn(pageView(.general, model), width: Self.pageWidth).height
         model.state.status.resumeError = nil
         let button = drawn(PlayerFixButtons.tryAgain(inCard: false) {}, width: Self.pageWidth).height

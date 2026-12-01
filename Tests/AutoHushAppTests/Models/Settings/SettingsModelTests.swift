@@ -137,7 +137,10 @@ struct SettingsModelTests {
         model.state.status.choosePlayer(named: "Radio")
         model.state.status.playback = .pausedByMonitor
         #expect(!model.playerMutesNow)
+        let followed = Locked(0)
+        withObservationTracking { _ = model.playerMutesNow } onChange: { followed.increment() }
         model.state.status.playerMutedInstead = true
+        #expect(followed.value == 1)
         #expect(model.playerMutesNow)
     }
 
@@ -375,24 +378,37 @@ struct SettingsModelTests {
         model.state.status.choosePlayer(named: "Jukebox")
         model.state.status.setHealth(.ready)
         model.state.status.playback = .musicPlaying
-        #expect(!model.offersReopenPlayer && !model.offersUnmute)
+        #expect(!model.cardFixes.reopen && !model.cardFixes.unmute)
 
         let reopen = Locked(0)
-        withObservationTracking { _ = model.offersReopenPlayer } onChange: { reopen.increment() }
+        withObservationTracking { _ = model.cardFixes.reopen } onChange: { reopen.increment() }
         model.state.status.playerNeedsReopen = true
         #expect(reopen.value == 1)
-        #expect(model.offersReopenPlayer)
+        #expect(model.cardFixes.reopen)
         model.state.status.playerNeedsReopen = false
 
         let unmute = Locked(0)
-        withObservationTracking { _ = model.offersUnmute } onChange: { unmute.increment() }
+        withObservationTracking { _ = model.cardFixes.unmute } onChange: { unmute.increment() }
         model.state.status.playerOptions[0].pausesByMuting = true
         model.state.status.setActiveSources([AudioSource(id: "com.apple.Safari", name: "Safari")])
         model.state.status.playback = .pausedByMonitor
         #expect(unmute.value == 1)
-        #expect(model.offersUnmute && !model.offersReopenPlayer)
+        #expect(model.cardFixes.unmute && !model.cardFixes.reopen)
         model.state.status.playback = .musicPlaying
-        #expect(!model.offersUnmute)
+        #expect(!model.cardFixes.unmute)
+    }
+
+    @Test("the player card offers Unmute for a mute that stays while Auto-Pause is off or snoozed, as the menu's card does (D-2)")
+    func unmuteWithAutoPauseOff() {
+        let model = makeModel(MockLaunchAtLoginController(isEnabled: false))
+        model.state.status.choosePlayer(named: "Jukebox")
+        model.state.status.setHealth(.ready)
+        model.state.status.playback = .pausedByMonitor
+        model.state.status.playerMutedInstead = true
+        for autoPause: AppStatus.AutoPause in [.on, .off, .snoozed("until 15:30")] {
+            model.state.status.autoPause = autoPause
+            #expect(model.cardFixes.unmute)
+        }
     }
 
     private let viewer = AudioSource(id: "org.example.viewer", name: "Viewer")

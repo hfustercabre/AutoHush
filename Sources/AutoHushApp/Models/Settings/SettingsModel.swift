@@ -75,47 +75,16 @@ final class SettingsModel {
     /// something needs the user.
     var statusLine: String { state.statusLine }
     var statusNeedsAttention: Bool { state.needsAttention }
-    /// The chosen player needs reopening: the player card offers Reopen,
-    /// as the menu's card does. The windows don't follow the whole status
-    /// this is read from, so it's followed through the status line, which
-    /// says so whenever it is ("Jukebox needs reopening").
-    var offersReopenPlayer: Bool {
-        _ = state.statusLine
-        return state.status.isReady && state.status.playerNeedsReopen
-    }
-    /// The chosen player is muted for another app: the player card offers
-    /// Unmute, as the menu's card does. Followed as `offersReopenPlayer` is,
-    /// through the status line, which says so ("Muted — …") while
-    /// Auto-Pause is on.
-    var offersUnmute: Bool {
-        _ = state.statusLine
-        return state.autoPause == .on && state.status.offersUnmute
-    }
-    /// "Couldn't resume", with Try Again, as the menu's card has it. Followed
-    /// as `offersUnmute` is, through the status line.
-    var showsResumeFailure: Bool {
-        _ = state.statusLine
-        return state.status.showsResumeFailure
-    }
-    /// The chosen web app's controls aren't learned: the player card offers
-    /// Learn Controls… under the line, as the menu's card does, in place of
-    /// its Controls row (`AppStatus.controlsNotLearned`). Followed as
-    /// `offersUnmute` is, through the status line ("Controls not learned").
-    var offersLearnControls: Bool {
-        _ = state.statusLine
-        return state.status.controlsNotLearned
-    }
+    /// The fixes the player card offers under its line, as the menu's card
+    /// does (`AppStatus.cardFixes`): Reopen, Unmute, Try Again, Learn
+    /// Controls… (in place of its Controls row).
+    var cardFixes: PlayerCardFixes { state.cardFixes }
     /// The player card's Controls row: not while it offers Learn Controls…
     /// (`AppStatus.showsControlsRow`).
-    var showsControlsRow: Bool { canLearnControlsAgain && !offersLearnControls }
+    var showsControlsRow: Bool { canLearnControlsAgain && !cardFixes.learnControls }
     /// The chosen player is muted now rather than paused (`AppStatus.mutesNow`):
-    /// Sound Sources' apps say "Mutes your player". Followed through the
-    /// chosen player (one that can only be muted) and, as `offersReopenPlayer`
-    /// is, the status line, which says "Muted — …" while it's muted instead.
-    var playerMutesNow: Bool {
-        _ = (state.chosenPlayer, state.statusLine)
-        return state.status.mutesNow
-    }
+    /// Sound Sources' apps say "Mutes your player".
+    var playerMutesNow: Bool { state.mutesNow }
     var isAutoPauseOn: Bool { state.autoPause == .on }
     /// E.g. "Turned off until 15:30.", shown under the auto-pause switch.
     var autoPauseNote: String? { state.autoPause.settingsNote }

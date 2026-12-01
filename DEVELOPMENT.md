@@ -130,7 +130,8 @@ Sources/
                          MainMenu (the Mac's standard menu bar, while a window is open)
     Models/              the app-wide state at the top: AppState, which holds AppStatus (what the menu and the
                          windows show; the card's and the icon's lines, titles and status line in
-                         +Presentation), StatePresentation (the status's icons and text), MenuBarIcon (the
+                         +Presentation; PlayerCardFixes: the fixes both player cards offer), StatePresentation
+                         (the status's icons and text), MenuBarIcon (the
                          icon of each state, drawn in code in +Drawing), AppHealthState, PlayerOption (each
                          player and whether it's installed), AppActions (what only AppDelegate does),
                          MonitoringSettings (what the monitoring follows), ChecklistStep (a step of the

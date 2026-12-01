@@ -48,14 +48,15 @@ struct StatusCardView: View {
                             .accessibilityHint(status.statusLineHelp.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
                     }
                     if status.canRetry { retryButton }
-                    if status.showsResumeFailure {
+                    let fixes = status.cardFixes
+                    if fixes.retryResume {
                         PlayerFixButtons.tryAgain(inCard: true) { model.perform(.retryResume) }
                     }
                     if let missing = status.missingPermission { allowButton(missing) }
                     PlayerFixButtons(player: status.playerName,
-                                     reopen: status.playerNeedsReopen && status.isReady ? { model.perform(.reopenPlayer) } : nil,
-                                     unmute: status.offersUnmute ? { model.perform(.unmutePlayer) } : nil,
-                                     learnControls: status.controlsNotLearned ? { model.perform(.learnControls) } : nil,
+                                     reopen: fixes.reopen ? { model.perform(.reopenPlayer) } : nil,
+                                     unmute: fixes.unmute ? { model.perform(.unmutePlayer) } : nil,
+                                     learnControls: fixes.learnControls ? { model.perform(.learnControls) } : nil,
                                      inCard: true)
                 }
                 Spacer(minLength: 8)

@@ -77,14 +77,15 @@ struct GeneralSettingsView: View {
                         .font(.appSubheadline)
                         .foregroundStyle(model.statusNeedsAttention ? AnyShapeStyle(.appWarning) : AnyShapeStyle(.appSecondary))
                         .fixedSize(horizontal: false, vertical: true)
-                    if model.offersReopenPlayer || model.offersUnmute || model.showsResumeFailure || model.offersLearnControls {
+                    let fixes = model.cardFixes
+                    if fixes.any {
                         // As the menu's card has them.
                         HStack(spacing: 8) {
                             PlayerFixButtons(player: model.chosenPlayerName ?? "",
-                                             reopen: model.offersReopenPlayer ? { model.actions?.reopenPlayer() } : nil,
-                                             unmute: model.offersUnmute ? { model.actions?.unmutePlayer() } : nil,
-                                             retryResume: model.showsResumeFailure ? { model.actions?.retryResume() } : nil,
-                                             learnControls: model.offersLearnControls ? { model.actions?.learnControlsAgain() } : nil)
+                                             reopen: fixes.reopen ? { model.actions?.reopenPlayer() } : nil,
+                                             unmute: fixes.unmute ? { model.actions?.unmutePlayer() } : nil,
+                                             retryResume: fixes.retryResume ? { model.actions?.retryResume() } : nil,
+                                             learnControls: fixes.learnControls ? { model.actions?.learnControlsAgain() } : nil)
                         }
                         .padding(.vertical, 4)
                     }

@@ -270,12 +270,12 @@ extension AppDelegateTests {
         sut.choosePlayer(webApp.bundleID)
         await TestWait.until { sut.status.isReady }
         #expect(scratch.learningWindow.isOpen && sut.status.learningStepsShown)
-        #expect(!sut.status.controlsNotLearned && !sut.settingsModel.offersLearnControls && sut.settingsModel.showsControlsRow)
+        #expect(!sut.status.controlsNotLearned && !sut.settingsModel.cardFixes.learnControls && sut.settingsModel.showsControlsRow)
 
         scratch.learningWindow.close() // Later: the window watch's next round sees it closed
         await scratch.watchUntil { !sut.status.learningStepsShown }
         #expect(sut.status.controlsNotLearned && sut.status.statusLine == "Controls not learned")
-        #expect(sut.settingsModel.offersLearnControls && !sut.settingsModel.showsControlsRow)
+        #expect(sut.settingsModel.cardFixes.learnControls && !sut.settingsModel.showsControlsRow)
 
         sut.learnControlsAgain() // the chip: a new learning window
         await TestWait.until { scratch.learningWindow.isOpen }

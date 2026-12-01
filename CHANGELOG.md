@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Settings offers Unmute** for a player kept muted while Auto-Pause is off
+  or snoozed, as the menu does.
+
 ## [1.4.7] — 2026-11-29
 
 ### Fixed

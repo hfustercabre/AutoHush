@@ -72,6 +72,22 @@ struct AppStatusTests {
         #expect(!status.offersUnmute)
     }
 
+    @Test("the player card's fixes, decided once for both cards: Reopen once ready, Unmute while muted for other apps whatever Auto-Pause says, Try Again, Learn Controls…")
+    func cardFixes() {
+        var status = ready(.musicPlaying)
+        #expect(status.cardFixes == PlayerCardFixes() && !status.cardFixes.any)
+        status.playerNeedsReopen = true
+        #expect(status.cardFixes == PlayerCardFixes(reopen: true) && status.cardFixes.any)
+        status.setHealth(.starting)
+        #expect(!status.cardFixes.reopen) // not ready yet
+        status = ready(.pausedByMonitor)
+        status.playerMutedInstead = true
+        for autoPause: AppStatus.AutoPause in [.on, .off, .snoozed("until 15:30")] {
+            status.autoPause = autoPause
+            #expect(status.cardFixes == PlayerCardFixes(unmute: true))
+        }
+    }
+
     @Test("the card's line says why in its help tag and VoiceOver hint when it surprises: muted (either way), held for a check, silent, on another device; nothing while Auto-Pause is off")
     func statusLineHelp() {
         var status = ready(.pausedByMonitor)

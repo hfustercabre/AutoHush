@@ -28,6 +28,13 @@ extension AppStatus {
     /// 2026-10-25).
     var offersUnmute: Bool { isReady && mutesNow && playback == .pausedByMonitor }
 
+    /// The player card's fixes, decided here once for the menu's card and
+    /// Settings' (D-2).
+    var cardFixes: PlayerCardFixes {
+        PlayerCardFixes(reopen: isReady && playerNeedsReopen, unmute: offersUnmute, retryResume: showsResumeFailure,
+                        learnControls: controlsNotLearned)
+    }
+
     /// The status line once a resume was given up.
     static func resumeFailedLine(_ player: String) -> String {
         String(localized: "Couldn’t resume — \(player) didn’t answer",

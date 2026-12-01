@@ -26,6 +26,10 @@ final class AppState {
     private(set) var learningPause = LearningPause()
     private(set) var statusLine = ""
     private(set) var needsAttention = false
+    /// The fixes the player card offers (`AppStatus.cardFixes`).
+    private(set) var cardFixes = PlayerCardFixes()
+    /// The chosen player is muted now rather than paused (`AppStatus.mutesNow`).
+    private(set) var mutesNow = false
     /// The player's own control permission, missing so AutoHush can't control it (`AppStatus.missingPermission`).
     private(set) var missingPermission: Permission?
     private(set) var autoPause = AppStatus.AutoPause.on
@@ -47,6 +51,8 @@ final class AppState {
         show(\.learningPause, status.learningPause)
         show(\.statusLine, status.statusLine)
         show(\.needsAttention, status.needsAttention)
+        show(\.cardFixes, status.cardFixes)
+        show(\.mutesNow, status.mutesNow)
         show(\.missingPermission, status.missingPermission)
         show(\.autoPause, status.autoPause)
         show(\.seenApps, status.seenApps)
