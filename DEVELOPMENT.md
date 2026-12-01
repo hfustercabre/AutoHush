@@ -200,6 +200,7 @@ Sources/
                          LearningWindowController, HostedWindowController (their shared base; LaterAction,
                          what a window's view does once its controller exists),
                          LogsWindowController, PlacedWindowController (its and Settings' base),
+                         WindowKeysAttachment (a window's keys tied to it while it's open: Hosted's and Logs'),
                          Presenting/ (what the windows show for those that open them, which tests stand in
                          for: AddAppPresenting, Add an App's model's, AddWebAppPresenting,
                          LearningWindowPresenting, PlayerChooserPresenting), AddAppFeature (Add an App: its model, its windows, the check's
