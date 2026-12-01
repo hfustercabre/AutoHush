@@ -115,11 +115,7 @@ struct Highlightable: ViewModifier {
                 // focus then).
                 .onChange(of: hasVoiceOverCursor || voiceOverTarget?.wrappedValue == true) { _, hasCursor in
                     guard hasCursor, voiceOver.isOn() else { return }
-                    if VoiceOverCursor.shared.takesLateReport() {
-                        keyboard.followVoiceOver(to: id)
-                    } else if !VoiceOverCursor.shared.watches() {
-                        keyboard.voiceOverMoved()
-                    }
+                    keyboard.voiceOverReported(at: id)
                 }
                 .onChange(of: isFocused, initial: true) { keyboard.focus(id, isFocused) }
                 .onChange(of: keyboard.light(id).arrivals) {

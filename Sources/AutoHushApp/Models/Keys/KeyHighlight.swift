@@ -172,10 +172,12 @@ final class KeyHighlight {
     /// Where a frame in the controls' window is on the screen, in Zoom's
     /// coordinates (`ZoomFocus.screenRect`); set by the window's owner, so
     /// Zoom follows the keys (A3, 2026-11-01). `nil`: Zoom isn't told.
-    @ObservationIgnored var screenFrame: (@MainActor (CGRect) -> CGRect?)? {
-        // Placed on screen, it can follow VoiceOver's cursor at once (`VoiceOverCursor`).
-        didSet { if screenFrame != nil { VoiceOverCursor.shared.follow(self) } }
-    }
+    @ObservationIgnored var screenFrame: (@MainActor (CGRect) -> CGRect?)?
+    /// What tells it where VoiceOver's cursor lands, at once
+    /// (`VoiceOverCursor`), once it's placed on screen (`place(in:)`, so set
+    /// before it); the app's one by default, as `zoom`'s; tests give their
+    /// own, or none.
+    @ObservationIgnored var voiceOverCursor: VoiceOverCursor? = .shared
     /// The view its controls are drawn in (`place(in:)`): its window is the
     /// one VoiceOver's cursor must be in for the highlight to follow it.
     @ObservationIgnored private var screenView: (@MainActor () -> NSView?)?
@@ -186,6 +188,8 @@ final class KeyHighlight {
     func place(in view: @escaping @MainActor () -> NSView?) {
         screenView = view
         screenFrame = { rect in view().flatMap { ZoomFocus.screenRect(of: rect, in: $0) } }
+        // Placed on screen, it can follow VoiceOver's cursor at once.
+        voiceOverCursor?.follow(self)
     }
     /// Tells Zoom where the highlight is now, if Zoom is on (tests replace it).
     @ObservationIgnored var zoom: @MainActor (CGRect) -> Void = ZoomFocus.follow
@@ -348,6 +352,21 @@ final class KeyHighlight {
         guard let lit = litByFocus, highlighted == lit else { return }
         litByFocus = nil
         highlighted = nil
+    }
+
+    /// SwiftUI said VoiceOver's cursor came onto control `id` (`Highlightable`),
+    /// a step late (at VoiceOver's next move): followed when its cursor
+    /// takes that report (`VoiceOverCursor.takesLateReport`); when it
+    /// doesn't watch VoiceOver (no Accessibility), the highlight may go out
+    /// (`voiceOverMoved`); otherwise the cursor told it already. With no
+    /// cursor, nothing.
+    func voiceOverReported(at id: UUID, now: ContinuousClock.Instant = .now) {
+        guard let voiceOverCursor else { return }
+        if voiceOverCursor.takesLateReport() {
+            followVoiceOver(to: id)
+        } else if !voiceOverCursor.watches() {
+            voiceOverMoved(now: now)
+        }
     }
 
     /// Without Accessibility, SwiftUI said VoiceOver moved (a step late) and

@@ -42,13 +42,14 @@ final class VoiceOverCursorTests {
 
     /// A highlight in its own window (not shown), its controls' frames the
     /// screen's, top-left, as `KeyHighlight.screenFrame` gives them.
-    private func makeHighlight() -> (KeyHighlight, NSWindow) {
+    private func makeHighlight(following cursor: VoiceOverCursor? = nil) -> (KeyHighlight, NSWindow) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         let view = NSView()
         window.contentView = view
         let highlight = KeyHighlight()
         highlight.followsPointer = false
+        highlight.voiceOverCursor = cursor // placed, it follows this one (none: not the app's)
         highlight.place(in: { [weak view] in view })
         highlight.screenFrame = { $0 }
         return (highlight, window)
@@ -62,14 +63,12 @@ final class VoiceOverCursorTests {
     @Test("the focus moved with VoiceOver on: the highlight of the window it's in follows it, onto its control; not another window's, not off this app's windows, not a frame much larger, not with VoiceOver off")
     func focusFollowed() {
         let cursor = makeCursor()
-        let (front, frontWindow) = makeHighlight()
-        let (behind, _) = makeHighlight()
+        let (front, frontWindow) = makeHighlight(following: cursor) // placed: registered with it
+        let (behind, _) = makeHighlight(following: cursor)
         let frame = CGRect(x: 20, y: 100, width: 120, height: 22)
         let control = UUID(), sameFrameBehind = UUID()
         front.register(control, .init(frame: frame))
         behind.register(sameFrameBehind, .init(frame: frame))
-        cursor.follow(front)
-        cursor.follow(behind)
 
         focusedFrame = cocoa(frame)
         voiceOver = false
@@ -105,6 +104,36 @@ final class VoiceOverCursorTests {
         voiceOver = false
         cursor.focusChanged() // VoiceOver off: no move of its
         #expect(cursor.takesLateReport())
+    }
+
+    @Test("SwiftUI's late report that VoiceOver landed on a control: followed while the cursor takes it, not just after the focus moved; without Accessibility the highlight goes out")
+    func lateReportOnTheHighlight() {
+        let cursor = makeCursor()
+        voiceOver = false // no look started meanwhile
+        let (highlight, _) = makeHighlight(following: cursor)
+        let first = UUID(), second = UUID()
+        highlight.register(first, .init(frame: CGRect(x: 20, y: 100, width: 120, height: 22)))
+        highlight.register(second, .init(frame: CGRect(x: 20, y: 140, width: 120, height: 22)))
+        highlight.voiceOverReported(at: first)
+        #expect(highlight.highlighted == first) // it watches, the focus hasn't moved: taken
+
+        voiceOver = true
+        cursor.focusChanged() // the focus moved just now (onto nothing of these)
+        highlight.voiceOverReported(at: second)
+        #expect(highlight.highlighted == first) // of where VoiceOver was: left out
+
+        trusted = false // no Accessibility: it doesn't watch
+        highlight.voiceOverReported(at: second, now: .now + .seconds(1))
+        #expect(highlight.highlighted == nil)
+    }
+
+    @Test("with no cursor, SwiftUI's report changes nothing")
+    func noCursor() {
+        let (highlight, _) = makeHighlight()
+        let control = UUID()
+        highlight.register(control, .init(frame: CGRect(x: 20, y: 100, width: 120, height: 22)))
+        highlight.voiceOverReported(at: control)
+        #expect(highlight.highlighted == nil)
     }
 
     @Test("a refused notification isn't asked for again at each highlight, only once the trust has changed (B-5 of 11-11) or half a minute later (R4)")
