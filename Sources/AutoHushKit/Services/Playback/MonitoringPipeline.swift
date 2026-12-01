@@ -299,7 +299,7 @@ package final class MonitoringPipeline {
         arbiterCommands.yield(.retryPause)
     }
 
-    /// Unmute on the menu's card, for a player muted in place of its pause
+    /// Unmute on the player card (the menu's or Settings'), for a player muted in place of its pause
     /// (`PlaybackArbiter.unmuteInstead`).
     package func unmuteInstead() {
         arbiterCommands.yield(.unmuteInstead)

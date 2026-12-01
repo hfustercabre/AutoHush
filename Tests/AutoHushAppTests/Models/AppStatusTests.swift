@@ -88,6 +88,25 @@ struct AppStatusTests {
         }
     }
 
+    @Test("a mute kept while Auto-Pause is off or snoozed says “Muted” over Unmute (N-2 of 1.4.8's review); Auto-Pause off alone says only that")
+    func mutedWithAutoPauseOff() {
+        var status = ready(.pausedByMonitor)
+        status.setActiveSources([chrome])
+        status.playerMutedInstead = true
+        status.autoPause = .off
+        #expect(status.statusLine == "Muted — Auto-Pause is off")
+        #expect(status.iconAccessibilityLabel == "AutoHush: Muted — Auto-Pause is off") // the dimmed icon says it too
+        #expect(status.statusLineHelp == "It couldn’t be paused, so it stays muted until you unmute it.")
+        status.autoPause = .snoozed("until 15:30")
+        #expect(status.statusLine == "Muted — Auto-Pause is off until 15:30")
+        status.autoPause = .on
+        #expect(status.statusLine == "Muted — Google Chrome is playing")
+        status.playerMutedInstead = false
+        status.autoPause = .off
+        #expect(status.statusLine == "Auto-Pause is off")
+        #expect(status.statusLineHelp == nil)
+    }
+
     @Test("the card's line says why in its help tag and VoiceOver hint when it surprises: muted (either way), held for a check, silent, on another device; nothing while Auto-Pause is off")
     func statusLineHelp() {
         var status = ready(.pausedByMonitor)

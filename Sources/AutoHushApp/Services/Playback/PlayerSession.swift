@@ -51,9 +51,10 @@ final class PlayerSession {
         /// said (`MonitoringStatusUpdate.pauseHold`): muted by its tap in
         /// place of the pause (one that didn't take, a start by itself, or a
         /// refused one), the menu saying Muted, so while quiet or kept; a
-        /// call in it. Taken back or handed over at a quit, it's muted again
-        /// so, kept, and still kept after the call with Stay paused after
-        /// calls (C-1 of 1.4.7's review).
+        /// call in it. Taken back by the next monitoring, it's muted again
+        /// so, and kept; handed over at a quit, only its call goes on (its
+        /// mute is lifted), so the pause stays after it with Stay paused
+        /// after calls (`PauseHandover`; C-1 of 1.4.7's review).
         var pauseHold = PauseHold()
         /// AutoHush holds the player's pause, or its mute in place of one,
         /// as its monitoring last said (`MonitoringStatusUpdate.holdsPause`),

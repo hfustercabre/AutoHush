@@ -9,8 +9,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Settings offers Unmute** for a player kept muted while Auto-Pause is off
-  or snoozed, as the menu does.
+- **A player kept muted while Auto-Pause is off** or snoozed says “Muted” on
+  its card, with Unmute in Settings too, as in the menu; Sound Sources says
+  “Mutes your player” then too.
 
 ## [1.4.7] — 2026-11-29
 

@@ -227,12 +227,12 @@ extension PlaybackArbiter {
         }
     }
 
-    /// The menu's Unmute on a player muted in place of the pause (the user,
+    /// Unmute on the player card (the menu's or Settings') on a player muted in place of the pause (the user,
     /// 2026-10-25): heard again, the user's until another app starts or none
     /// plays, as an app that can only be muted is after its Unmute.
     func unmuteInstead() {
         guard !isShutDown, pausedByUs, mutedInstead else { return }
-        logger.info("[arbiter] \(self.player.name, privacy: .public) unmuted from the menu: the user’s until the other apps stop")
+        logger.info("[arbiter] \(self.player.name, privacy: .public) unmuted from the player card: the user’s until the other apps stop")
         pause.end(leftToUser: true) // the mute is lifted as it's published
         publishPlaybackState()
     }

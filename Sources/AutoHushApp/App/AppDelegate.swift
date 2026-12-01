@@ -282,7 +282,7 @@ extension AppDelegate: AppActions {
     func openAddApp() { addApp.open() }
     func unmutePlayer() {
         guard let player else { return }
-        logger.notice("\(player.name, privacy: .public) unmuted from the menu, until the other apps stop")
+        logger.notice("\(player.name, privacy: .public) unmuted from the player card, until the other apps stop")
         // Muted in place of its pause: AutoHush's own mute, lifted by the session.
         if status.playerMutedInstead {
             session.unmuteInstead()

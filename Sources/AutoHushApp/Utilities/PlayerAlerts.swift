@@ -84,7 +84,7 @@ enum PlayerAlerts {
 
     static func couldNotUnmute(_ player: String) -> (title: String, message: String) {
         (String(localized: "Couldn’t Unmute \(player)",
-                comment: "Alert title when the menu card's Unmute couldn't make the media player play again; %@ is the player"),
+                comment: "Alert title when Unmute on the player card (the menu's or Settings → General's) couldn't make the media player play again; %@ is the player"),
          tryAgain)
     }
 

@@ -164,7 +164,7 @@ extension PlayerSession {
         monitoring?.retryPause()
     }
 
-    /// Unmute on the menu's card, for the player muted in place of its pause.
+    /// Unmute on the player card (the menu's or Settings'), for the player muted in place of its pause.
     func unmuteInstead() {
         guard !hasQuit else { return }
         monitoring?.unmuteInstead()

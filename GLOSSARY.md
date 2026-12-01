@@ -108,8 +108,9 @@ written down so that the AutoHush opened next (an update, a reopen) ends
 them. One older than a minute is ignored.
 
 **Pause hold** (`PauseHold`): how AutoHush holds a pause it made: muted in
-its place (by its tap (perhaps only while quiet) or by the player's own mute), the
-mute kept after the apps stop, a call in it.
+its place, by its tap or by the player's own mute (a tap made while the
+player said it doesn't play is only lifted at the resume, never played);
+the mute kept after the apps stop; a call in it.
 
 **Take over, take back**: a monitoring that starts treats a pause as its
 own. It takes over a pause from the hand-over, and takes back a held pause

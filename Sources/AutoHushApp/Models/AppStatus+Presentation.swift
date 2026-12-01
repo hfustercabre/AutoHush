@@ -115,14 +115,31 @@ extension AppStatus {
 
     /// The line under the card's title: what's happening. Needing reopening
     /// and a given-up resume say so whatever Auto-Pause is: Reopen and Try
-    /// Again stay under the line.
+    /// Again stay under the line. A mute kept while Auto-Pause is off or
+    /// snoozed says so, over Unmute (N-2 of 1.4.8's review, the user's M1).
     var statusLine: String {
         guard isReady, !playerNeedsReopen, !showsResumeFailure else { return presentation.line }
+        if cardFixes.unmute, let muted = mutedAutoPauseLine { return muted }
         return autoPauseLine ?? presentation.line
     }
 
     private var playerIsClosed: Bool {
         if case .playerClosed = health { true } else { false }
+    }
+
+    /// "Muted — Auto-Pause is off" (until when, snoozed), for a player kept
+    /// muted then; `nil` while Auto-Pause is on.
+    var mutedAutoPauseLine: String? {
+        switch autoPause {
+        case .off:
+            String(localized: "Muted — Auto-Pause is off",
+                   table: "Menu", comment: "Status line at the top of the menu and on Settings → General's player card, over Unmute: Auto-Pause is off, and the media player is still muted for another app (one that can only be muted, or one muted in place of a pause)")
+        case .snoozed(let until):
+            String(localized: "Muted — Auto-Pause is off \(until)",
+                   table: "Menu", comment: "Status line at the top of the menu and on Settings → General's player card, over Unmute: Auto-Pause is snoozed, and the media player is still muted for another app (one that can only be muted, or one muted in place of a pause); %@ says until when, e.g. “until 15:30”")
+        case .on:
+            nil
+        }
     }
 
     /// "Auto-Pause is off" (until when, snoozed); `nil` while it's on.
@@ -140,8 +157,13 @@ extension AppStatus {
 
     /// Why the card's line says so, for a line that surprises (its help tag
     /// and VoiceOver hint, no visible text: U12, the user's pick, 2026-11-02);
-    /// none while `statusLine` says something else (Auto-Pause off).
+    /// none while `statusLine` says something else (Auto-Pause off), but
+    /// for a mute it keeps then (`mutedAutoPauseLine`; the user's H1).
     var statusLineHelp: String? {
+        if statusLine == mutedAutoPauseLine {
+            return String(localized: "It couldn’t be paused, so it stays muted until you unmute it.",
+                          table: "Menu", comment: "Help tag and VoiceOver hint of the menu's status line “Muted — Auto-Pause is off”: Auto-Pause is off or snoozed, and the media player (one that can only be muted, or one that refused its pause) is still muted; Unmute is the button under the line")
+        }
         guard isReady, autoPause == .on else { return nil }
         return presentation.help
     }

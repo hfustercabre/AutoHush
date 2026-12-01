@@ -13,9 +13,9 @@ package enum MonitoringStatusUpdate: Sendable {
     /// place of the pause (one that didn't take, a start by itself, or a
     /// refused one), so while quiet or kept, and a call in it; told as any
     /// part changes, then with none once the mute is lifted and the pause
-    /// is over. A pause taken back, or handed over at a quit, keeps it
-    /// (`PlaybackArbiter.takeOverPause`; K1a-1 of 11-27, C-1 of 1.4.7's
-    /// review).
+    /// is over. A pause taken back keeps it; one handed over at a quit
+    /// keeps only its call (`PlaybackArbiter.takeOverPause`,
+    /// `PauseHandover`; K1a-1 of 11-27, C-1 of 1.4.7's review).
     case pauseHold(PauseHold)
     /// Whether AutoHush holds the player's pause, or its mute in place of
     /// one (the arbiter's `pausedByUs`), shown or not: `.playback` says
