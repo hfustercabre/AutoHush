@@ -20,8 +20,8 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     let keys = WindowKeys()
     /// macOS's keyboard navigation setting, read at each key (tests set it).
     var fullKeyboardAccess: @MainActor () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
-    /// The keys, while the window is open.
-    private var keyMonitor: Any?
+    /// The keys tied to the window, watched while it's open.
+    private var keysAttachment: WindowKeysAttachment?
 
     /// The window the entries scroll in, for the view's ↑ and ↓ on them
     /// (`LogsView.scrollEntries`), once there's one.
@@ -45,14 +45,17 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         window?.title = Self.title
         window?.delegate = self
         keys.returnPresses = true
-        keys.dropFocus = { [weak self] in _ = self?.window?.makeFirstResponder(nil) }
         // Its search is one of Tab's stops, as a guiding window's (K3).
         keys.focusSearch = { [weak self] in
             guard let window = self?.window else { return false }
             return window.focusFirstEditableTextField(in: window.contentView)
         }
-        // Zoom follows the keys' highlight (A3).
-        keys.highlight.place { [weak self] in self?.window?.contentView }
+        // The focus let go, and Zoom follows the keys' highlight (A3).
+        if let window {
+            keysAttachment = WindowKeysAttachment(keys, to: window) { [weak self] key in
+                self?.handleKey(key.keyCode, flags: key.flags, characters: key.characters, windowNumber: key.windowNumber) == true
+            }
+        }
     }
 
     @available(*, unavailable)
@@ -69,19 +72,13 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
             model.open()
             keys.highlight.clear() // nothing lit as it opens
         }
-        if keyMonitor == nil {
-            keyMonitor = KeyDownMonitor.install { [weak self] key in
-                self?.handleKey(key.keyCode, flags: key.flags, characters: key.characters, windowNumber: key.windowNumber) == true
-            }
-        }
+        keysAttachment?.watch()
         placeOnce()
         window?.showInFront()
     }
 
     func windowWillClose(_ notification: Notification) {
-        model.close()
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
+        model.close() // its keys stop being watched as it closes (`WindowKeysAttachment`)
     }
 
     /// The window's keys: Page Up and Page Down scroll the entries

@@ -50,7 +50,8 @@ final class WindowKeys {
     var mainButtonEnabled: Bool { mainButtons.values.contains(true) }
     /// The window's search takes the keyboard, its text kept, for a letter
     /// typed or Tab coming round to it; `false` when none shows. `nil`:
-    /// typing isn't the keys' (set by the welcome window and Add a Web App).
+    /// typing isn't the keys' (set by the windows with a search: Add a Web
+    /// App, the Player Chooser, the logs window).
     var focusSearch: (@MainActor () -> Bool)?
     /// Return presses the lit control, as in Settings: a window with no
     /// main button (the logs window, R6, 2026-11-10). Otherwise Return is

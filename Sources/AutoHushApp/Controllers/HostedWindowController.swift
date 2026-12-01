@@ -39,7 +39,11 @@ class HostedWindowController: NSWindowController {
         self.floatsInCorner = floatsInCorner
         self.keys = keys
         super.init(window: window)
-        if let keys { connect(keys) }
+        if let keys {
+            keysAttachment = WindowKeysAttachment(keys, to: window) { [weak self] key in
+                self?.handleKey(key.keyCode, flags: key.flags, characters: key.characters, windowNumber: key.windowNumber) == true
+            }
+        }
     }
 
     /// Settings' title bar, with an empty toolbar. The content
@@ -123,7 +127,7 @@ class HostedWindowController: NSWindowController {
             }
         }
         if opening { keys?.highlight.clear() } // nothing lit as it opens
-        watchKeys()
+        keysAttachment?.watch() // until it closes: each Learn Again and each check makes a new window
         window.showInFront()
         // With keys, nothing focused as it opens, but a field typed into,
         // as Settings and the menu open: the first ↓ shows where the keys
@@ -212,36 +216,9 @@ class HostedWindowController: NSWindowController {
     let keys: WindowKeys?
     /// macOS's keyboard navigation setting, read at each key (tests set it).
     var fullKeyboardAccess: @MainActor () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
-    /// The keys' monitor, from when it shows until it closes: each Learn
-    /// Again and each check makes a new window.
-    private var keyMonitor: Any?
-    private var keyCloseObserver: (any NSObjectProtocol)?
-
-    /// What the keys do to the window: the focus let go, Zoom told where
-    /// the highlight is (A3).
-    private func connect(_ keys: WindowKeys) {
-        keys.dropFocus = { [weak self] in _ = self?.window?.makeFirstResponder(nil) }
-        keys.highlight.place { [weak self] in self?.window?.contentView }
-    }
-
-    /// Before the focused control, as Settings' keys are, until it closes.
-    private func watchKeys() {
-        guard keys != nil, keyMonitor == nil, let window else { return }
-        keyMonitor = KeyDownMonitor.install { [weak self] key in
-            self?.handleKey(key.keyCode, flags: key.flags, characters: key.characters, windowNumber: key.windowNumber) == true
-        }
-        keyCloseObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window,
-                                                                  queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.stopWatchingKeys() }
-        }
-    }
-
-    private func stopWatchingKeys() {
-        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
-        keyMonitor = nil
-        if let keyCloseObserver { NotificationCenter.default.removeObserver(keyCloseObserver) }
-        keyCloseObserver = nil
-    }
+    /// The keys tied to the window: taken before the focused control, as
+    /// Settings' keys are, from when it shows until it closes.
+    private var keysAttachment: WindowKeysAttachment?
 
     /// The window's keys, as `WindowKeys` takes them (`HighlightKey`, the
     /// menu's and Settings' mapping, and letters typed), not in a sheet nor
