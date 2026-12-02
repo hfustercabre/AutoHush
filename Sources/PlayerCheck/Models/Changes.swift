@@ -1,3 +1,4 @@
+import AutoHushKit
 import Foundation
 import os
 
@@ -17,8 +18,8 @@ final class Changes: Sendable {
         var pid: pid_t = 0
         /// The stop (or the end) took the switches (`takeSwitchesOn`).
         var closed = false
-        /// This tool's switches being set on now (`setOn`), put back first
-        /// when a stop took them meanwhile (`waitForSets`).
+        /// Switches being set now (`setOn`, `whileSetting`): a stop waits
+        /// for them (`waitForSets`).
         var setting = 0
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -93,17 +94,28 @@ final class Changes: Sendable {
         if !taken, ours { noteOff(attribute) }
         return taken
     }
-    /// Waits, for `timeout` at most, until no switch of this tool's is being
-    /// set on (`setOn`), so one that lands after the stop took the switches
-    /// is put back before the tool ends; whether none was left. Called by
-    /// the stop after it took them: no new set begins then.
+    /// Waits, for `timeout` at most, until no set is under way (`setOn`,
+    /// `whileSetting`), so a switch that lands after the stop took the
+    /// switches is put back as it was before the tool ends; whether none was
+    /// left. Called by the stop after it took them: no new set begins then.
     @discardableResult
     func waitForSets(timeout: TimeInterval, every pause: TimeInterval = 0.01) -> Bool {
-        let end = Date().addingTimeInterval(timeout)
-        while state.withLock({ $0.setting > 0 }) {
-            guard Date() < end else { return false }
-            Thread.sleep(forTimeInterval: pause)
+        Polling.wait(seconds: timeout, every: pause) { state.withLock { $0.setting == 0 } }
+    }
+    /// Runs `change` (a switch turned off and on again) as a set under way,
+    /// so a stop waits for it to end; not at all once the stop took the
+    /// switches, as a switch found on and turned off by it would stay off
+    /// (P-1 of 1.4.10's review). Whether it ran.
+    @discardableResult
+    func whileSetting(_ change: () -> Void) -> Bool {
+        let counted = state.withLock { state in
+            guard !state.closed else { return false }
+            state.setting += 1
+            return true
         }
+        guard counted else { return false }
+        defer { state.withLock { $0.setting -= 1 } }
+        change()
         return true
     }
     func wasFoundOn(_ attribute: String) -> Bool { state.withLock { $0.keptOn.contains(attribute) } }

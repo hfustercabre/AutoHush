@@ -125,40 +125,92 @@ struct ChangesTests {
         #expect(changes.switchesOn.count == names.count)
     }
 
-    @Test("a stop waits for a switch being set on another thread, which puts it back once set, before the tool ends; not past its time limit, nor for one found on (C-3 of 1.4.9's review)")
+    @Test("a stop waits for a switch being set on another thread, which puts it back once set, before the tool ends; not past its time limit, nor for one found on; the count of sets under way back to none after each kind of set (C-3 of 1.4.9's review; C-1 of 1.4.10's)")
     func stopWaitsForSet() {
         let changes = Changes()
         #expect(changes.waitForSets(timeout: 0))
-        let entered = DispatchSemaphore(value: 0)
-        let release = DispatchSemaphore(value: 0)
-        let done = DispatchSemaphore(value: 0)
         let offs = OSAllocatedUnfairLock(initialState: [String]())
-        Thread.detachNewThread {
-            _ = changes.setOn("AXManualAccessibility", by: { entered.signal(); release.wait(); return true },
-                              off: { offs.withLock { $0.append("AXManualAccessibility") } })
-            done.signal()
-        }
-        entered.wait()
+        let held = HeldSet(changes, "AXManualAccessibility", off: { offs.withLock { $0.append("AXManualAccessibility") } })
         // The stop takes the switch while its set is under way.
         #expect(changes.takeSwitchesOn() == ["AXManualAccessibility"])
         #expect(!changes.waitForSets(timeout: 0.05))
-        release.signal()
+        held.release()
         #expect(changes.waitForSets(timeout: 5))
         #expect(offs.withLock { $0 } == ["AXManualAccessibility"])
-        done.wait()
+        #expect(held.finished())
 
         // Found on: on is how the tool leaves it, nothing to wait for.
         let found = Changes()
-        let foundEntered = DispatchSemaphore(value: 0)
-        let foundRelease = DispatchSemaphore(value: 0)
-        let foundDone = DispatchSemaphore(value: 0)
-        Thread.detachNewThread {
-            _ = found.setOn("AXEnhancedUserInterface", wasOn: true, by: { foundEntered.signal(); foundRelease.wait(); return true }, off: {})
-            foundDone.signal()
-        }
-        foundEntered.wait()
+        let foundSet = HeldSet(found, "AXEnhancedUserInterface", wasOn: true)
         #expect(found.waitForSets(timeout: 0))
-        foundRelease.signal()
-        foundDone.wait()
+        foundSet.release()
+        #expect(foundSet.finished())
+
+        // After a found-on set and a set of one noted already, each ended,
+        // a set under way is still waited for: none was left counted.
+        let counted = Changes()
+        #expect(counted.setOn("AXEnhancedUserInterface", wasOn: true) { true } off: {})
+        counted.noteOn("AXManualAccessibility")
+        #expect(counted.setOn("AXManualAccessibility") { true } off: {})
+        #expect(counted.waitForSets(timeout: 0))
+        let next = HeldSet(counted, "AXManualAccessibility")
+        #expect(!counted.waitForSets(timeout: 0))
+        next.release()
+        #expect(next.finished())
+        #expect(counted.waitForSets(timeout: 5))
     }
+
+    @Test("a switch turned off and on again is a set under way, which a stop waits for; none at all once the stop took the switches, so one found on isn't left off (P-1 of 1.4.10's review)")
+    func offAndOnWaitedFor() {
+        let changes = Changes()
+        changes.foundOn("AXEnhancedUserInterface")
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+        let steps = OSAllocatedUnfairLock(initialState: [String]())
+        Thread.detachNewThread {
+            changes.whileSetting {
+                steps.withLock { $0.append("off") }
+                entered.signal()
+                _ = release.wait(timeout: TestWait.dispatchDeadline)
+                _ = changes.setOn("AXEnhancedUserInterface", wasOn: true, by: { steps.withLock { $0.append("on") }; return true }, off: {})
+            }
+            done.signal()
+        }
+        #expect(entered.wait(timeout: TestWait.dispatchDeadline) == .success)
+        _ = changes.takeSwitchesOn()
+        #expect(!changes.waitForSets(timeout: 0.05))
+        release.signal()
+        #expect(changes.waitForSets(timeout: 5))
+        #expect(steps.withLock { $0 } == ["off", "on"])
+        #expect(done.wait(timeout: TestWait.dispatchDeadline) == .success)
+
+        var ran = false
+        #expect(!changes.whileSetting { ran = true })
+        #expect(!ran && changes.waitForSets(timeout: 0))
+    }
+}
+
+/// A `setOn` on another thread, held inside its set until `release`;
+/// `finished` waits for its end (a test's time at most).
+private struct HeldSet {
+    private let go = DispatchSemaphore(value: 0)
+    private let done = DispatchSemaphore(value: 0)
+
+    init(_ changes: Changes, _ attribute: String, wasOn: Bool = false, off: @escaping @Sendable () -> Void = {}) {
+        let entered = DispatchSemaphore(value: 0)
+        let release = go, done = done
+        Thread.detachNewThread {
+            _ = changes.setOn(attribute, wasOn: wasOn, by: {
+                entered.signal()
+                _ = release.wait(timeout: TestWait.dispatchDeadline)
+                return true
+            }, off: off)
+            done.signal()
+        }
+        #expect(entered.wait(timeout: TestWait.dispatchDeadline) == .success)
+    }
+
+    func release() { go.signal() }
+    func finished() -> Bool { done.wait(timeout: TestWait.dispatchDeadline) == .success }
 }

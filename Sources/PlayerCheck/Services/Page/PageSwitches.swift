@@ -177,9 +177,13 @@ func waitForFullerMode(pid: pid_t) {
     }
     // On again through `setSwitchOn`, so not once a stop took it (one found on
     // still: on is how the tool leaves it): K4b-2 of the 2026-12-02 check.
+    // Off and on as one set under way, which a stop waits for, and none once
+    // it took the switches: one found on is never left off (P-1 of 1.4.10's review).
     func switchAgain() {
-        _ = setSwitch(attribute, false, pid: pid)
-        _ = setSwitchOn(attribute, wasOn: changes.wasFoundOn(attribute), pid: pid)
+        changes.whileSetting {
+            _ = setSwitch(attribute, false, pid: pid)
+            _ = setSwitchOn(attribute, wasOn: changes.wasFoundOn(attribute), pid: pid)
+        }
     }
     say("  no player's Play/Pause in it: it may be a leftover, so it's built again (\(switchName(attribute)) turned off and on)")
     let start = Date()
