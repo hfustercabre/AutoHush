@@ -13,8 +13,8 @@ package protocol ResumeLeveling: AnyObject, Sendable {
     /// (below 0), never below one volume-key step (a control there already
     /// is left as it is), nothing playing yet, so it isn't heard, unless it was
     /// lowered already since the music last paused, or tried on an output
-    /// whose volume then went up or too far and was put back (a try again,
-    /// or another monitoring resuming for the same quiet). Nothing happens
+    /// whose volume then went up, too far or not at all and was put back (a
+    /// try again, or another monitoring resuming for the same quiet). Nothing happens
     /// with no volume control, or for 0 dB.
     func lower(by decibels: Float)
     /// How many times it has lowered the volume, or tried and put it back
@@ -47,11 +47,15 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
     private var count = 0
     /// One lowering at a time: two monitorings never read and set it at once.
     private let lock = NSLock()
+    /// Waits between reads of a volume set in dB (`settledScalars`).
+    private let sleep: @Sendable (TimeInterval) -> Void
     private let logger = AutoHushLogger(category: "VolumeLeveler")
 
-    package init(volume: any SystemVolumeControlling = CoreAudioSystemVolume(), defaults: UserDefaults = .standard) {
+    package init(volume: any SystemVolumeControlling = CoreAudioSystemVolume(), defaults: UserDefaults = .standard,
+                 sleep: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) {
         self.volume = volume
         self.defaults = defaults
+        self.sleep = sleep
     }
 
     package func lower(by decibels: Float) {
@@ -124,9 +128,13 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
         var targets: [AudioObjectPropertyElement: Float] = [:]
         var atLowestStep = false
         for (element, now) in scalars {
-            // A reading outside its own range isn't one (C-3 of 1.4.6's review).
+            // A reading outside its own range isn't one (C-3 of 1.4.6's review),
+            // nor one at its top while the volume is well below it (0 dB at
+            // 30 %, as the Sony's read): its set would raise it (C-3's second
+            // clause, F2 of the 2026-12-02 check).
+            let top = max(current.lowest, current.highest)
             guard let level = volume.decibels(of: element, of: device),
-                  level >= current.lowest - 0.5, level <= max(current.lowest, current.highest) + 0.5 else {
+                  level >= current.lowest - 0.5, level <= top + 0.5, level < top - 0.5 || now >= 0.95 else {
                 logger.info("[level] the output has no decibels to lower its volume by: the music resumes as it was")
                 return
             }
@@ -151,7 +159,7 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
         // to 41.7 %, the other's of 64 took 50 % to 40.6 %),
         // so a reading that's too low can't take it far past "Lower by at
         // most" (F1 of the fallback's review, C-1 of 1.4.6's).
-        var after = (volume.volume(of: device)?.scalars ?? [:]).filter { scalars[$0.key] != nil }
+        var after = settledScalars(of: device, before: scalars).filter { scalars[$0.key] != nil }
         let span = max(1, max(current.lowest, current.highest) - current.lowest)
         // Never more than half its scale, whatever its range says (a range
         // that's broken or narrow; L1 of 1.4.6's fixes' review).
@@ -173,11 +181,11 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
             logger.info("[level] the output’s volume \(what, privacy: .public) when lowered by its decibels: \(putBack ? "put back" : "couldn’t be put back", privacy: .public), the music resumes as it was")
             // Not tried again for this pause (another resume for the same
             // quiet may come once the music plays): its dB reading isn't
-            // to be trusted (C-2 of 1.4.6's review).
-            if raised || tooFar {
-                self.lowered = true
-                count += 1
-            }
+            // to be trusted (C-2 of 1.4.6's review), nor, when it didn't go
+            // down, its driver: one that takes a set later than it's read
+            // again would lower it again with each try (F2 of the 2026-12-02 check).
+            self.lowered = true
+            count += 1
             return
         }
         // A control its decibels took below one volume-key step (to the
@@ -185,10 +193,14 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
         // was (K1b-2 of 11-27). One left out above stays where it is.
         // Refused, every one is put back, not lowered (R4 of the 11-27
         // fixes' review), and not tried again for this pause, as above
-        // (N2 of their delta's review).
+        // (N2 of their delta's review). Read back: an output takes a set
+        // when any one channel does, so one still below the step, or no
+        // longer read, refused it (D3 of the 2026-12-02 check).
         let belowStep = after.filter { targets[$0.key] != nil && $0.value < Self.lowestStep }.mapValues { _ in Self.lowestStep }
         if !belowStep.isEmpty {
-            guard volume.setScalars(belowStep, of: device) else {
+            let took = volume.setScalars(belowStep, of: device)
+            let raisedTo = took ? volume.volume(of: device)?.scalars ?? [:] : [:]
+            guard took, belowStep.keys.allSatisfy({ raisedTo[$0].map { $0 >= Self.lowestStep - 0.001 } ?? false }) else {
                 volume.setScalars(scalars, of: device)
                 // Read back, as above (C-4 of 1.4.6's review, L3).
                 let now = volume.volume(of: device)?.scalars ?? [:]
@@ -204,6 +216,36 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
         count += 1
         logger.notice("[level] the Mac’s volume lowered \(String(format: "%.1f", decibels), privacy: .public) dB for the music, by its decibels (\(Self.percent(scalars.values.max() ?? 0), privacy: .public) % → \(Self.percent(after.values.max() ?? 0), privacy: .public) %), and left so")
     }
+
+    /// The output's volume read again once it holds: a driver can take a
+    /// set in dB a moment after it's read again, so it's read a short wait
+    /// apart until two reads agree, at most `settleReads` times (F2 of the
+    /// 2026-12-02 check). Two that still read as it was `before` the set
+    /// aren't taken for it while reads are left: a driver that applies it
+    /// at the 3rd or 4th read is caught too (R1 of the 2026-12-02 fixes'
+    /// review). One slower than every read isn't: its set is taken for one
+    /// that didn't go down, the volume put back, and its late set may land
+    /// over that put-back (a known limit). Blocks its caller, the arbiter
+    /// (on this dB path only, at most once per pause), for 30–90 ms
+    /// (`settleWait` between reads) while `lock` is held (R3 of that
+    /// review). Under `lock`.
+    private func settledScalars(of device: AudioObjectID,
+                                before: [AudioObjectPropertyElement: Float]) -> [AudioObjectPropertyElement: Float] {
+        var last = volume.volume(of: device)?.scalars ?? [:]
+        for _ in 1..<Self.settleReads {
+            sleep(Self.settleWait)
+            let now = volume.volume(of: device)?.scalars ?? [:]
+            let agree = now.keys == last.keys && now.allSatisfy { element, value in abs(value - (last[element] ?? value)) <= 0.001 }
+            let asBefore = before.allSatisfy { element, value in now[element].map { abs($0 - value) <= 0.001 } ?? false }
+            if agree, !asBefore { return now }
+            last = now
+        }
+        return last
+    }
+
+    /// How many times, and how far apart, a volume set in dB is read again (`settledScalars`).
+    static let settleReads = 4
+    static let settleWait: TimeInterval = 0.03
 
     /// Nothing to lower: each control at `lowestStep` or below already
     /// (`atLowestStep`), or at its range's bottom. Under `lock`.

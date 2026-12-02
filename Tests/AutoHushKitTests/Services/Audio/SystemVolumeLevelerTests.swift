@@ -10,7 +10,7 @@ final class SystemVolumeLevelerTests {
     private let defaults: UserDefaults = MemoryDefaults()
 
     private func leveler(_ volume: any SystemVolumeControlling) -> SystemVolumeLeveler {
-        SystemVolumeLeveler(volume: volume, defaults: defaults)
+        SystemVolumeLeveler(volume: volume, defaults: defaults, sleep: { _ in }) // read again with no wait
     }
 
     @Test("lowers each channel by as much, never below the lowest volume-key step, keeps nothing and never raises it: each pause's resume lowers again from where the volume is")
@@ -242,10 +242,10 @@ final class SystemVolumeLevelerTests {
         #expect(volume.decibels == [0: -46])
     }
 
-    @Test("lowered through its decibels, a volume that didn't go down, or went further down than its range allows (a reading too low), is put back; one too far isn't tried again that pause, one unchanged or refused may be")
+    @Test("lowered through its decibels, a volume that didn't go down, or went further down than its range allows (a reading too low), is put back and not tried again that pause (F2 of the 2026-12-02 check for one unchanged); one refused may be")
     func decibelsReadBackChecks() {
         // Unchanged; 5 % for -6 dB (past twice 6 dB straight across 96); refused.
-        for (setTo, refused, tries) in [(Float(1) - 40 / 96, false, 0), (Float(0.05), false, 1), (Float(0.4), true, 0)] {
+        for (setTo, refused, tries) in [(Float(1) - 40 / 96, false, 1), (Float(0.05), false, 1), (Float(0.4), true, 0)] {
             let volume = MockSystemVolume([0: -40], lowest: -96) // 58 %
             volume.translates = false
             volume.decibelsSetTo = { _ in setTo }
@@ -254,6 +254,59 @@ final class SystemVolumeLevelerTests {
             leveler.lower(by: -6)
             #expect(volume.decibels == [0: -40] && leveler.lowerings == tries)
         }
+    }
+
+    @Test("a dB set the driver applies late lowers the volume once per pause at most: read again until it holds, two reads still as before not taken for it while reads are left, and a try it didn't take isn't made again (F2 of the 2026-12-02 check, R1 of its fixes' review)",
+          arguments: [1, 2, 3])
+    func decibelsSetLandingLate(reads: Int) {
+        let volume = MockSystemVolume([0: -40], lowest: -96) // 58 %
+        volume.translates = false
+        volume.decibelSetLandsAfterReads = reads
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        leveler.lower(by: -6) // another monitoring's resume for the same quiet
+        #expect((volume.decibels?[0] ?? -96) >= -46.01 && leveler.lowerings == 1)
+        #expect(volume.decibels == [0: -46]) // landed while read again (within `settleReads`): lowered
+    }
+
+    @Test("a dB reading too high but in its range, its set applied late, never leaves the volume raised (F2 of the 2026-12-02 check; landing on the 3rd read: R1 of its fixes' review)",
+          arguments: [1, 2, 3])
+    func decibelsTooHighLandingLate(reads: Int) {
+        let volume = MockSystemVolume([0: -40], lowest: -96) // 58 %
+        volume.translates = false
+        volume.decibelsReadAs = { _ in -10 } // -16 dB is 83 %
+        volume.decibelSetLandsAfterReads = reads
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        leveler.lower(by: -6)
+        #expect(volume.decibels == [0: -40])
+    }
+
+    @Test("a dB reading at its range's top while the volume is well below it (0 dB at 30 %, as the Sony's read) isn't one: nothing set; at the top it is (C-3 of 1.4.6's review, its second clause)")
+    func decibelsAtTopWhileLow() {
+        let volume = MockSystemVolume([0: -67.2], lowest: -96) // 30 %
+        volume.translates = false
+        volume.decibelsReadAs = { _ in 0 }
+        leveler(volume).lower(by: -6)
+        #expect(volume.sets.isEmpty)
+        let full = MockSystemVolume([0: 0], lowest: -96) // 100 %, 0 dB (as BlackHole reads)
+        full.translates = false
+        leveler(full).lower(by: -6)
+        #expect(full.decibels == [0: -6])
+    }
+
+    @Test("lowered through its decibels to the bottom, a step back up to the lowest volume-key step one channel refuses puts every channel back, not tried again that pause (D3 of the 2026-12-02 check)")
+    func decibelsBelowStepRaisePartlyRefused() {
+        let volume = MockSystemVolume([1: -86.4, 2: -86.4], lowest: -96) // 10 %
+        volume.translates = false
+        volume.decibelsSetTo = { _ in 0 } // -6 dB took both to the bottom
+        volume.refusesScalar = { element, value in element == 2 && abs(value - SystemVolumeLeveler.lowestStep) < 0.001 }
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        #expect(volume.decibels == [1: -86.4, 2: -86.4]) // put back
+        let sets = volume.sets.count
+        leveler.lower(by: -6)
+        #expect(volume.sets.count == sets)
     }
 
     @Test("an output with neither a translation nor a dB reading is left alone")

@@ -70,6 +70,18 @@ final class LogsWindowControllerTests {
         #expect(log.handlers.isEmpty)
     }
 
+    @Test("the logs window's keys are watched from when it shows, and no longer once it closes (D-5 of the 2026-12-02 check)")
+    func logsWindowKeysWatchedWhileOpen() async throws {
+        let logs = makeLogs()
+        let attachment = try #require(logs.keysAttachment)
+        #expect(!attachment.isWatching) // not before it shows
+        logs.show()
+        #expect(attachment.isWatching)
+        logs.close()
+        // Not watched once closed: a monitor left would take keys from every window.
+        await TestWait.until { !attachment.isWatching }
+    }
+
     @Test("in the logs window, Page Up and Page Down scroll the entries a page, Home and End to the oldest and newest; other keys and windows are left alone, and the keys while an input method composes")
     func logsWindowPagingKeys() async throws {
         let log = LogsModelTests.FakeLog()

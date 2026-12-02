@@ -20,13 +20,28 @@ func setSwitch(_ attribute: String, _ on: Bool, pid: pid_t) -> Bool {
     return app.value(attribute) as? Bool == on
 }
 
+/// Sets a switch on through `changes` (`Changes.setOn`, `wasOn` as it
+/// takes it); whether it's on. A stop that took the switches while it was
+/// set, its own put back done before this set landed, has it put back
+/// again here, as the stop puts it back (R6 of the 2026-12-02 fixes' review).
+func setSwitchOn(_ attribute: String, wasOn: Bool = false, pid: pid_t) -> Bool {
+    changes.setOn(attribute, wasOn: wasOn, by: { setSwitch(attribute, true, pid: pid) },
+                  off: { _ = putSwitchBack(attribute, pid: pid) })
+}
+
+/// A switch this tool turned on, back as it was: off, or on for one it
+/// found on. Whether it went.
+func putSwitchBack(_ attribute: String, pid: pid_t) -> Bool {
+    setSwitch(attribute, changes.wasFoundOn(attribute), pid: pid)
+}
+
 /// Puts the switches this tool turned on back as they were (off, or on for
 /// one it found on): those that didn't go.
 @discardableResult
 func switchesBackOff() -> [String] {
     let pid = changes.appPID
     guard pid > 0 else { return [] }
-    return changes.takeSwitchesOn().filter { !setSwitch($0, changes.wasFoundOn($0), pid: pid) }
+    return changes.takeSwitchesOn().filter { !putSwitchBack($0, pid: pid) }
 }
 
 /// Brings an app forward through Launch Services, as `open` does (an app

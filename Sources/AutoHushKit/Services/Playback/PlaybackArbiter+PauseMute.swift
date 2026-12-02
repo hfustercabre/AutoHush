@@ -58,10 +58,7 @@ extension PlaybackArbiter {
                 // The output gone: its pause tried once more uncovered (every
                 // backup) before the tap is lifted, as one playing is paused then
                 // (`handleOutputDisconnected`'s `pauseNow`; K1-1 of 11-11).
-                if outputGone, await pauseForReal(uncovered: true) == nil {
-                    playerState = .paused
-                    logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) paused by another way, and stays paused")
-                }
+                if outputGone { await pauseAsOutputWent() }
                 await playerMute.unmute()
                 return true
             }
@@ -207,6 +204,23 @@ extension PlaybackArbiter {
         logger.debug("[arbiter] muted \(self.player.name, privacy: .public): its pause pressed in \(String(format: "%.2f", self.clock().timeIntervalSince(now)), privacy: .public) s")
         guard muteStillStands else { return }
         mute.notePausePressed(at: now)
+    }
+
+    /// The output gone, no mute left standing for the pause: its pause
+    /// tried once more uncovered (every backup; diff-kit-1 and K1-1 of
+    /// 11-19 and 11-11). Unchecked, so shown as it reads afterwards: one
+    /// that went through without taking plays on (R3 of 1.4.4's fixes'
+    /// review; muted, as one not muted, S-3 of the 2026-12-02 check).
+    /// Refused, it plays on, shown as before.
+    func pauseAsOutputWent() async {
+        guard await pauseForReal(uncovered: true) == nil else { return }
+        if await player.playerState() == .playing {
+            playerState = .playing
+            logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public)’s pause by another way didn’t take, and it plays on")
+        } else {
+            playerState = .paused
+            logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) paused by another way, and stays paused")
+        }
     }
 
     /// Muted in place of the pause, paused for real before its mute is

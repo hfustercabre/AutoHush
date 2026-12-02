@@ -5,6 +5,24 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Level the volume** no longer leaves the volume higher on an output that
+  takes a change a moment late, and checks that every channel took it.
+- **When the output goes away** while your player is muted, it shows as
+  paused only once it really is.
+- **A web page muted by AutoHush** has its mute lifted when the output goes
+  away and the pause isn’t kept, and an added app that tells its state has
+  a mute lifted within a second, not at the next pause.
+- **An app that starts while AutoHush retries a pause** now pauses your
+  player too.
+- **Add an App’s check:** a switch for assistive tools turned on while the
+  check stops is turned off again.
+- **Hungarian:** the hint for a player kept muted uses the formal form, as
+  the rest of the app.
+
 ## [1.4.8] — 2026-12-01
 
 ### Fixed

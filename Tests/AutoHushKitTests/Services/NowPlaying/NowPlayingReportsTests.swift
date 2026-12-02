@@ -188,6 +188,67 @@ struct NowPlayingReportsTests {
         withExtendedLifetime(scratch) {}
     }
 
+    @Test("the log followed: a live client of another process under a pid its past knew keeps its own ID and none of the past's report, as a line would (D2 of the 2026-12-02 check)")
+    func followedReusedPid() throws {
+        let pid = getpid()
+        // In the past, a web app's media process played under the pid; now another app's client is created under it.
+        var clients: [pid_t: NowPlayingReports.Client] = [:]
+        NowPlayingReports.apply("[com.apple.WebKit.GPU/com.example.webapp (\(pid)) Web App ❯] PlaybackState changed from Paused to Playing",
+                                to: &clients)
+        try followed(past: clients, line: "Creating nowPlayingClient com.example.discs (\(pid)) ") { reports in
+            let client = try #require(reports.clientsRead[pid])
+            #expect(client.id == "com.example.discs" && client.reported == nil && client.name == "")
+            #expect(reports.latest(of: "com.example.webapp")?.state == nil)
+        }
+    }
+
+    @Test("the log followed: a live client created again under the pid of a removed one of its process (a web app's media process) keeps none of the removed one's report, as a line would (R2 of the 2026-12-02 fixes' review: N1's clause)")
+    func followedRemovedThenCreated() throws {
+        let pid = getpid()
+        // In the past, a web app's media process played, then was removed; now its process's client is created again.
+        var clients: [pid_t: NowPlayingReports.Client] = [:]
+        NowPlayingReports.apply("[com.apple.WebKit.GPU/com.example.webapp (\(pid)) Web App ❯] PlaybackState changed from Paused to Playing",
+                                to: &clients)
+        NowPlayingReports.apply("Removing nowPlayingClient com.apple.WebKit.GPU/com.example.webapp (\(pid)) Web App", to: &clients)
+        try followed(past: clients, line: "Creating nowPlayingClient com.apple.WebKit.GPU (\(pid)) ") { reports in
+            let client = try #require(reports.clientsRead[pid])
+            #expect(client.reported == nil && client.changed == nil && !client.removed)
+            #expect(reports.latest(of: "com.example.webapp")?.state == nil)
+        }
+    }
+
+    /// Follows a log whose one live line is `line` (a JSON message), its
+    /// past (`past`) read once that line is in; `check` then.
+    private func followed(past: [pid_t: NowPlayingReports.Client], line: String,
+                          check: (NowPlayingReports) throws -> Void) throws {
+        let scratch = TemporaryFolder("NowPlayingReportsTests")
+        let pid = getpid()
+        let json = #"{"eventMessage":"\#(line)"}"#
+        // Its line, then it waits until "end" exists or the test process is gone (B7 of 2026-10-27).
+        let script = #"printf '%s\n' "$1"; until [ -e "$2/end" ] || ! kill -0 $PPID 2>/dev/null; do sleep 0.01; done"#
+        let followed = Locked<NowPlayingReports?>(nil)
+        let reports = NowPlayingReports(idleLimit: nil, streamCommand: ["/bin/sh", "-c", script, "sh", json, scratch.url.path],
+                                        isAdministrator: true) { _ in
+            // The past read once the live line is in.
+            let deadline = TestWait.deadline
+            while followed.value?.clientsRead[pid] == nil {
+                guard Date() < deadline else {
+                    TestWait.timedOut(at: #_sourceLocation)
+                    break
+                }
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            return past
+        }
+        followed.value = reports
+        defer {
+            reports.stop()
+            try? Data().write(to: scratch.url.appendingPathComponent("end"))
+        }
+        #expect(reports.follow(since: Date(timeIntervalSinceNow: -30)))
+        try check(reports)
+    }
+
     @Test("followed until nobody asks for its idle limit, or until stop; a log that can't be opened isn't asked again")
     func idle() async throws {
         // Where the stream's script writes its pid.

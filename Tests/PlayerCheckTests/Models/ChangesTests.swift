@@ -51,33 +51,60 @@ struct ChangesTests {
     func notedBeforeSet() {
         let changes = Changes()
         var seen: [String] = []
-        #expect(changes.setOn("AXManualAccessibility") { seen = changes.switchesOn; return true })
+        #expect(changes.setOn("AXManualAccessibility") { seen = changes.switchesOn; return true } off: {})
         #expect(seen == ["AXManualAccessibility"] && changes.switchesOn == ["AXManualAccessibility"])
 
-        #expect(!changes.setOn("AXEnhancedUserInterface") { seen = changes.switchesOn; return false })
+        #expect(!changes.setOn("AXEnhancedUserInterface") { seen = changes.switchesOn; return false } off: {})
         #expect(seen == ["AXManualAccessibility", "AXEnhancedUserInterface"] && changes.switchesOn == ["AXManualAccessibility"])
 
         // Noted already: not taken this time, it's still this tool's.
-        #expect(!changes.setOn("AXManualAccessibility") { false })
+        #expect(!changes.setOn("AXManualAccessibility") { false } off: {})
         #expect(changes.switchesOn == ["AXManualAccessibility"])
     }
 
-    @Test("a stop that takes the switches while one is being set puts it back; it isn't noted again after (K4b-2 of 11-27)")
+    @Test("a stop that takes the switches while one is being set puts it back; it isn't noted again after (K4b-2 of 11-27); the set landing after the stop's off, it's turned off again, as the stop turns it off, noted already or not; one found on isn't (R6 of the 2026-12-02 fixes' review)")
     func stopWhileSetting() {
         let changes = Changes()
         var taken: [String] = []
-        #expect(changes.setOn("AXManualAccessibility") { taken = changes.takeSwitchesOn(); return true })
+        var offs: [String] = []
+        #expect(!changes.setOn("AXManualAccessibility") { taken = changes.takeSwitchesOn(); return true } off: { offs.append("AXManualAccessibility") })
         #expect(taken == ["AXManualAccessibility"] && changes.switchesOn.isEmpty)
+        #expect(offs == ["AXManualAccessibility"])
+
+        // Noted already (`turnOn` setting one of its own on again).
+        let noted = Changes()
+        noted.noteOn("AXEnhancedUserInterface")
+        offs = []
+        #expect(!noted.setOn("AXEnhancedUserInterface") { _ = noted.takeSwitchesOn(); return true } off: { offs.append("AXEnhancedUserInterface") })
+        #expect(offs == ["AXEnhancedUserInterface"] && noted.switchesOn.isEmpty)
+
+        // Found on: the stop sets it back on, nothing turned off.
+        let found = Changes()
+        offs = []
+        #expect(found.setOn("AXEnhancedUserInterface", wasOn: true) { _ = found.takeSwitchesOn(); return true } off: { offs.append("AXEnhancedUserInterface") })
+        #expect(offs.isEmpty)
+    }
+
+    @Test("a switch asked for after the stop took the switches isn't turned on, as nothing would turn it off; one found on is, as the stop sets it back on too (K4b-2 of the 2026-12-02 check)")
+    func setAfterStop() {
+        let changes = Changes()
+        _ = changes.takeSwitchesOn()
+        var called = false
+        #expect(!changes.setOn("AXManualAccessibility") { called = true; return true } off: {})
+        #expect(!called && changes.switchesOn.isEmpty)
+
+        #expect(changes.setOn("AXEnhancedUserInterface", wasOn: true) { true } off: {})
+        #expect(changes.switchesOn.isEmpty)
     }
 
     @Test("a switch on before (or that may have been) isn't this tool's while it's set: found on once taken, nothing noted when not (K4b-2 of 11-27)")
     func setOnFoundOn() {
         let changes = Changes()
         var seen: [String] = ["?"]
-        #expect(changes.setOn("AXEnhancedUserInterface", wasOn: true) { seen = changes.switchesOn; return true })
+        #expect(changes.setOn("AXEnhancedUserInterface", wasOn: true) { seen = changes.switchesOn; return true } off: {})
         #expect(seen.isEmpty && changes.switchesOn.isEmpty && changes.wasFoundOn("AXEnhancedUserInterface"))
 
-        #expect(!changes.setOn("AXManualAccessibility", wasOn: true) { false })
+        #expect(!changes.setOn("AXManualAccessibility", wasOn: true) { false } off: {})
         #expect(changes.switchesOn.isEmpty && !changes.wasFoundOn("AXManualAccessibility"))
     }
 

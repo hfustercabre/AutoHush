@@ -13,8 +13,9 @@ import AutoHushKit
 /// no presses after minutes on another desktop).
 @MainActor func turnOn(_ attribute: String, pid: pid_t, pageReadable: Bool) -> Bool {
     // Turned on by this tool already (a window brought back from another
-    // desktop, `revealPage`): set on again, and still turned off at the end.
-    if changes.switchesOn.contains(attribute) { return setSwitch(attribute, true, pid: pid) }
+    // desktop, `revealPage`): set on again, and still turned off at the end;
+    // through `setSwitchOn`, so not once a stop took it (K4b-2 of the 2026-12-02 check).
+    if changes.switchesOn.contains(attribute) { return setSwitchOn(attribute, pid: pid) }
     if attribute == enhancedUserInterface, AXUIElement.application(switchTarget(pid), timeout: 1).value(attribute) as? Bool == true {
         say("  \(switchName(attribute)) (\(attribute)) is on already: VoiceOver or another tool turned it on, so it's left on")
         changes.foundOn(attribute)
@@ -22,7 +23,7 @@ import AutoHushKit
     }
     // Electron's with the page readable already: left on (someone may have it on).
     let leftOn = attribute == manualAccessibility && pageReadable && action == nil
-    guard changes.setOn(attribute, wasOn: leftOn, by: { setSwitch(attribute, true, pid: pid) }) else {
+    guard setSwitchOn(attribute, wasOn: leftOn, pid: pid) else {
         say("  \(switchName(attribute)) (\(attribute)): not taken")
         return false
     }
@@ -44,7 +45,7 @@ import AutoHushKit
     // review; `turnOn` trusts the read-back only there, for the same reason).
     let wasOn = attribute == enhancedUserInterface
         && AXUIElement.application(switchTarget(pid), timeout: 1).value(attribute) as? Bool == true
-    _ = changes.setOn(attribute, wasOn: wasOn) { setSwitch(attribute, true, pid: pid) }
+    _ = setSwitchOn(attribute, wasOn: wasOn, pid: pid)
     _ = waitForPage(pid, seconds: 4)
 }
 
@@ -113,7 +114,7 @@ func waitForFullerMode(pid: pid_t) {
     if shown == nil, action == nil {
         shown = inFront(pid: pid) {
             for (attribute, ours) in taken {
-                if ours, !changes.switchesOn.contains(attribute) { _ = changes.setOn(attribute) { setSwitch(attribute, true, pid: pid) } }
+                if ours, !changes.switchesOn.contains(attribute) { _ = setSwitchOn(attribute, pid: pid) }
                 let waited = waitForPage(pid, seconds: 6)
                 if waited.count > 0 { return (attribute, waited) }
                 off(attribute)
@@ -174,9 +175,11 @@ func waitForFullerMode(pid: pid_t) {
     func waitForBar(_ seconds: Double) -> Bool {
         Polling.wait(seconds: seconds, every: 0.25, lookingFirst: false, until: { showsPlayerBar(pid) })
     }
+    // On again through `setSwitchOn`, so not once a stop took it (one found on
+    // still, as the stop sets it back on): K4b-2 of the 2026-12-02 check.
     func switchAgain() {
         _ = setSwitch(attribute, false, pid: pid)
-        _ = setSwitch(attribute, true, pid: pid)
+        _ = setSwitchOn(attribute, wasOn: changes.wasFoundOn(attribute), pid: pid)
     }
     say("  no player's Play/Pause in it: it may be a leftover, so it's built again (\(switchName(attribute)) turned off and on)")
     let start = Date()

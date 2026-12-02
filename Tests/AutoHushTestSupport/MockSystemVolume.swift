@@ -57,8 +57,32 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
         guard device == 42 else { return nil }
         return lock.withLock { () -> [AudioObjectPropertyElement: Float]? in
             guard let scalars = _scalars else { return nil }
+            defer { landLateSet() }
             return _decibelSets > 0 ? scalars.filter { !_unreadAfterDecibelSet.contains($0.key) } : scalars
         }.map { SystemVolume(scalars: $0, lowest: lowest, highest: highest) }
+    }
+
+    /// How many reads of its volume a set in dB lands after (0: at once):
+    /// a driver that applies one late, over any set made meanwhile (F2 of
+    /// the 2026-12-02 check).
+    package var decibelSetLandsAfterReads: Int {
+        get { lock.withLock { _landsAfterReads } }
+        set { lock.withLock { _landsAfterReads = newValue } }
+    }
+    private var _landsAfterReads = 0
+    private var _lateSet: (scalars: [AudioObjectPropertyElement: Float], readsLeft: Int)?
+
+    /// A read made: a late set lands once its reads are made. Under `lock`.
+    private func landLateSet() {
+        guard var late = _lateSet else { return }
+        late.readsLeft -= 1
+        guard late.readsLeft <= 0 else {
+            _lateSet = late
+            return
+        }
+        _lateSet = nil
+        _scalars = (_scalars ?? [:]).merging(late.scalars) { $1 }
+        _sets.append(late.scalars)
     }
 
     /// Controls whose volume no longer reads once a volume was set in dB
@@ -98,10 +122,21 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
     }
     private var _refusesScalarSet: (@Sendable ([AudioObjectPropertyElement: Float]) -> Bool)?
 
+    /// Refuses a volume set on the keys' scale for one control, the others
+    /// taking it (a channel that refuses a value; D3 of the 2026-12-02 check).
+    package var refusesScalar: (@Sendable (AudioObjectPropertyElement, Float) -> Bool)? {
+        get { lock.withLock { _refusesScalar } }
+        set { lock.withLock { _refusesScalar = newValue } }
+    }
+    private var _refusesScalar: (@Sendable (AudioObjectPropertyElement, Float) -> Bool)?
+
     @discardableResult
     package func setScalars(_ scalars: [AudioObjectPropertyElement: Float], of device: AudioObjectID) -> Bool {
         guard refusesScalarSet?(scalars) != true else { return false }
-        return store(scalars)
+        let refuses = refusesScalar
+        let taken = scalars.filter { refuses?($0.key, $0.value) != true }
+        guard !taken.isEmpty || scalars.isEmpty else { return false }
+        return store(taken)
     }
 
     private func store(_ scalars: [AudioObjectPropertyElement: Float]) -> Bool {
@@ -131,6 +166,11 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
             _decibelSets += 1
             return decibels.mapValues { map?($0) ?? 1 - $0 / lowest }
         }
-        return store(scalars)
+        let late = lock.withLock { () -> Bool in
+            guard _landsAfterReads > 0, _scalars != nil, takesSets else { return false }
+            _lateSet = (scalars, _landsAfterReads)
+            return true
+        }
+        return late || store(scalars)
     }
 }

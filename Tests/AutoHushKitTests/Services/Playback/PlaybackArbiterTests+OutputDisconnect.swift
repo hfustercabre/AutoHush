@@ -141,6 +141,56 @@ extension PlaybackArbiterTests {
         #expect(await arbiter.pausedByUs == false)
     }
 
+    @Test("muted in place of a pause refused as the output goes away, its uncovered retry going through without taking is shown as playing, not paused, as the retry with no app left is (S-3 of the 2026-12-02 check)")
+    func ignoredRetryWhileMutedShownPlaying() async {
+        let player = MockMusicPlayer(state: .playing)
+        await player.setVolumeLevel(60)
+        await player.setIgnoredPresses(1000) // each pause goes through, none takes
+        let steps = FadeSteps(holdingAt: 2), mute = FakeMute()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
+                                      fadeSleep: { _ in await steps.step() }, playerMute: mute)
+        await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: true) // its pause runs on its own
+        await TestWait.until { await steps.count == 2 }
+        await arbiter.handleOutputDisconnected() // the viewer plays on: muted in place of the pause
+        await steps.letGo(2)
+        await arbiter.waitUntilIdle()
+        #expect(mute.muteCount == 1)
+        #expect(await player.uncoveredPauses == 1) // the retry before the tap is lifted
+        #expect(await player.state == .playing)
+        #expect(await arbiter.playerState == .playing) // shown as it is
+        #expect(await arbiter.pausedByUs == false)
+    }
+
+    @Test("an app starting while the pause refused with no app left is tried once more uncovered gets the music paused (here muted, its pause refused again), not left playing over it (C-3 of 1.4.4's review)")
+    func appStartingDuringUncoveredRetryPauses() async {
+        let player = MockMusicPlayer(state: .playing)
+        await player.setVolumeLevel(60)
+        await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
+        let steps = FadeSteps(holdingAt: 2), mute = FakeMute()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
+                                      fadeSleep: { _ in await steps.step() }, playerMute: mute)
+        let presses = Locked(0)
+        await player.setBeforePause {
+            presses.value += 1
+            // The second press is the uncovered retry: another app starts during it.
+            if presses.value == 2 { await arbiter.handleSourceChange(sourceID: "org.example.other", isPlaying: true) }
+        }
+        await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: true) // its pause runs on its own
+        await TestWait.until { await steps.count == 2 }
+        await arbiter.handleOutputDisconnected() // cut short: it pauses where it got to
+        await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: false) // the video stops too
+        await steps.letGo(2)
+        await arbiter.waitUntilIdle()
+        #expect(await player.uncoveredPauses == 1) // the retry
+        #expect(presses.value >= 3) // paused again for the other app
+        #expect(mute.muteCount == 1) // refused again: muted in its place
+        #expect(await arbiter.pausedByUs)
+    }
+
     @Test("a fade-out called off (the app stopped), its music not coming back up yet as the output goes away, is paused at once, not faded in on the next one (diff-kit-2)")
     func disconnectBeforeComeback() async {
         let player = MockMusicPlayer(state: .playing)
@@ -208,6 +258,29 @@ extension PlaybackArbiterTests {
         await arbiter.sourceChanged("org.example.viewer", playing: true) // muted for it
         await arbiter.handleOutputDisconnected()
         #expect(await player.commandLog.contains("forgetPause"))
+    }
+
+    @Test("a page muting itself in place of the pause (an ad) as the output goes away during the fade-out isn't held, and is told the pause is forgotten: nothing else would ever lift that mute (the output-gone page mute of the 2026-12-02 check)")
+    func disconnectDuringFadeOutForgetsPageMute() async {
+        let player = MockMusicPlayer(state: .playing)
+        await player.setVolumeLevel(60)
+        let steps = FadeSteps(holdingAt: 2)
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = PlaybackArbiter(player: MockMutingMusicPlayer(player), configuration: configuration,
+                                      debounceScheduler: ManualDebounceScheduler(), fadeSleep: { _ in await steps.step() })
+        await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: true) // its pause runs on its own
+        await TestWait.until { await steps.count == 2 }
+        // An ad starts: its button reads "Play" while it's heard.
+        await player.overrideState(.paused)
+        await player.setPlaysAnyway(true)
+        await arbiter.handleOutputDisconnected()
+        await steps.letGo(2)
+        await arbiter.waitUntilIdle()
+        let log = await player.commandLog
+        #expect(log.contains("mute"))
+        #expect(log.firstIndex(of: "forgetPause") ?? -1 > log.firstIndex(of: "mute") ?? .max)
+        #expect(await arbiter.pausedByUs == false)
     }
 
     @Test("music playing with the Mac's volume lowered (Level the volume) leaves it lowered as the output goes away: nothing raises it")

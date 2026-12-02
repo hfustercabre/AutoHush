@@ -20,8 +20,9 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     let keys = WindowKeys()
     /// macOS's keyboard navigation setting, read at each key (tests set it).
     var fullKeyboardAccess: @MainActor () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
-    /// The keys tied to the window, watched while it's open.
-    private var keysAttachment: WindowKeysAttachment?
+    /// The keys tied to the window, watched while it's open (read by the
+    /// tests, which check it stops at the close: D-5 of the 2026-12-02 check).
+    private(set) var keysAttachment: WindowKeysAttachment?
 
     /// The window the entries scroll in, for the view's ↑ and ↓ on them
     /// (`LogsView.scrollEntries`), once there's one.

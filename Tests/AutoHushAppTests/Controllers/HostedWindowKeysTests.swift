@@ -48,6 +48,18 @@ struct HostedWindowKeysTests {
         #expect(log.calls.isEmpty && sut.isOpen) // not to Cancel
     }
 
+    @Test("a guiding window's keys are watched from when it shows, and no longer once it closes (D-5 of the 2026-12-02 check)")
+    func keysWatchedWhileOpen() async throws {
+        let sut = makeWarning(log: CallLog())
+        let attachment = try #require(sut.keysAttachment)
+        #expect(!attachment.isWatching) // not before it shows
+        sut.show()
+        #expect(attachment.isWatching)
+        sut.close()
+        // Not watched once closed: a monitor left would take keys from every window.
+        await TestWait.until { !attachment.isWatching }
+    }
+
     @Test("a letter with nothing to type it into is taken, lit or not, so AppKit doesn't beep; a focused control's is left to it (K3b-2)")
     func letterWithNothingToTakeIt() async throws {
         let log = CallLog()

@@ -67,7 +67,7 @@ extension CheckedPlayer {
     /// the mute, or lifts one AutoHush no longer holds (`forgetPause`; T2 of
     /// 11-27: its page never read, that mute stayed after the pause).
     /// Whether that read lifted the mute.
-    private func readMutedPage() async -> Bool {
+    func readMutedPage() async -> Bool {
         guard let page = parts.page, await page.isMutedForPause() else { return false }
         _ = await page.playerState()
         return await !page.isMutedForPause()

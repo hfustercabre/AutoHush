@@ -161,6 +161,9 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// The pause under way: the player's state is checked, then the music
     /// fades out and pauses.
     var pauseTask: Task<Void, Never>?
+    /// A pause was asked for while `pauseTask` ran (`startPause`): looked at
+    /// again as it ends (C-3 of 1.4.4's review).
+    var pauseAskedAgain = false
     /// The debounce the pending resume and pause wait on before they run;
     /// `nil` for one that runs at once (`waitUntilIdle`).
     var pendingResumeWait: Task<Void, Never>?

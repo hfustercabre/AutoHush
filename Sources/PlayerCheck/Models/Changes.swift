@@ -15,6 +15,8 @@ final class Changes: Sendable {
         var front: URL?
         var setOnTimes: [String: Date] = [:]
         var pid: pid_t = 0
+        /// The stop (or the end) took the switches (`takeSwitchesOn`).
+        var closed = false
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
@@ -32,9 +34,10 @@ final class Changes: Sendable {
     /// Notes that a switch this tool turned on is off again, or back as it was.
     func noteOff(_ attribute: String) { state.withLock { $0.switches.removeAll { $0 == attribute } } }
     /// The switches this tool turned on, no longer noted: to put them back.
+    /// None is turned on after (`setOn`): nothing would turn it off.
     func takeSwitchesOn() -> [String] {
         state.withLock { state in
-            defer { state.switches = [] }
+            defer { state.switches = []; state.closed = true }
             return state.switches
         }
     }
@@ -57,14 +60,29 @@ final class Changes: Sendable {
     /// before it's set, so a stop on another thread meanwhile puts it back
     /// (K4b-2 of 11-27); no longer noted when it wasn't taken. One that was
     /// (or may have been) on before (`wasOn`), or noted already, is noted as
-    /// `noteSetOn` notes it, once taken. Whether it took.
-    func setOn(_ attribute: String, wasOn: Bool = false, by set: () -> Bool) -> Bool {
-        let ours = !wasOn && state.withLock { state in
+    /// `noteSetOn` notes it, once taken. Whether it took. After the stop
+    /// took the switches, one that would be this tool's isn't set at all, as
+    /// nothing would turn it off before the tool ends (K4b-2 of the
+    /// 2026-12-02 check: the main thread went on setting them while a stop
+    /// on another thread waited up to 10 s); one found on still is, as the
+    /// stop sets it back on too. A stop that takes the switches while
+    /// `set` runs may put one back before it lands: this tool's (not
+    /// `wasOn`) is put back again with `off`, the stop's own way, once set,
+    /// and isn't on (R6 of the 2026-12-02 fixes' review).
+    func setOn(_ attribute: String, wasOn: Bool = false, by set: () -> Bool, off: () -> Void) -> Bool {
+        let noted: Bool? = state.withLock { state in
+            if wasOn { return false }
+            guard !state.closed else { return nil }
             guard !state.switches.contains(attribute) else { return false }
             state.switches.append(attribute)
             return true
         }
+        guard let ours = noted else { return false }
         let taken = set()
+        if taken, !wasOn, state.withLock({ $0.closed }) {
+            off()
+            return false
+        }
         if taken, !ours { noteSetOn(attribute, wasOn: wasOn) }
         if !taken, ours { noteOff(attribute) }
         return taken

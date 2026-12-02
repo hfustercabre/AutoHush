@@ -229,6 +229,12 @@ package actor SafariWebAppPlayer: LearningMusicPlayer, MutingMusicPlayer, Fadele
         await queue.run { control.forgetPause() }
     }
 
+    /// Whether it's muted for a pause AutoHush no longer holds (`forgetPause`).
+    package func isMuteForgotten() async -> Bool {
+        let control = control
+        return await queue.run { control.muted?.reason == .forgotten }
+    }
+
     package func play() async throws {
         try await press(from: .paused)
     }

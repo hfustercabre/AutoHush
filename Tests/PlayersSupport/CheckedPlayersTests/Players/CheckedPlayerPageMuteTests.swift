@@ -23,12 +23,15 @@ struct CheckedPlayerPageMuteTests {
         let page: StubPage
         let player: CheckedPlayer
 
-        init() {
+        /// `announcing`: its script announces each change (its notification),
+        /// so its observer reads nothing.
+        init(announcing: Bool = false) {
             page = StubPage(playing: playing)
             let web = page.player(muter: muter)
             let setup = PlayerSetup(bundleID: "com.example.jukebox", name: "Jukebox",
                                     appURL: URL(fileURLWithPath: "/Applications/Jukebox.app"), ways: [.page(.webKit)])
-            player = CheckedPlayer(setup: setup, parts: .init(ways: [script, web], signs: [script, web], page: web),
+            player = CheckedPlayer(setup: setup, parts: .init(ways: [script, web], signs: [script, web],
+                                                              announcing: announcing ? script : nil, page: web),
                                    reports: nil, processIdentifier: { 4242 }, audioRecordingAllowed: { true })
         }
 
@@ -161,5 +164,23 @@ struct CheckedPlayerPageMuteTests {
             #expect(jukebox.page.presses == 0)
         }
         #expect(!jukebox.muter.isMuted)
+    }
+
+    @MainActor
+    @Test("its script announcing each change, its observer reads nothing: its page's mute AutoHush no longer holds (`forgetPause`) is lifted all the same once the ad is over, by its page read about once a second while it lasts, paused for real (V1 of the 2026-12-02 check: no read came, so it played on muted until an app started)")
+    func forgottenMuteLiftedUnderAnnouncingScript() async {
+        let jukebox = Jukebox(announcing: true)
+        let observer = jukebox.player.makeStateObserver { _ in }
+        observer.start()
+        await jukebox.script.setState(.playing) // the ad, read playing over the mute
+        #expect(await jukebox.player.muteIfPlayingAnyway())
+        await jukebox.player.forgetPause()
+
+        await jukebox.adEnds()
+        await TestWait.until(otherwise: { "muted: \(jukebox.muter.isMuted), presses: \(jukebox.page.presses)" }) {
+            !jukebox.muter.isMuted && jukebox.page.presses == 1
+        }
+        #expect(jukebox.page.presses == 1)
+        observer.stop()
     }
 }

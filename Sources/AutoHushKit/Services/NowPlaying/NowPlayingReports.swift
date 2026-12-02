@@ -252,15 +252,8 @@ package final class NowPlayingReports: @unchecked Sendable {
         let kept = lock.withLock { () -> Bool in
             starting = false
             guard streamID == id else { return false }
-            // What came live meanwhile is newer, but only for what it says: a
-            // live line with no state (a client created again) keeps the past's.
-            clients.merge(past) { live, old in
-                var client = live
-                if client.reported == nil { client.reported = old.reported; client.changed = old.changed }
-                if client.name.isEmpty { client.name = old.name }
-                if old.id.count > client.id.count { client.id = old.id }
-                return client
-            }
+            // What came live meanwhile is newer (`merged`).
+            clients.merge(past) { live, old in Self.merged(live, over: old) }
             ready = true
             return true
         }

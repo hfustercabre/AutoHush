@@ -217,8 +217,9 @@ class HostedWindowController: NSWindowController {
     /// macOS's keyboard navigation setting, read at each key (tests set it).
     var fullKeyboardAccess: @MainActor () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
     /// The keys tied to the window: taken before the focused control, as
-    /// Settings' keys are, from when it shows until it closes.
-    private var keysAttachment: WindowKeysAttachment?
+    /// Settings' keys are, from when it shows until it closes (read by the
+    /// tests, which check it stops at the close: D-5 of the 2026-12-02 check).
+    private(set) var keysAttachment: WindowKeysAttachment?
 
     /// The window's keys, as `WindowKeys` takes them (`HighlightKey`, the
     /// menu's and Settings' mapping, and letters typed), not in a sheet nor

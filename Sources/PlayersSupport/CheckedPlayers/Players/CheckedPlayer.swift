@@ -86,6 +86,9 @@ package actor CheckedPlayer: AddedAppPlayer {
     /// way's permission missing while a backup can be pressed, the ways tried
     /// while muted, the presses begun, the panel's last failed play.
     var routing = RoutingState()
+    /// Its page read about once a second while a mute AutoHush no longer
+    /// holds lasts, its script announcing each change (`forgetPause`).
+    var forgottenMuteReading: Task<Void, Never>?
     /// What it reports to Now Playing tells its state where it can be read.
     nonisolated var statesWithoutOwnWay: Bool { reports != nil }
     /// Which control paused and played it last (`PlayerControls`).

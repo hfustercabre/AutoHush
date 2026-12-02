@@ -82,6 +82,25 @@ extension NowPlayingReports {
         clients[pid] = client
     }
 
+    /// A client read live over the one the past had under its pid, by
+    /// `apply`'s rule (D2 of the 2026-12-02 check): another process's, or
+    /// another web app's media process, keeps nothing of the past's; the
+    /// same one is newer only for what it says (a live line with no state,
+    /// a client created again, keeps the past's report and name), its
+    /// longer ID kept. One the past saw removed, live again, keeps nothing
+    /// of its report: the daemon dropped it (N1's clause; R2 of the
+    /// 2026-12-02 fixes' review).
+    static func merged(_ live: Client, over old: Client) -> Client {
+        if process(of: live.id) != process(of: old.id) || (live.id.contains("/") && old.id.contains("/") && live.id != old.id) {
+            return live
+        }
+        var client = live
+        if client.reported == nil, !old.removed || live.removed { client.reported = old.reported; client.changed = old.changed }
+        if client.name.isEmpty { client.name = old.name }
+        if old.id.count > client.id.count { client.id = old.id }
+        return client
+    }
+
     /// The process part of a client's ID: the part before "/" (WebKit's
     /// media process, under the web app's ID), else the whole of it.
     private static func process(of id: String) -> Substring {
