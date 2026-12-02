@@ -6,9 +6,9 @@ extension PlayerSession {
     /// At launch, once the copies of AutoHush opened before this one have
     /// quit: the players they held paused get their monitoring again, then
     /// the chosen player starts, as a start asked for meanwhile would have.
-    func launch(now: Date = Date()) {
+    func launch() {
         hasLaunched = true
-        startHeldPauses(handedOverHeldPlayers(now: now))
+        startHeldPauses(handedOverHeldPlayers(now: now()))
         if player != nil { requestStart(retries: startRetriesAtLaunch) }
         startRetriesAtLaunch = 0
     }
@@ -192,11 +192,11 @@ extension PlayerSession {
     /// volume back first: the task returned ends once that's done; `nil`
     /// when nothing runs. Nothing starts from then on, and a start under way
     /// gives up: a monitoring it made would run on with nothing to stop it.
-    func quit(now: Date = Date()) -> Task<Void, Never>? {
+    func quit() -> Task<Void, Never>? {
         hasQuit = true
         startGeneration += 1
         cancelRetry()
-        handOverPauses(now: now)
+        handOverPauses(now: now())
         let monitoring = self.monitoring
         let player = player
         // Those left with a pause held, which they then end with AutoHush.

@@ -99,17 +99,17 @@ extension PlayerSession {
 
     /// The pause handed over by the AutoHush before this one that monitoring
     /// takes over, if any, held as the hand-over says (a call came into it:
-    /// `PauseHandover.calls`): at most `pauseHandoverMaxAge` before `now`, and
+    /// `PauseHandover.calls`): at most `pauseHandoverMaxAge` before `now()`, and
     /// for the player chosen now: the player may have changed meanwhile
     /// (one that didn't say, from AutoHush 0.8.2 and earlier, counts). Only
     /// the first monitoring asks; it starts after other copies have quit,
     /// so their hand-over is in by then.
-    func takesOverPause(now: Date = Date()) -> PauseHold? {
+    func takesOverPause() -> PauseHold? {
         guard !pauseHandoverChecked else { return nil }
         pauseHandoverChecked = true
         guard let handover = preferences.pauseHandover else { return nil }
         preferences.pauseHandover = nil
-        guard (0...Self.pauseHandoverMaxAge).contains(now.timeIntervalSince(handover.at)) else { return nil }
+        guard (0...Self.pauseHandoverMaxAge).contains(now().timeIntervalSince(handover.at)) else { return nil }
         let chosen = player?.bundleID
         let taken = PauseHold(call: chosen.map(handover.calls.contains) ?? false)
         // Held paused then, and chosen now: its own pause, back.

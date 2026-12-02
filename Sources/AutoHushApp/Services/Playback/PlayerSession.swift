@@ -122,6 +122,8 @@ final class PlayerSession {
     let monitoringMaker: MakeMonitoring
     let locateApp: PlayerOption.Locate
     let retries: Retries
+    /// The time now, for the hand-over's age; tests stand in for it.
+    let now: @MainActor () -> Date
     let logger = AutoHushLogger(category: "PlayerSession")
 
     /// The chosen player's monitoring, while it runs.
@@ -179,7 +181,8 @@ final class PlayerSession {
         settings: MonitoringSettings,
         makeMonitoring: @escaping MakeMonitoring,
         locateApp: @escaping PlayerOption.Locate,
-        retries: Retries = Retries()
+        retries: Retries = Retries(),
+        now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.player = player
         self.players = players
@@ -188,6 +191,7 @@ final class PlayerSession {
         monitoringMaker = makeMonitoring
         self.locateApp = locateApp
         self.retries = retries
+        self.now = now
         state = State(health: player == nil ? nil : .starting)
         heldPauses.onEnded = { [weak self] bundleID in
             guard let self, let left = self.leftPlayers.removeValue(forKey: bundleID) else { return }

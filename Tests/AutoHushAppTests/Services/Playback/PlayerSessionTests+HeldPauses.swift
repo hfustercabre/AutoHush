@@ -85,7 +85,7 @@ extension PlayerSessionTests {
         monitoring.send(.playback(.musicIdle))
         monitoring.send(.holdsPause(true))
         #expect(session.isHoldingPause)
-        session.handOverPauses(now: Date())
+        session.handOverPauses(now: Self.now)
         #expect(bench.preferences.pauseHandover?.holdsChosen == true)
         session.choose(bench.second)
         #expect(!monitoring.isStopped) // kept, running on to end its pause
@@ -256,12 +256,12 @@ extension PlayerSessionTests {
     func pauseHandover() async {
         let bench = Bench()
         // Handed over after launch, as a copy that quits for this one does.
-        bench.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: nil)
+        bench.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-5), player: nil)
         let session = await bench.started()
         #expect(bench.monitorings.made[0].starts.map(\.takingOverPause) == [true])
         #expect(bench.preferences.pauseHandover == nil) // read once
 
-        bench.preferences.pauseHandover = PauseHandover(at: Date(), player: nil)
+        bench.preferences.pauseHandover = PauseHandover(at: Self.now, player: nil)
         session.retry() // only the first monitoring takes one over
         await TestWait.until { bench.monitorings.made.count == 2 }
         await TestWait.until { session.state.health == .ready }
@@ -269,7 +269,7 @@ extension PlayerSessionTests {
 
         let stale = Bench()
         stale.preferences.pauseHandover = PauseHandover(
-            at: Date().addingTimeInterval(-(PlayerSession.pauseHandoverMaxAge + 1)), player: nil
+            at: Self.now.addingTimeInterval(-(PlayerSession.pauseHandoverMaxAge + 1)), player: nil
         )
         _ = await stale.started()
         #expect(stale.monitorings.made[0].starts.map(\.takingOverPause) == [false])
@@ -292,7 +292,7 @@ extension PlayerSessionTests {
         #expect(bench.monitorings.made.isEmpty)
         #expect(await bench.first.verifyCallCount == 0)
 
-        bench.preferences.pauseHandover = PauseHandover(at: Date(), player: Players.first)
+        bench.preferences.pauseHandover = PauseHandover(at: Self.now, player: Players.first)
         session.launch()
         await TestWait.until { session.state.health == .ready }
         #expect(bench.monitorings.made.map(\.bundleID) == [Players.first])
@@ -304,13 +304,13 @@ extension PlayerSessionTests {
     func pauseHandoverForAnotherPlayer() async {
         let other = Bench()
         // The player was changed outside the app meanwhile.
-        other.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: Players.second)
+        other.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-5), player: Players.second)
         _ = await other.started()
         #expect(other.monitorings.made[0].starts.map(\.takingOverPause) == [false])
         #expect(other.preferences.pauseHandover == nil)
 
         let same = Bench()
-        same.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: Players.first)
+        same.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-5), player: Players.first)
         _ = await same.started()
         #expect(same.monitorings.made[0].starts.map(\.takingOverPause) == [true])
     }
@@ -351,7 +351,7 @@ extension PlayerSessionTests {
         // The next one: the chosen player's own pause, and a held one's.
         let next = Bench()
         next.monitorings.findPauses = true
-        next.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: Players.first,
+        next.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-5), player: Players.first,
                                                        held: [Players.second], calls: [Players.first, Players.second])
         let nextSession = await next.started()
         await TestWait.until { next.monitorings.of(Players.second).first?.starts.isEmpty == false }
@@ -364,7 +364,7 @@ extension PlayerSessionTests {
         #expect(next.preferences.pauseHandover?.calls.contains(Players.second) == true)
 
         let noCall = Bench() // 1.4.6 and earlier: no calls said
-        noCall.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: Players.first)
+        noCall.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-5), player: Players.first)
         _ = await noCall.started()
         #expect(noCall.monitorings.made[0].starts.first.map { $0.takingOverPause && !$0.pauseHold.call } == true)
     }
@@ -422,7 +422,7 @@ extension PlayerSessionTests {
     func heldPausesHandedOverOnLaunch() async {
         let bench = Bench()
         bench.monitorings.findPauses = true
-        bench.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: nil,
+        bench.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-5), player: nil,
                                                         holdsChosen: false, held: [Players.second])
         _ = await bench.started()
         await TestWait.until { !bench.monitorings.of(Players.second).isEmpty }
@@ -434,21 +434,21 @@ extension PlayerSessionTests {
 
         let back = Bench()
         back.monitorings.findPauses = true
-        back.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: nil,
+        back.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-5), player: nil,
                                                        holdsChosen: false, held: [Players.first, Players.second])
         _ = await back.started()
         #expect(back.monitorings.of(Players.second).count == 1)
         #expect(back.monitorings.of(Players.first)[0].starts.map(\.takingOverPause) == [true]) // chosen again since: its own pause back
 
         let gone = Bench() // played or quit meanwhile: nothing to end
-        gone.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-5), player: nil,
+        gone.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-5), player: nil,
                                                        holdsChosen: false, held: [Players.second])
         _ = await gone.started()
         await TestWait.until { gone.monitorings.of(Players.second).first?.isStopped == true }
         #expect(gone.monitorings.of(Players.second)[0].isStopped)
 
         let stale = Bench()
-        stale.preferences.pauseHandover = PauseHandover(at: Date().addingTimeInterval(-(PlayerSession.pauseHandoverMaxAge + 1)),
+        stale.preferences.pauseHandover = PauseHandover(at: Self.now.addingTimeInterval(-(PlayerSession.pauseHandoverMaxAge + 1)),
                                                         player: nil, holdsChosen: false, held: [Players.second])
         _ = await stale.started()
         #expect(stale.monitorings.of(Players.second).isEmpty)

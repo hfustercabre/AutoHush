@@ -13,6 +13,11 @@ struct PlayerSessionTests {
     static let settings = MonitoringSettings(autoPause: true, ignored: [], timings: TimingSettings(),
                                              detection: .audioLevels)
 
+    /// The time every bench's session reads (`PlayerSession.now`): fixed, so
+    /// a hand-over stamped from it is as old as its test says, however long
+    /// the run stalls.
+    static let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
     /// In-memory preferences, two stand-in players that may be controlled
     /// (a test refuses it with `setFailVerify`), both installed, and
     /// monitorings that stand in for the engine.
@@ -44,7 +49,8 @@ struct PlayerSessionTests {
                 locateApp: { [weak self] id in
                     self?.installed.contains(id) == true ? URL(fileURLWithPath: "/Applications/\(id).app") : nil
                 },
-                retries: PlayerSession.Retries(permissionInterval: 0.05, delays: 0.02...0.08, startupWait: startupWaits.sleep)
+                retries: PlayerSession.Retries(permissionInterval: 0.05, delays: 0.02...0.08, startupWait: startupWaits.sleep),
+                now: { PlayerSessionTests.now }
             )
         }
 
