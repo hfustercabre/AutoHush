@@ -64,8 +64,8 @@ final class Changes: Sendable {
     /// took the switches, one that would be this tool's isn't set at all, as
     /// nothing would turn it off before the tool ends (K4b-2 of the
     /// 2026-12-02 check: the main thread went on setting them while a stop
-    /// on another thread waited up to 10 s); one found on still is, as the
-    /// stop sets it back on too. A stop that takes the switches while
+    /// on another thread waited up to 10 s); one found on still is: on is
+    /// how the tool leaves it, as it found it. A stop that takes the switches while
     /// `set` runs may put one back before it lands: this tool's (not
     /// `wasOn`) is put back again with `off`, the stop's own way, once set,
     /// and isn't on (R6 of the 2026-12-02 fixes' review).

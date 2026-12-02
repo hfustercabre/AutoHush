@@ -58,7 +58,16 @@ extension PlaybackArbiter {
                 // The output gone: its pause tried once more uncovered (every
                 // backup) before the tap is lifted, as one playing is paused then
                 // (`handleOutputDisconnected`'s `pauseNow`; K1-1 of 11-11).
-                if outputGone { await pauseAsOutputWent() }
+                // Not taken while apps still play: its pause failed, "Couldn't
+                // pause" with Try Again, as when it can't be muted (C-1 of
+                // 1.4.9's review, the user: "Fix it first"); taken, an earlier
+                // failure is over (R1). Not while asleep: a sleep clears it (R2).
+                if outputGone {
+                    let failed = await pauseAsOutputWent()
+                    if !isAsleep, !isShutDown {
+                        pauseFailure = autoPauseEnabled && !activeSources.isEmpty ? failed : nil
+                    }
+                }
                 await playerMute.unmute()
                 return true
             }
@@ -211,15 +220,19 @@ extension PlaybackArbiter {
     /// 11-19 and 11-11). Unchecked, so shown as it reads afterwards: one
     /// that went through without taking plays on (R3 of 1.4.4's fixes'
     /// review; muted, as one not muted, S-3 of the 2026-12-02 check).
-    /// Refused, it plays on, shown as before.
-    func pauseAsOutputWent() async {
-        guard await pauseForReal(uncovered: true) == nil else { return }
+    /// Refused, it plays on, shown as before. Either way the failure is
+    /// returned: `nil` once paused.
+    @discardableResult
+    func pauseAsOutputWent() async -> MusicPlayerError? {
+        if let refused = await pauseForReal(uncovered: true) { return refused }
         if await player.playerState() == .playing {
             playerState = .playing
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public)’s pause by another way didn’t take, and it plays on")
+            return .playerCommandFailed(.pressIgnored)
         } else {
             playerState = .paused
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) paused by another way, and stays paused")
+            return nil
         }
     }
 

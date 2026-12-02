@@ -183,4 +183,25 @@ struct CheckedPlayerPageMuteTests {
         #expect(jukebox.page.presses == 1)
         observer.stop()
     }
+
+    @MainActor
+    @Test("that reading ends once its monitoring stops, its mute released with the ad still on: no page read after it, nothing left running (C-4 of 1.4.9's review)")
+    func forgottenMuteReadingEndsWhenMonitoringStops() async {
+        let jukebox = Jukebox(announcing: true)
+        let observer = jukebox.player.makeStateObserver { _ in }
+        observer.start()
+        await jukebox.script.setState(.playing) // the ad, read playing over the mute
+        #expect(await jukebox.player.muteIfPlayingAnyway())
+        await jukebox.player.forgetPause()
+        #expect(await jukebox.player.forgottenMuteReading != nil)
+
+        observer.stop() // its mute released (`StoppingObserver`)
+        await TestWait.until { !jukebox.muter.isMuted }
+        await TestWait.until { await jukebox.player.forgottenMuteReading == nil }
+        let reads = jukebox.page.reads
+        try? await Task.sleep(for: .seconds(1.5)) // longer than a reading's wait
+        #expect(jukebox.page.reads == reads)
+        #expect(await jukebox.player.forgottenMuteReading == nil)
+        #expect(jukebox.page.presses == 0)
+    }
 }

@@ -10,12 +10,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - **Level the volume** no longer leaves the volume higher on an output that
-  takes a change a moment late, and checks that every channel took it.
+  takes a change a moment late.
 - **When the output goes away** while your player is muted, it shows as
-  paused only once it really is.
-- **A web page muted by AutoHush** has its mute lifted when the output goes
-  away and the pause isn’t kept, and an added app that tells its state has
-  a mute lifted within a second, not at the next pause.
+  paused only once it really is; if it can’t be paused while other apps
+  play, the menu says Couldn’t pause, with Try Again.
+- **A web page muted by AutoHush** when the output goes away has its mute
+  lifted once it’s paused or quiet; for an added app that tells its state,
+  within a second, not at the next pause.
 - **An app that starts while AutoHush retries a pause** now pauses your
   player too.
 - **Add an App’s check:** a switch for assistive tools turned on while the

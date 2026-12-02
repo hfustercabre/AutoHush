@@ -317,6 +317,7 @@ stateDiagram-v2
   FadingIn --> Playing : faded in
   FadingOut --> Muted : the pause fails (muted instead)
   FadingOut --> Failed : the pause fails, and it can’t be muted
+  FadingOut --> Failed : the output goes away during it, and its pause doesn’t take while apps play
   FadingOut --> Playing : it stops first
   FadingOut --> Playing : another player chosen, or AutoHush quits (played again if its pause just took)
   FadingIn --> FadingOut : an app starts again

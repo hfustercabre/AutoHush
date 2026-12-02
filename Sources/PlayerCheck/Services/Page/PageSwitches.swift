@@ -176,7 +176,7 @@ func waitForFullerMode(pid: pid_t) {
         Polling.wait(seconds: seconds, every: 0.25, lookingFirst: false, until: { showsPlayerBar(pid) })
     }
     // On again through `setSwitchOn`, so not once a stop took it (one found on
-    // still, as the stop sets it back on): K4b-2 of the 2026-12-02 check.
+    // still: on is how the tool leaves it): K4b-2 of the 2026-12-02 check.
     func switchAgain() {
         _ = setSwitch(attribute, false, pid: pid)
         _ = setSwitchOn(attribute, wasOn: changes.wasFoundOn(attribute), pid: pid)

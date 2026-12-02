@@ -90,6 +90,8 @@ extension PlaybackArbiterTests {
         #expect(mute.unmuteCount == mute.muteCount) // no mute left standing
         #expect(await arbiter.pausedByUs == false)
         #expect(await arbiter.playerState == (backupsPause ? .paused : .playing)) // shown as it is
+        // Refused again while the viewer plays: "Couldn't pause"; taken, none (C-1, R1 of 1.4.9's review).
+        #expect(await arbiter.pauseFailure == (backupsPause ? nil : .playerCommandFailed(.pressFailed)))
     }
 
     @Test("a pause fading out as the output goes away, refused after the last app stopped, is tried once more uncovered (every backup): taken, it's paused; refused, it plays on at the user's volume (diff-kit-1)",
@@ -117,6 +119,7 @@ extension PlaybackArbiterTests {
         #expect(await arbiter.pausedByUs == false) // the user's: nothing resumes it
         #expect(await player.playCallCount == 0)
         #expect(await player.volumeLevel == 60)
+        #expect(await arbiter.pauseFailure == nil) // no app left: nothing to say
     }
 
     @Test("that retry going through without taking (the player plays on, no error) is shown as playing, not paused (R3 of 1.4.4's fixes' diff review)")
@@ -139,10 +142,12 @@ extension PlaybackArbiterTests {
         #expect(await player.state == .playing)
         #expect(await arbiter.playerState == .playing) // shown as it is
         #expect(await arbiter.pausedByUs == false)
+        #expect(await arbiter.pauseFailure == nil) // no app left: nothing to say
     }
 
-    @Test("muted in place of a pause refused as the output goes away, its uncovered retry going through without taking is shown as playing, not paused, as the retry with no app left is (S-3 of the 2026-12-02 check)")
-    func ignoredRetryWhileMutedShownPlaying() async {
+    @Test("muted in place of a pause refused as the output goes away, its uncovered retry going through without taking is shown as playing, not paused, as the retry with no app left is (S-3 of the 2026-12-02 check), and, the viewer still playing, its pause failed (C-1 of 1.4.9's review); the viewer stopping meanwhile, nothing failed (R1)",
+          arguments: [false, true])
+    func ignoredRetryWhileMutedShownPlaying(viewerStops: Bool) async {
         let player = MockMusicPlayer(state: .playing)
         await player.setVolumeLevel(60)
         await player.setIgnoredPresses(1000) // each pause goes through, none takes
@@ -151,16 +156,24 @@ extension PlaybackArbiterTests {
         configuration.pausesOnOutputDisconnect = true
         let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
                                       fadeSleep: { _ in await steps.step() }, playerMute: mute)
+        if viewerStops {
+            mute.whileMuting = { await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: false) }
+        }
         await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: true) // its pause runs on its own
         await TestWait.until { await steps.count == 2 }
-        await arbiter.handleOutputDisconnected() // the viewer plays on: muted in place of the pause
+        await arbiter.handleOutputDisconnected() // muted in place of the pause
         await steps.letGo(2)
         await arbiter.waitUntilIdle()
         #expect(mute.muteCount == 1)
         #expect(await player.uncoveredPauses == 1) // the retry before the tap is lifted
+        guard !viewerStops else {
+            #expect(await arbiter.pauseFailure == nil) // no app left: nothing to say
+            return
+        }
         #expect(await player.state == .playing)
         #expect(await arbiter.playerState == .playing) // shown as it is
         #expect(await arbiter.pausedByUs == false)
+        #expect(await arbiter.pauseFailure == .playerCommandFailed(.pressIgnored)) // "Couldn't pause", with Try Again
     }
 
     @Test("an app starting while the pause refused with no app left is tried once more uncovered gets the music paused (here muted, its pause refused again), not left playing over it (C-3 of 1.4.4's review)")
@@ -281,6 +294,37 @@ extension PlaybackArbiterTests {
         #expect(log.contains("mute"))
         #expect(log.firstIndex(of: "forgetPause") ?? -1 > log.firstIndex(of: "mute") ?? .max)
         #expect(await arbiter.pausedByUs == false)
+    }
+
+    @Test("that page mute made as the Mac falls asleep is told its pause is forgotten once the Mac wakes, not while it sleeps (C-4 of 1.4.9's review)")
+    func disconnectDuringFadeOutForgetsPageMuteAfterSleep() async {
+        let player = MockMusicPlayer(state: .playing)
+        await player.setVolumeLevel(60)
+        let steps = FadeSteps(holdingAt: 2)
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let muting = MockMutingMusicPlayer(player)
+        let arbiter = PlaybackArbiter(player: muting, configuration: configuration,
+                                      debounceScheduler: ManualDebounceScheduler(), fadeSleep: { _ in await steps.step() })
+        let slept = Locked(false)
+        await muting.setBeforeMute { // the Mac falls asleep as the page mutes itself
+            guard !slept.withLock({ was in defer { was = true }; return was }) else { return }
+            await arbiter.setAsleep(true)
+        }
+        await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: true) // its pause runs on its own
+        await TestWait.until { await steps.count == 2 }
+        // An ad starts: its button reads "Play" while it's heard.
+        await player.overrideState(.paused)
+        await player.setPlaysAnyway(true)
+        await arbiter.handleOutputDisconnected()
+        await steps.letGo(2)
+        await arbiter.waitUntilIdle()
+        #expect(slept.value)
+        #expect(await player.commandLog.contains("mute"))
+        #expect(await !player.commandLog.contains("forgetPause")) // it can't act while the Mac sleeps
+        await arbiter.setAsleep(false)
+        await arbiter.waitUntilIdle()
+        #expect(await player.commandLog.filter { $0 == "forgetPause" }.count == 1)
     }
 
     @Test("music playing with the Mac's volume lowered (Level the volume) leaves it lowered as the output goes away: nothing raises it")
