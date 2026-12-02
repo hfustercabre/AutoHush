@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import PlayerCheck
 import AutoHushTestSupport
@@ -122,5 +123,42 @@ struct ChangesTests {
         }
         #expect(Set(changes.switchesOn) == Set(names))
         #expect(changes.switchesOn.count == names.count)
+    }
+
+    @Test("a stop waits for a switch being set on another thread, which puts it back once set, before the tool ends; not past its time limit, nor for one found on (C-3 of 1.4.9's review)")
+    func stopWaitsForSet() {
+        let changes = Changes()
+        #expect(changes.waitForSets(timeout: 0))
+        let entered = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+        let offs = OSAllocatedUnfairLock(initialState: [String]())
+        Thread.detachNewThread {
+            _ = changes.setOn("AXManualAccessibility", by: { entered.signal(); release.wait(); return true },
+                              off: { offs.withLock { $0.append("AXManualAccessibility") } })
+            done.signal()
+        }
+        entered.wait()
+        // The stop takes the switch while its set is under way.
+        #expect(changes.takeSwitchesOn() == ["AXManualAccessibility"])
+        #expect(!changes.waitForSets(timeout: 0.05))
+        release.signal()
+        #expect(changes.waitForSets(timeout: 5))
+        #expect(offs.withLock { $0 } == ["AXManualAccessibility"])
+        done.wait()
+
+        // Found on: on is how the tool leaves it, nothing to wait for.
+        let found = Changes()
+        let foundEntered = DispatchSemaphore(value: 0)
+        let foundRelease = DispatchSemaphore(value: 0)
+        let foundDone = DispatchSemaphore(value: 0)
+        Thread.detachNewThread {
+            _ = found.setOn("AXEnhancedUserInterface", wasOn: true, by: { foundEntered.signal(); foundRelease.wait(); return true }, off: {})
+            foundDone.signal()
+        }
+        foundEntered.wait()
+        #expect(found.waitForSets(timeout: 0))
+        foundRelease.signal()
+        foundDone.wait()
     }
 }

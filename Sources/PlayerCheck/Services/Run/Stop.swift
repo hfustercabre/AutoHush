@@ -51,6 +51,9 @@ func bringForward(_ url: URL) {
     _ = ToolRun(URL(fileURLWithPath: "/usr/bin/open"), [url.path], timeout: bringForwardTimeout).runBlocking()
 }
 let bringForwardTimeout: TimeInterval = 10
+/// How long a stop waits for a switch being set on, then put back: four
+/// calls to the app (set, read back, set off, read back) of 1 s each at most.
+let switchSetTimeout: TimeInterval = 4
 
 // MARK: - Stopping
 
@@ -74,10 +77,16 @@ func requestStop() -> Bool {
 /// Puts back what any thread may put back, then ends at once: `_exit`, as
 /// `exit` could wait on the main thread's locks (stdout) from the stop's
 /// thread. The window, when away, is put back first by `stopIfRequested`.
+/// A switch the main thread is setting on meanwhile is put back by that
+/// thread once set; the stop waits for it (`switchSetTimeout`; C-3 of
+/// 1.4.9's review: it ended first, leaving the switch on).
 func stopNow(_ code: Int32) -> Never {
     log("(stopped)")
     inputBlock.end()
     switchesBackOff()
+    if !changes.waitForSets(timeout: switchSetTimeout) {
+        log("(a switch being set didn't finish within \(Int(switchSetTimeout)) s of the stop)")
+    }
     if let front = changes.frontToRestore { bringForward(front) }
     // Now Playing, when a press shows it meanwhile (the user hid it).
     NowPlayingSetting.restoreIfLeft(defaults: nowPlayingRecord)

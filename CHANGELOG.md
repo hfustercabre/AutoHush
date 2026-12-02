@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Add an App’s check:** stopped just as it turns on a switch for assistive
+  tools, it waits to turn it off again before it ends.
+
 ## [1.4.9] — 2026-12-02
 
 ### Fixed

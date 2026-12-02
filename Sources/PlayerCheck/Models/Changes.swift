@@ -17,6 +17,9 @@ final class Changes: Sendable {
         var pid: pid_t = 0
         /// The stop (or the end) took the switches (`takeSwitchesOn`).
         var closed = false
+        /// This tool's switches being set on now (`setOn`), put back first
+        /// when a stop took them meanwhile (`waitForSets`).
+        var setting = 0
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
@@ -68,16 +71,19 @@ final class Changes: Sendable {
     /// how the tool leaves it, as it found it. A stop that takes the switches while
     /// `set` runs may put one back before it lands: this tool's (not
     /// `wasOn`) is put back again with `off`, the stop's own way, once set,
-    /// and isn't on (R6 of the 2026-12-02 fixes' review).
+    /// and isn't on (R6 of the 2026-12-02 fixes' review); the stop waits for
+    /// that (`waitForSets`) before the tool ends (C-3 of 1.4.9's review).
     func setOn(_ attribute: String, wasOn: Bool = false, by set: () -> Bool, off: () -> Void) -> Bool {
         let noted: Bool? = state.withLock { state in
             if wasOn { return false }
             guard !state.closed else { return nil }
+            state.setting += 1
             guard !state.switches.contains(attribute) else { return false }
             state.switches.append(attribute)
             return true
         }
         guard let ours = noted else { return false }
+        defer { if !wasOn { state.withLock { $0.setting -= 1 } } }
         let taken = set()
         if taken, !wasOn, state.withLock({ $0.closed }) {
             off()
@@ -86,6 +92,19 @@ final class Changes: Sendable {
         if taken, !ours { noteSetOn(attribute, wasOn: wasOn) }
         if !taken, ours { noteOff(attribute) }
         return taken
+    }
+    /// Waits, for `timeout` at most, until no switch of this tool's is being
+    /// set on (`setOn`), so one that lands after the stop took the switches
+    /// is put back before the tool ends; whether none was left. Called by
+    /// the stop after it took them: no new set begins then.
+    @discardableResult
+    func waitForSets(timeout: TimeInterval, every pause: TimeInterval = 0.01) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while state.withLock({ $0.setting > 0 }) {
+            guard Date() < end else { return false }
+            Thread.sleep(forTimeInterval: pause)
+        }
+        return true
     }
     func wasFoundOn(_ attribute: String) -> Bool { state.withLock { $0.keptOn.contains(attribute) } }
     /// The app to bring back to the front, while another was brought forward.
