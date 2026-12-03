@@ -123,4 +123,24 @@ struct ToolRunTests {
         #expect(ended.result == ToolRun.Result(status: 5))
         #expect(tidy.lines.value == ["started", "tidied"])
     }
+
+    @Test("Stop with a time limit kills one still running once it's up, not one that ended by then (K4b-3 (a) of the 2026-12-02 check)")
+    func stopKilling() async throws {
+        let stubborn = Lines()
+        let hung = try stubborn.start(shell("trap '' TERM; echo started; exec sleep 10"))
+        await TestWait.until { !stubborn.lines.value.isEmpty }
+        let started = Date()
+        hung.stop(killingAfter: 0.3)
+        let killed = try #require(await stubborn.waitForEnd())
+        #expect(killed.result.bySignal && killed.result.status == SIGKILL && !hung.isRunning)
+        #expect(Date().timeIntervalSince(started) >= 0.3)
+
+        // Ended by the stop in time: as without a limit.
+        let plain = Lines()
+        let running = try plain.start(shell("echo started; exec sleep 10"))
+        await TestWait.until { !plain.lines.value.isEmpty }
+        running.stop(killingAfter: 0.3)
+        let stopped = try #require(await plain.waitForEnd())
+        #expect(stopped.result.bySignal && stopped.result.status == SIGTERM)
+    }
 }

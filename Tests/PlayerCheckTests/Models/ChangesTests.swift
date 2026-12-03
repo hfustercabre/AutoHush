@@ -63,6 +63,41 @@ struct ChangesTests {
         #expect(changes.switchesOn == ["AXManualAccessibility"])
     }
 
+    @Test("a switch of this tool's that said it didn't take is put back all the same, after those taken, as it may have taken; not once taken later, or put back; nor one on before; set after the stop took the switches, it's put back at once; read on later, it's found on and left on (the C-3 fix's diff review; R2-3)")
+    func refusedPutBack() {
+        let changes = Changes()
+        #expect(!changes.setOn("AXEnhancedUserInterface") { false } off: {})
+        #expect(changes.switchesOn.isEmpty && changes.refusedOn == ["AXEnhancedUserInterface"])
+        #expect(!changes.setOn("AXManualAccessibility", wasOn: true) { false } off: {})
+        #expect(changes.refusedOn == ["AXEnhancedUserInterface"])
+        #expect(changes.setOn("AXManualAccessibility") { true } off: {})
+        #expect(changes.takeSwitchesOn() == ["AXManualAccessibility", "AXEnhancedUserInterface"])
+        #expect(changes.refusedOn.isEmpty)
+
+        let takenLater = Changes()
+        _ = takenLater.setOn("AXEnhancedUserInterface") { false } off: {}
+        #expect(takenLater.setOn("AXEnhancedUserInterface") { true } off: {})
+        #expect(takenLater.refusedOn.isEmpty && takenLater.takeSwitchesOn() == ["AXEnhancedUserInterface"])
+        let putBack = Changes()
+        _ = putBack.setOn("AXEnhancedUserInterface") { false } off: {}
+        putBack.noteOff("AXEnhancedUserInterface")
+        #expect(putBack.takeSwitchesOn().isEmpty)
+
+        // Read on later: found on, as VoiceOver may have turned it on, so left on.
+        for found in [true, false] {
+            let late = Changes()
+            _ = late.setOn("AXEnhancedUserInterface") { false } off: {}
+            if found { late.foundOn("AXEnhancedUserInterface") } else { late.noteSetOn("AXEnhancedUserInterface", wasOn: true) }
+            #expect(late.switchesOn.isEmpty && late.wasFoundOn("AXEnhancedUserInterface"))
+            #expect(late.refusedOn.isEmpty && late.takeSwitchesOn().isEmpty)
+        }
+
+        let stopped = Changes()
+        var offs = 0
+        #expect(!stopped.setOn("AXEnhancedUserInterface") { _ = stopped.takeSwitchesOn(); return false } off: { offs += 1 })
+        #expect(offs == 1 && stopped.refusedOn.isEmpty)
+    }
+
     @Test("a stop that takes the switches while one is being set puts it back; it isn't noted again after (K4b-2 of 11-27); the set landing after the stop's off, it's turned off again, as the stop turns it off, noted already or not; one found on isn't (R6 of the 2026-12-02 fixes' review)")
     func stopWhileSetting() {
         let changes = Changes()

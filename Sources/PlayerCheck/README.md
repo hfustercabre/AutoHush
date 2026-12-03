@@ -339,8 +339,10 @@ move, from the first trial on, the check finishes the step under way (a
 trial plays the app again first; a move; the page read; a wait ends at
 once), then puts the window back and stops; before anything moved, it
 stops at once. A step that hasn't ended a minute after the stop isn't
-waited for any longer: it stops then. Either way the switches it turned on are set back
-(one turned on while it stops is turned off again),
+waited for any longer: it stops then (AutoHush ends a check still running
+90 s after its Stop). Either way the switches it turned on are set back
+(one turned on while it stops is turned off again, and one the app said it
+refused is set off all the same),
 the app that was in front comes back, and a Now Playing shown for a press
 is hidden again.
 

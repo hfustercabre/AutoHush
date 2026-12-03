@@ -71,9 +71,27 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
     }
     private var _landsAfterReads = 0
     private var _lateSet: (scalars: [AudioObjectPropertyElement: Float], readsLeft: Int)?
+    /// Channels of a set in dB that land that many reads late, the others
+    /// at once: a driver applying its channels apart (N1 of the 2026-12-02
+    /// fixes' review).
+    package var decibelSetChannelsLandAfterReads: [AudioObjectPropertyElement: Int] {
+        get { lock.withLock { _channelsLandAfterReads } }
+        set { lock.withLock { _channelsLandAfterReads = newValue } }
+    }
+    private var _channelsLandAfterReads: [AudioObjectPropertyElement: Int] = [:]
+    private var _lateChannels: [AudioObjectPropertyElement: (scalar: Float, readsLeft: Int)] = [:]
 
     /// A read made: a late set lands once its reads are made. Under `lock`.
     private func landLateSet() {
+        for (element, late) in _lateChannels {
+            guard late.readsLeft <= 1 else {
+                _lateChannels[element]?.readsLeft -= 1
+                continue
+            }
+            _lateChannels[element] = nil
+            _scalars?[element] = late.scalar
+            _sets.append([element: late.scalar])
+        }
         guard var late = _lateSet else { return }
         late.readsLeft -= 1
         guard late.readsLeft <= 0 else {
@@ -171,6 +189,12 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
             _lateSet = (scalars, _landsAfterReads)
             return true
         }
-        return late || store(scalars)
+        let laterChannels = lock.withLock { () -> [AudioObjectPropertyElement: Float] in
+            guard !late, _scalars != nil, takesSets else { return [:] }
+            let later = scalars.filter { _channelsLandAfterReads[$0.key] != nil }
+            for (element, scalar) in later { _lateChannels[element] = (scalar, _channelsLandAfterReads[element] ?? 0) }
+            return later
+        }
+        return late || store(scalars.filter { laterChannels[$0.key] == nil })
     }
 }

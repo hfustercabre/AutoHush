@@ -309,6 +309,17 @@ final class SystemVolumeLevelerTests {
         #expect(volume.sets.count == sets)
     }
 
+    @Test("a dB set whose channels land more than a read apart is read again until every channel set has moved: lowered to the bottom, each is raised back to the lowest volume-key step (N1 of the 2026-12-02 fixes' review)")
+    func decibelsChannelsLandingApart() throws {
+        let volume = MockSystemVolume([1: -86.4, 2: -86.4], lowest: -96) // 10 %
+        volume.translates = false
+        volume.decibelsSetTo = { _ in 0 } // -6 dB takes both to the bottom
+        volume.decibelSetChannelsLandAfterReads = [2: 2] // the second lands 2 reads later
+        leveler(volume).lower(by: -6)
+        let scalars = try #require(volume.scalars)
+        #expect(scalars.values.allSatisfy { abs($0 - SystemVolumeLeveler.lowestStep) < 0.001 })
+    }
+
     @Test("an output with neither a translation nor a dB reading is left alone")
     func noTranslationNoDecibels() {
         let volume = MockSystemVolume([0: -10], lowest: -64)

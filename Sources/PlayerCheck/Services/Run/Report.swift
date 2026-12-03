@@ -216,11 +216,12 @@ func wayTitle(_ key: Way) -> String { CheckReportLine.wayTitle(key) }
     }
 }
 
-/// The switches this tool turned on, set back as they were.
+/// The switches this tool turned on, set back as they were; those that
+/// said they didn't take too, unsaid (`Changes.refusedOn`).
 @MainActor func reportSwitchesBack() {
     let turnedOn = changes.switchesOn
-    guard !turnedOn.isEmpty else { return }
     let stuck = switchesBackOff()
+    guard !turnedOn.isEmpty else { return }
     say()
     for attribute in turnedOn {
         say(switchBackLine(attribute, foundOn: changes.wasFoundOn(attribute), stuck: stuck.contains(attribute)))

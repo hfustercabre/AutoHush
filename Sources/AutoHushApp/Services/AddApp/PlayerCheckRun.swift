@@ -22,12 +22,19 @@ final class PlayerCheckRun {
     }
 
     /// Stops it: it plays the app again if a test paused it, and puts its
-    /// window and switches back, first.
+    /// window and switches back, first. One still running `killAfterStop`
+    /// later is killed, shown as stopped all the same (K4b-3 (a) of the
+    /// 2026-12-02 check, the user's pick).
     func stop() {
         guard let running, running.isRunning else { return }
         stopped = true
-        running.stop()
+        running.stop(killingAfter: Self.killAfterStop)
     }
+
+    /// The helper ends itself at most `StopState.deadline` (60 s) after a
+    /// stop it held back, then puts things back (about 20 s at most): it's
+    /// killed only once that's long past.
+    static let killAfterStop: TimeInterval = 90
 
     /// How it ended, once it has.
     func waitForEnd() async -> PlayerCheckEnd {

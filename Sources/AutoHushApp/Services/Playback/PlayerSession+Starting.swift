@@ -102,11 +102,12 @@ extension PlayerSession {
                                               asleep: isAsleep)
         // The pause is held by the new monitoring now, or by none it could
         // make: the one that held it lets go, handing it over only to one
-        // that runs on: still the chosen player's, or kept for its pause as
-        // another was chosen meanwhile (not stopped by a newer start, sleep
-        // or a quit).
+        // that runs on: still the chosen player's, kept for its pause as
+        // another was chosen meanwhile, or parked as the same was chosen
+        // again (L1 of the F1 fix's review; not stopped by a newer start,
+        // sleep or a quit).
         if let takeBack {
-            let runsOn = self.monitoring === monitoring || heldPauses.keeps(monitoring)
+            let runsOn = self.monitoring === monitoring || heldPauses.keeps(monitoring) || heldPauses.parks(monitoring)
             heldPauses.handOver(takeBack, tookOver: tookOver && runsOn, to: player)
         }
         guard generation == startGeneration else { return }

@@ -159,7 +159,7 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
         // to 41.7 %, the other's of 64 took 50 % to 40.6 %),
         // so a reading that's too low can't take it far past "Lower by at
         // most" (F1 of the fallback's review, C-1 of 1.4.6's).
-        var after = settledScalars(of: device, before: scalars).filter { scalars[$0.key] != nil }
+        var after = settledScalars(of: device, before: scalars, lowering: Set(targets.keys)).filter { scalars[$0.key] != nil }
         let span = max(1, max(current.lowest, current.highest) - current.lowest)
         // Never more than half its scale, whatever its range says (a range
         // that's broken or narrow; L1 of 1.4.6's fixes' review).
@@ -220,24 +220,28 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
     /// The output's volume read again once it holds: a driver can take a
     /// set in dB a moment after it's read again, so it's read a short wait
     /// apart until two reads agree, at most `settleReads` times (F2 of the
-    /// 2026-12-02 check). Two that still read as it was `before` the set
-    /// aren't taken for it while reads are left: a driver that applies it
-    /// at the 3rd or 4th read is caught too (R1 of the 2026-12-02 fixes'
-    /// review). One slower than every read isn't: its set is taken for one
-    /// that didn't go down, the volume put back, and its late set may land
-    /// over that put-back (a known limit). Blocks its caller, the arbiter
+    /// 2026-12-02 check). Two in which a control set (`lowering`) still
+    /// reads as it was `before` aren't taken for it while reads are left: a
+    /// driver that applies it at the 3rd or 4th read is caught too (R1 of
+    /// the 2026-12-02 fixes' review), and so is one that applies its
+    /// channels more than a wait apart (N1 of that review). One slower than
+    /// every read isn't: its set is taken for one that didn't go down, the
+    /// volume put back, and its late set may land over that put-back (a
+    /// known limit). Blocks its caller, the arbiter
     /// (on this dB path only, at most once per pause), for 30–90 ms
     /// (`settleWait` between reads) while `lock` is held (R3 of that
     /// review). Under `lock`.
-    private func settledScalars(of device: AudioObjectID,
-                                before: [AudioObjectPropertyElement: Float]) -> [AudioObjectPropertyElement: Float] {
+    private func settledScalars(of device: AudioObjectID, before: [AudioObjectPropertyElement: Float],
+                                lowering: Set<AudioObjectPropertyElement>) -> [AudioObjectPropertyElement: Float] {
         var last = volume.volume(of: device)?.scalars ?? [:]
         for _ in 1..<Self.settleReads {
             sleep(Self.settleWait)
             let now = volume.volume(of: device)?.scalars ?? [:]
             let agree = now.keys == last.keys && now.allSatisfy { element, value in abs(value - (last[element] ?? value)) <= 0.001 }
-            let asBefore = before.allSatisfy { element, value in now[element].map { abs($0 - value) <= 0.001 } ?? false }
-            if agree, !asBefore { return now }
+            let anyAsBefore = before.contains { element, value in
+                lowering.contains(element) && now[element].map { abs($0 - value) <= 0.001 } == true
+            }
+            if agree, !anyAsBefore { return now }
             last = now
         }
         return last

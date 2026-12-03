@@ -97,7 +97,8 @@ extension PlayerSessionTests {
     /// a pause taken over is shown before the apps are counted
     /// (`PlaybackArbiter.mapPlaybackState`), so a player chosen then keeps
     /// the monitoring that took it (N3 of 11-27). Otherwise that one isn't
-    /// kept, and the pause is dropped, its mutes lifted (R5).
+    /// kept, and the one that held the pause holds it again
+    /// (`otherChosenWhileTakingBack`).
     @MainActor
     @Test("another player chosen, resumes held, as the monitoring taking a pause back has just taken it over: that one, kept for its pause, still has it handed over (R2 of 11-27)")
     func otherChosenAsPauseTakenBack() async {
@@ -118,6 +119,26 @@ extension PlayerSessionTests {
         let takenBack = bench.monitorings.of(Players.first)[1]
         #expect(!takenBack.isStopped) // runs on to end its pause
         #expect(held.handOverStops == 1 && held.stops == 0)
+    }
+
+    @MainActor
+    @Test("the same player chosen again as the monitoring taking its pause back has just taken it over: that one, parked for the next start, still has it handed over (L1 of the F1 fix's review)")
+    func sameChosenAsPauseTakenBack() async {
+        let bench = Bench()
+        bench.monitorings.findPauses = true
+        let session = await bench.holdingFirst()
+        let held = bench.monitorings.of(Players.first)[0]
+        session.holdResumes(true)
+        bench.monitorings.whileStarting = { [weak session, bench] monitoring in
+            guard monitoring.bundleID == Players.first, bench.monitorings.of(Players.first).count == 2 else { return }
+            monitoring.send(.playback(.pausedByMonitor)) // its pause taken over, shown with resumes held
+            session?.choose(bench.first)
+        }
+        session.choose(bench.first)
+        await TestWait.until { bench.monitorings.of(Players.first).count == 3 && session.state.health == .ready }
+        await session.waitUntilIdle()
+        #expect(held.handOverStops == 1 && held.stops == 0)
+        #expect(bench.monitorings.of(Players.first)[1].handOverStops == 1) // and from it to the third
     }
 
     @MainActor
@@ -256,6 +277,30 @@ extension PlayerSessionTests {
         #expect(!held.isStopped && held.handOverStops == 0)
         #expect(session.heldPauses.bundleIDs == [Players.first])
         #expect(bench.monitorings.of(Players.first).count == 1) // the first's start gave up
+        #expect(bench.monitorings.of(Players.second).last?.starts.map(\.takingOverPause) == [false])
+    }
+
+    @MainActor
+    @Test("a player held paused, chosen again, then another player chosen after its access check, while its new monitoring starts: what held its pause holds it again, not stopped by that start's hand-over (F1 of the R5 fix's review)")
+    func otherChosenWhileTakingBack() async {
+        let bench = Bench()
+        let session = await bench.holdingFirst()
+        let held = bench.monitorings.of(Players.first)[0]
+        let starting = ManualSleep()
+        bench.monitorings.whileStarting = { monitoring in
+            guard monitoring.bundleID == Players.first else { return }
+            await starting.sleep(.zero)
+        }
+        session.choose(bench.first) // its new monitoring's start waits
+        await TestWait.until { starting.durations.count == 1 }
+        #expect(session.heldPauses.bundleIDs.isEmpty) // taken back, handed to that start
+        session.choose(bench.second)
+        #expect(session.heldPauses.bundleIDs == [Players.first])
+        starting.timeIsUp()
+        await session.waitUntilIdle()
+        await TestWait.until { session.state.health == .ready }
+        #expect(!held.isStopped && held.handOverStops == 0)
+        #expect(session.heldPauses.bundleIDs == [Players.first])
         #expect(bench.monitorings.of(Players.second).last?.starts.map(\.takingOverPause) == [false])
     }
 

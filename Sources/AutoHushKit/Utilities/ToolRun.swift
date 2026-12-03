@@ -171,9 +171,19 @@ package struct ToolRun: Sendable {
         package var isRunning: Bool { process.isRunning }
 
         /// Asks it to stop (SIGTERM): it may put things back before it ends.
-        package func stop() {
-            if process.isRunning { process.terminate() }
+        /// With `killingAfter`, one still running that long after is killed
+        /// (SIGKILL), so one that hangs while it puts things back doesn't
+        /// run on (K4b-3 (a) of the 2026-12-02 check).
+        package func stop(killingAfter grace: TimeInterval? = nil) {
+            guard process.isRunning else { return }
+            process.terminate()
+            guard let grace else { return }
+            let process = process
+            Self.killing.asyncAfter(deadline: .now() + grace) {
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
         }
+        private static let killing = DispatchQueue(label: "AutoHush.ToolRun.kill")
 
         /// True the first time only: its end is told once.
         fileprivate func tellsEnd() -> Bool {

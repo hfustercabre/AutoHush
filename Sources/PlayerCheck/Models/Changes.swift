@@ -12,6 +12,9 @@ import os
 final class Changes: Sendable {
     private struct State {
         var switches: [String] = []
+        /// Switches this tool set on that answered they didn't take: an app
+        /// may take one all the same (`refusedOn`).
+        var refused: Set<String> = []
         var keptOn: Set<String> = []
         var front: URL?
         var setOnTimes: [String: Date] = [:]
@@ -36,26 +39,45 @@ final class Changes: Sendable {
         state.withLock { if !$0.switches.contains(attribute) { $0.switches.append(attribute) } }
     }
     /// Notes that a switch this tool turned on is off again, or back as it was.
-    func noteOff(_ attribute: String) { state.withLock { $0.switches.removeAll { $0 == attribute } } }
-    /// The switches this tool turned on, no longer noted: to put them back.
+    func noteOff(_ attribute: String) {
+        state.withLock { state in
+            state.switches.removeAll { $0 == attribute }
+            state.refused.remove(attribute)
+        }
+    }
+    /// The switches this tool turned on, no longer noted: to put them back;
+    /// those that said they didn't take too, after them (`refusedOn`).
     /// None is turned on after (`setOn`): nothing would turn it off.
     func takeSwitchesOn() -> [String] {
         state.withLock { state in
-            defer { state.switches = []; state.closed = true }
-            return state.switches
+            defer { state.switches = []; state.refused = []; state.closed = true }
+            return state.switches + state.refused.sorted()
         }
     }
+    /// Switches this tool set on that answered they didn't take, and aren't
+    /// on as far as it knows: put back all the same, unseen, as an app may
+    /// answer an error and yet take one, then read it back as off (the C-3
+    /// fix's diff review, 2026-12-02). Not in `switchesOn`: nothing else
+    /// takes them for on.
+    var refusedOn: Set<String> { state.withLock { $0.refused } }
     /// A switch that was (or may have been) on before this tool turned it
     /// on: a stop sets it back on, not off. Not one this tool turned on
     /// already, which was off (playercheck-1 of 2026-11-19's bug hunt).
+    /// One this tool set on that said it refused, read on later, is found
+    /// on as well: VoiceOver may have turned it on meanwhile, and one found
+    /// on is left on (R2-3 of the refused fix's review).
     func foundOn(_ attribute: String) {
-        state.withLock { if !$0.switches.contains(attribute) { $0.keptOn.insert(attribute) } }
+        state.withLock { state in
+            state.refused.remove(attribute)
+            if !state.switches.contains(attribute) { state.keptOn.insert(attribute) }
+        }
     }
     /// Notes a switch this tool set on, as it read just before: its own (off
     /// at the end) only if it was off; one on already, and not turned on by
     /// this tool, found on and left on (C-6 of 1.4.4's review: VoiceOver's).
     func noteSetOn(_ attribute: String, wasOn: Bool) {
         state.withLock { state in
+            if wasOn { state.refused.remove(attribute) } // as `foundOn`
             guard !state.switches.contains(attribute) else { return }
             if wasOn { state.keptOn.insert(attribute) } else { state.switches.append(attribute) }
         }
@@ -74,6 +96,7 @@ final class Changes: Sendable {
     /// `wasOn`) is put back again with `off`, the stop's own way, once set,
     /// and isn't on (R6 of the 2026-12-02 fixes' review); the stop waits for
     /// that (`waitForSets`) before the tool ends (C-3 of 1.4.9's review).
+    /// One of this tool's refused is put back all the same (`refusedOn`).
     func setOn(_ attribute: String, wasOn: Bool = false, by set: () -> Bool, off: () -> Void) -> Bool {
         let noted: Bool? = state.withLock { state in
             if wasOn { return false }
@@ -81,17 +104,24 @@ final class Changes: Sendable {
             state.setting += 1
             guard !state.switches.contains(attribute) else { return false }
             state.switches.append(attribute)
+            state.refused.remove(attribute)
             return true
         }
         guard let ours = noted else { return false }
         defer { if !wasOn { state.withLock { $0.setting -= 1 } } }
         let taken = set()
-        if taken, !wasOn, state.withLock({ $0.closed }) {
+        // Refused, it may have taken all the same: put back as one taken.
+        if taken || ours, !wasOn, state.withLock({ $0.closed }) {
             off()
             return false
         }
         if taken, !ours { noteSetOn(attribute, wasOn: wasOn) }
-        if !taken, ours { noteOff(attribute) }
+        if !taken, ours {
+            state.withLock { state in
+                state.switches.removeAll { $0 == attribute }
+                state.refused.insert(attribute)
+            }
+        }
         return taken
     }
     /// Waits, for `timeout` at most, until no set is under way (`setOn`,

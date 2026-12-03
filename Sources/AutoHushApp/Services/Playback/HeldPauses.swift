@@ -154,21 +154,25 @@ final class HeldPauses {
     /// Another player chosen while one taken back waits for its start (that
     /// start gives up): what held its pause, parked, holds it again as it did
     /// before, its resumes as `resumesHeld` says, rather than stopped by the
-    /// next start (R5 of 11-27's bug hunt).
+    /// next start (R5 of 11-27's bug hunt). So does one a start took
+    /// already, while its new monitoring starts, whichever player is chosen
+    /// (any choice ends that start), unless that new one holds the pause
+    /// now: kept for it (now or by an earlier choice), it's handed over as
+    /// before (F1 of the R5 fix's review).
     func choose(_ chosen: any MusicPlayer, leaving: (any MusicPlayer)?, current: (any HeldMonitoring)?, token: UUID,
                 holdsPause: Bool, pauseHold: PauseHold = PauseHold(), resumesHeld: Bool = false) -> Bool {
         let bundleID = chosen.bundleID
         var leftRunning = false
+        for (id, back) in handingOver where !(holdsPause && leaving?.bundleID == back.player.bundleID)
+            && !held.contains(where: { $0.bundleID == back.player.bundleID }) {
+            handingOver[id] = nil
+            keepAgain(back, resumesHeld: resumesHeld)
+        }
         if let back = parked, pendingTakeBack != bundleID {
             parked = nil
             pendingTakeBack = nil
             pendingHold = PauseHold()
-            back.monitoring.holdResumes(resumesHeld)
-            keep(back.monitoring, token: back.token, player: back.player, awaitingTakeOver: back.awaitingTakeOver,
-                 pauseHold: back.pauseHold, releasesPlayer: back.releasing != nil)
-            if let autoPauseEnabled { back.monitoring.setAutoPauseEnabled(autoPauseEnabled) }
-            if let ignoredSources { back.monitoring.setIgnoredSources(ignoredSources) }
-            if let configuration { back.monitoring.setConfiguration(Self.own(configuration, for: back.player.bundleID)) }
+            keepAgain(back, resumesHeld: resumesHeld)
         }
         if holdsPause, let current, let leaving, leaving.bundleID != bundleID {
             keep(current, token: token, player: leaving, pauseHold: pauseHold)
@@ -188,6 +192,17 @@ final class HeldPauses {
             leftRunning = current != nil
         }
         return leftRunning
+    }
+
+    /// A parked one, whose take-back no start finished, holds its player's
+    /// pause again as before it was parked, with the settings it missed.
+    private func keepAgain(_ back: Parked, resumesHeld: Bool) {
+        back.monitoring.holdResumes(resumesHeld)
+        keep(back.monitoring, token: back.token, player: back.player, awaitingTakeOver: back.awaitingTakeOver,
+             pauseHold: back.pauseHold, releasesPlayer: back.releasing != nil)
+        if let autoPauseEnabled { back.monitoring.setAutoPauseEnabled(autoPauseEnabled) }
+        if let ignoredSources { back.monitoring.setIgnoredSources(ignoredSources) }
+        if let configuration { back.monitoring.setConfiguration(Self.own(configuration, for: back.player.bundleID)) }
     }
 
     /// `bundleID`'s pause is taken back by its next start, `parking` the
@@ -227,8 +242,9 @@ final class HeldPauses {
     }
 
     /// The start that took `takeBack` is over, `player`'s new monitoring
-    /// running (the chosen one's, or kept here as another was chosen
-    /// meanwhile): the one parked for it stops, handing the pause over when
+    /// running (the chosen one's, kept here as another was chosen
+    /// meanwhile, or parked as the same was chosen again): the one parked
+    /// for it stops, handing the pause over when
     /// the new one took it over on the same player object (`tookOver`), so
     /// a mute of the player's own is that one's now; else as before, its
     /// mutes lifted. Stopped already (sleep, quit): nothing more.
@@ -257,6 +273,13 @@ final class HeldPauses {
     /// Whether `monitoring` is kept here, holding its player's pause.
     func keeps(_ monitoring: any HeldMonitoring) -> Bool {
         held.contains { $0.monitoring === monitoring }
+    }
+
+    /// Whether `monitoring` is parked, its pause to be taken back by the
+    /// next start (its player chosen again as it took the pause over), or
+    /// taken by that start already (R2-1 of the F1 fix's review).
+    func parks(_ monitoring: any HeldMonitoring) -> Bool {
+        allParked.contains { $0.monitoring === monitoring }
     }
 
     /// `player` is let go of once its parked monitoring stops (`Parked.releasing`).

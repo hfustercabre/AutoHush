@@ -411,6 +411,42 @@ struct HeldPausesTests {
         #expect(await older.releases == 1)
     }
 
+    @Test("a held pause taken back, then any player chosen while the start that took it starts its new monitoring: what held it holds it again, that start's hand-over finding nothing; the same player chosen, it's taken back again; the new monitoring holding the pause, kept for it, it's handed over as before, also once that player is chosen again (F1 of the R5 fix's review)")
+    func choiceWhileHandingOver() throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring()
+        let token = UUID()
+        held.keep(old, token: token, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        let takeBack = try #require(held.takesBack("org.example.viewer"))
+        held.setAutoPauseEnabled(false)
+        _ = held.choose(library, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        #expect(held.bundleIDs == ["org.example.viewer"] && old.autoPause == false)
+        held.handOver(takeBack, tookOver: false, to: viewer)
+        #expect(old.stops == 0 && old.handOverStops == 0 && held.bundleIDs == ["org.example.viewer"])
+
+        // The same player chosen again meanwhile: taken back again by the next start.
+        _ = held.choose(viewer, leaving: library, current: nil, token: UUID(), holdsPause: false)
+        let again = try #require(held.takesBack("org.example.viewer"))
+        _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        held.handOver(again, tookOver: false, to: viewer)
+        #expect(old.stops == 0)
+        let third = try #require(held.takesBack("org.example.viewer"))
+        #expect(third.heldBy.map { PlayerSession.isSame($0, viewer) } == true)
+
+        // The new one holds it, kept as another is chosen: handed over to it.
+        let taking = FakeMonitoring()
+        _ = held.choose(library, leaving: viewer, current: taking, token: UUID(), holdsPause: true)
+        #expect(held.keeps(taking))
+        // Chosen again before that start's hand-over: the one holding it
+        // now is taken back, not the one before it.
+        _ = held.choose(viewer, leaving: library, current: nil, token: UUID(), holdsPause: false)
+        #expect(taking.stops == 0 && !held.keeps(old) && held.bundleIDs.isEmpty)
+        held.handOver(third, tookOver: true, to: viewer)
+        #expect(old.handOverStops == 1)
+        #expect(held.takesBack("org.example.viewer")?.heldBy != nil)
+    }
+
     @Test("a parked one kept again takes the settings it missed while parked, and still awaits its take-over as when it was parked; parked, an early report doesn't end it, and found with nothing to take over it stops, nothing taken back (R1, R2 of the R5 fix's review)")
     func keptAgainCatchesUp() async {
         let held = HeldPauses()
