@@ -67,17 +67,15 @@ struct ChangesTests {
     func refusedPutBack() {
         let changes = Changes()
         #expect(!changes.setOn("AXEnhancedUserInterface") { false } off: {})
-        #expect(changes.switchesOn.isEmpty && changes.refusedOn == ["AXEnhancedUserInterface"])
-        #expect(!changes.setOn("AXManualAccessibility", wasOn: true) { false } off: {})
-        #expect(changes.refusedOn == ["AXEnhancedUserInterface"])
+        #expect(changes.switchesOn.isEmpty)
+        #expect(!changes.setOn("AXManualAccessibility", wasOn: true) { false } off: {}) // on before: not noted
         #expect(changes.setOn("AXManualAccessibility") { true } off: {})
         #expect(changes.takeSwitchesOn() == ["AXManualAccessibility", "AXEnhancedUserInterface"])
-        #expect(changes.refusedOn.isEmpty)
 
         let takenLater = Changes()
         _ = takenLater.setOn("AXEnhancedUserInterface") { false } off: {}
         #expect(takenLater.setOn("AXEnhancedUserInterface") { true } off: {})
-        #expect(takenLater.refusedOn.isEmpty && takenLater.takeSwitchesOn() == ["AXEnhancedUserInterface"])
+        #expect(takenLater.takeSwitchesOn() == ["AXEnhancedUserInterface"]) // once
         let putBack = Changes()
         _ = putBack.setOn("AXEnhancedUserInterface") { false } off: {}
         putBack.noteOff("AXEnhancedUserInterface")
@@ -89,13 +87,13 @@ struct ChangesTests {
             _ = late.setOn("AXEnhancedUserInterface") { false } off: {}
             if found { late.foundOn("AXEnhancedUserInterface") } else { late.noteSetOn("AXEnhancedUserInterface", wasOn: true) }
             #expect(late.switchesOn.isEmpty && late.wasFoundOn("AXEnhancedUserInterface"))
-            #expect(late.refusedOn.isEmpty && late.takeSwitchesOn().isEmpty)
+            #expect(late.takeSwitchesOn().isEmpty)
         }
 
         let stopped = Changes()
         var offs = 0
         #expect(!stopped.setOn("AXEnhancedUserInterface") { _ = stopped.takeSwitchesOn(); return false } off: { offs += 1 })
-        #expect(offs == 1 && stopped.refusedOn.isEmpty)
+        #expect(offs == 1 && stopped.takeSwitchesOn().isEmpty) // not noted after
     }
 
     @Test("a stop that takes the switches while one is being set puts it back; it isn't noted again after (K4b-2 of 11-27); the set landing after the stop's off, it's turned off again, as the stop turns it off, noted already or not; one found on isn't (R6 of the 2026-12-02 fixes' review)")

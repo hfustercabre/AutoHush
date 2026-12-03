@@ -217,7 +217,7 @@ func wayTitle(_ key: Way) -> String { CheckReportLine.wayTitle(key) }
 }
 
 /// The switches this tool turned on, set back as they were; those that
-/// said they didn't take too, unsaid (`Changes.refusedOn`).
+/// said they didn't take too, unsaid (`Changes.takeSwitchesOn`).
 @MainActor func reportSwitchesBack() {
     let turnedOn = changes.switchesOn
     let stuck = switchesBackOff()

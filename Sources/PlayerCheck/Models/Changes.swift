@@ -12,8 +12,11 @@ import os
 final class Changes: Sendable {
     private struct State {
         var switches: [String] = []
-        /// Switches this tool set on that answered they didn't take: an app
-        /// may take one all the same (`refusedOn`).
+        /// Switches this tool set on that answered they didn't take, and
+        /// aren't on as far as it knows: put back all the same, unseen, as
+        /// an app may answer an error and yet take one, then read it back
+        /// as off (the C-3 fix's diff review, 2026-12-02). Not in
+        /// `switchesOn`: nothing else takes them for on.
         var refused: Set<String> = []
         var keptOn: Set<String> = []
         var front: URL?
@@ -46,7 +49,7 @@ final class Changes: Sendable {
         }
     }
     /// The switches this tool turned on, no longer noted: to put them back;
-    /// those that said they didn't take too, after them (`refusedOn`).
+    /// those that said they didn't take too, after them (`State.refused`).
     /// None is turned on after (`setOn`): nothing would turn it off.
     func takeSwitchesOn() -> [String] {
         state.withLock { state in
@@ -54,12 +57,6 @@ final class Changes: Sendable {
             return state.switches + state.refused.sorted()
         }
     }
-    /// Switches this tool set on that answered they didn't take, and aren't
-    /// on as far as it knows: put back all the same, unseen, as an app may
-    /// answer an error and yet take one, then read it back as off (the C-3
-    /// fix's diff review, 2026-12-02). Not in `switchesOn`: nothing else
-    /// takes them for on.
-    var refusedOn: Set<String> { state.withLock { $0.refused } }
     /// A switch that was (or may have been) on before this tool turned it
     /// on: a stop sets it back on, not off. Not one this tool turned on
     /// already, which was off (playercheck-1 of 2026-11-19's bug hunt).
@@ -96,7 +93,7 @@ final class Changes: Sendable {
     /// `wasOn`) is put back again with `off`, the stop's own way, once set,
     /// and isn't on (R6 of the 2026-12-02 fixes' review); the stop waits for
     /// that (`waitForSets`) before the tool ends (C-3 of 1.4.9's review).
-    /// One of this tool's refused is put back all the same (`refusedOn`).
+    /// One of this tool's refused is put back all the same (`State.refused`).
     func setOn(_ attribute: String, wasOn: Bool = false, by set: () -> Bool, off: () -> Void) -> Bool {
         let noted: Bool? = state.withLock { state in
             if wasOn { return false }

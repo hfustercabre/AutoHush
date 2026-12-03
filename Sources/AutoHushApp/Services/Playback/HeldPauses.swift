@@ -86,6 +86,11 @@ final class HeldPauses {
         let releasing: (any MusicPlayer)?
         /// Kept to take a handed-over pause over, and not yet (`Held.awaitingTakeOver`).
         var awaitingTakeOver: Bool
+        /// Its pause is over (played, the user's; it found none to take
+        /// over) while a start was taking it, and it hasn't paused its
+        /// player again since: not kept again (`choose`; C-1/R-1 of
+        /// 1.4.11's review).
+        var ended = false
 
         init(_ monitoring: any HeldMonitoring, token: UUID, player: any MusicPlayer, pauseHold: PauseHold,
              chosen: any MusicPlayer, awaitingTakeOver: Bool = false) {
@@ -166,7 +171,8 @@ final class HeldPauses {
         for (id, back) in handingOver where !(holdsPause && leaving?.bundleID == back.player.bundleID)
             && !held.contains(where: { $0.bundleID == back.player.bundleID }) {
             handingOver[id] = nil
-            keepAgain(back, resumesHeld: resumesHeld)
+            // Its pause over meanwhile: it stops, as a parked one would.
+            if back.ended { stopParked(back) } else { keepAgain(back, resumesHeld: resumesHeld) }
         }
         if let back = parked, pendingTakeBack != bundleID {
             parked = nil
@@ -318,14 +324,21 @@ final class HeldPauses {
     /// over, took it over: what it reports from now on counts (G-1 of 11-27).
     func tookOver(_ token: UUID) {
         if parked?.token == token { parked?.awaitingTakeOver = false }
+        if let id = handingOverID(token) { handingOver[id]?.awaitingTakeOver = false }
         guard let index = held.firstIndex(where: { $0.token == token }) else { return }
         held[index].awaitingTakeOver = false
     }
 
     /// The monitoring with `token` found no pause to take over, or its pause
     /// is over: it stops, unless it was stopped already.
-    /// Parked, it found none either: nothing is taken back.
+    /// Parked, it found none either: nothing is taken back. Taken by a
+    /// start, it's marked ended: that start's `handOver`, or `choose`
+    /// first, stops it, unless it pauses its player again meanwhile.
     func drop(_ token: UUID) {
+        if let id = handingOverID(token) {
+            handingOver[id]?.ended = true
+            return
+        }
         if parked?.token == token {
             pendingTakeBack = nil
             endParked()
@@ -346,7 +359,7 @@ final class HeldPauses {
     /// AntiDot learned is the app's, whichever monitoring learned it.
     func takes(_ update: MonitoringStatusUpdate, from token: UUID) -> Bool {
         if parked?.token == token { return takesWhileParked(update) }
-        if handingOver.values.contains(where: { $0.token == token }) { return !Self.isLearned(update) }
+        if let id = handingOverID(token) { return takesWhileHandingOver(id, update) }
         guard let index = held.firstIndex(where: { $0.token == token }) else { return false }
         if held[index].awaitingTakeOver {
             switch update {
@@ -399,8 +412,34 @@ final class HeldPauses {
         return true
     }
 
-    private static func isLearned(_ update: MonitoringStatusUpdate) -> Bool {
-        if case .learnedAssertions = update { true } else { false }
+    /// An update from a monitoring a start took, until its `handOver`:
+    /// followed as a parked one's (`takesWhileParked`), so if another
+    /// player is chosen first it's kept again as it stands, or stopped if
+    /// its pause is over (C-1/R-1 of 1.4.11's review: they were dropped,
+    /// so one the user had played meanwhile was kept as still holding it).
+    private func takesWhileHandingOver(_ id: UUID, _ update: MonitoringStatusUpdate) -> Bool {
+        guard var back = handingOver[id] else { return false }
+        defer { handingOver[id] = back }
+        if back.awaitingTakeOver {
+            switch update {
+            case .holdsPause(true), .playback(.pausedByMonitor): back.awaitingTakeOver = false
+            case .playback, .holdsPause: return true
+            default: break
+            }
+        }
+        switch update {
+        case .pauseHold(let hold): back.pauseHold = hold
+        // Paused again since (another app started; dropped, it found one
+        // after all): it holds a pause again (R-1 of the fix's diff review).
+        case .holdsPause(let holds): back.ended = !holds
+        case .learnedAssertions: return false
+        default: break
+        }
+        return true
+    }
+
+    private func handingOverID(_ token: UUID) -> UUID? {
+        handingOver.first { $0.value.token == token }?.key
     }
 
     /// The monitoring at `index` no longer pauses its player: it stops once

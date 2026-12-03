@@ -9,13 +9,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **A paused player chosen again, then another one quickly** stays paused by
-  AutoHush and resumes once the other apps stop.
+- **Choosing a paused player again, then quickly another**, no longer drops
+  AutoHush’s pause.
 - **Add an App’s check:** a switch for assistive tools that the app said it
   refused is set back off at the end all the same, in case it took. A check
   still running 90 seconds after Stop is ended by AutoHush.
-- **Level the volume:** an output that changes its channels one after another
-  is read again until every channel has changed.
+- **Level the volume** no longer misreads an output that sets its channels a
+  moment apart.
 
 ## [1.4.10] — 2026-12-03
 

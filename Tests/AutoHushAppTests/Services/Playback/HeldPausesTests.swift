@@ -447,6 +447,77 @@ struct HeldPausesTests {
         #expect(held.takesBack("org.example.viewer")?.heldBy != nil)
     }
 
+    @Test("a monitoring a start took is followed until its hand-over: its pause over (played, or dropped), another player chosen stops it rather than keeping it, unless it paused its player again since; how its pause is held, and its take-over, carried when kept again (C-1/R-1 of 1.4.11's review)")
+    func handingOverFollowed() async throws {
+        for ending in ["played", "dropped"] {
+            let held = HeldPauses()
+            let old = FakeMonitoring()
+            let token = UUID()
+            // Dropped: one taking a pause handed over at launch (`startHeldPauses`).
+            held.keep(old, token: token, player: viewer, awaitingTakeOver: ending == "dropped")
+            _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+            let takeBack = try #require(held.takesBack("org.example.viewer"))
+            if ending == "played" { #expect(held.takes(.holdsPause(false), from: token)) } else { held.drop(token) }
+            #expect(old.stops == 0) // its start's hand-over stops it
+            _ = held.choose(library, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+            #expect(old.stops == 1 && held.bundleIDs.isEmpty)
+            held.handOver(takeBack, tookOver: false, to: viewer)
+            #expect(old.stops == 1 && held.isEmpty)
+        }
+
+        // Played, then paused again by it (another app started): kept again.
+        let again = HeldPauses()
+        let pausing = FakeMonitoring()
+        let pausingToken = UUID()
+        again.keep(pausing, token: pausingToken, player: viewer)
+        _ = again.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        _ = try #require(again.takesBack("org.example.viewer"))
+        _ = again.takes(.holdsPause(false), from: pausingToken)
+        _ = again.takes(.holdsPause(true), from: pausingToken)
+        _ = again.choose(library, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        #expect(again.bundleIDs == ["org.example.viewer"] && pausing.stops == 0)
+        // Dropped (it found none to take over), then pausing its player: kept again too.
+        let dropped = HeldPauses()
+        let late = FakeMonitoring()
+        let lateToken = UUID()
+        dropped.keep(late, token: lateToken, player: viewer, awaitingTakeOver: true)
+        _ = dropped.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        _ = try #require(dropped.takesBack("org.example.viewer"))
+        dropped.drop(lateToken)
+        _ = dropped.takes(.playback(.pausedByMonitor), from: lateToken)
+        _ = dropped.takes(.holdsPause(true), from: lateToken)
+        _ = dropped.choose(library, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        #expect(dropped.bundleIDs == ["org.example.viewer"] && late.stops == 0)
+
+        // A call came into its pause meanwhile: kept again as such.
+        let held = HeldPauses()
+        let old = FakeMonitoring()
+        let token = UUID()
+        held.keep(old, token: token, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        _ = try #require(held.takesBack("org.example.viewer"))
+        #expect(held.takes(.pauseHold(PauseHold(call: true)), from: token))
+        #expect(!held.takes(.learnedAssertions("com.example.video", AnnouncedAssertions()), from: token)) // the app's, as before
+        _ = held.choose(library, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        #expect(held.bundleIDsAfterCalls == ["org.example.viewer"] && old.stops == 0)
+
+        // Awaiting a handed-over pause's take-over: early reports don't end
+        // it; took over while handed on, its reports count once kept again.
+        for took in [false, true] {
+            let awaiting = HeldPauses()
+            let handed = FakeMonitoring()
+            let handedToken = UUID()
+            awaiting.keep(handed, token: handedToken, player: viewer, awaitingTakeOver: true)
+            _ = awaiting.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+            _ = try #require(awaiting.takesBack("org.example.viewer"))
+            if took { awaiting.tookOver(handedToken) }
+            _ = awaiting.takes(.holdsPause(false), from: handedToken)
+            _ = awaiting.choose(library, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+            #expect(awaiting.bundleIDs == (took ? [] : ["org.example.viewer"]))
+            #expect(handed.stops == (took ? 1 : 0))
+        }
+    }
+
     @Test("a parked one kept again takes the settings it missed while parked, and still awaits its take-over as when it was parked; parked, an early report doesn't end it, and found with nothing to take over it stops, nothing taken back (R1, R2 of the R5 fix's review)")
     func keptAgainCatchesUp() async {
         let held = HeldPauses()

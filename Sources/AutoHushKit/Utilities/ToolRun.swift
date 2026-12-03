@@ -232,11 +232,8 @@ package struct ToolRun: Sendable {
         if let timeout {
             telling.asyncAfter(deadline: .now() + timeout) {
                 guard running.tellsEnd() else { return }
-                running.stop()
+                running.stop(killingAfter: Self.killGrace)
                 onEnd(Result(status: -1, timedOut: true))
-                telling.asyncAfter(deadline: .now() + Self.killGrace) {
-                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                }
             }
         }
         return running
