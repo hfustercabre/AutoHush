@@ -15,7 +15,7 @@ extension PlayerSession {
     /// see `choose(_:)`.
     func holdPause(for chosen: any MusicPlayer) {
         if heldPauses.choose(chosen, leaving: player, current: monitoring, token: monitoringToken,
-                             holdsPause: holdsChosenPause, pauseHold: state.pauseHold) {
+                             holdsPause: holdsChosenPause, pauseHold: state.pauseHold, resumesHeld: resumesHeld) {
             monitoring = nil // left running by the next start
         }
     }

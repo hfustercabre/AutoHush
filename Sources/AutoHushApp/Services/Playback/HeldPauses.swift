@@ -56,6 +56,10 @@ final class HeldPauses {
         /// by its monitoring's own tap, so while quiet or kept, and a call
         /// in it (C-1 of 1.4.7's review).
         var pauseHold: PauseHold
+        /// Its player object is let go of once it stops (`MusicPlayer.release`):
+        /// parked as another object of its app took its place (`Parked.releasing`),
+        /// then kept again (`choose`).
+        var releasesPlayer = false
 
         var bundleID: String { player.bundleID }
     }
@@ -66,7 +70,8 @@ final class HeldPauses {
     /// pause over (`handOver`): the new hold exists before this one lets
     /// go, so a mute standing for the pause is never lifted between them
     /// (app-services-2, diff-app-1). With no start to take it, it stops as
-    /// before (`endParked`).
+    /// before (`endParked`); another player chosen first, it's kept again
+    /// (`choose`).
     private struct Parked {
         let monitoring: any HeldMonitoring
         /// Its updates come with it: how its mute stands is followed until
@@ -79,14 +84,17 @@ final class HeldPauses {
         /// object of its app took its place (checked again), and it turned
         /// something on in that app.
         let releasing: (any MusicPlayer)?
+        /// Kept to take a handed-over pause over, and not yet (`Held.awaitingTakeOver`).
+        var awaitingTakeOver: Bool
 
         init(_ monitoring: any HeldMonitoring, token: UUID, player: any MusicPlayer, pauseHold: PauseHold,
-             chosen: any MusicPlayer) {
+             chosen: any MusicPlayer, awaitingTakeOver: Bool = false) {
             self.monitoring = monitoring
             self.token = token
             self.player = player
             self.pauseHold = pauseHold
             releasing = player.releasesOnQuit && !PlayerSession.isSame(player, chosen) ? player : nil
+            self.awaitingTakeOver = awaitingTakeOver
         }
     }
 
@@ -116,6 +124,11 @@ final class HeldPauses {
     private var parked: Parked?
     /// Parked monitorings a start took, by its take-back, until its `handOver`.
     private var handingOver: [UUID: Parked] = [:]
+    /// The settings given last, which a parked one, kept again (`choose`),
+    /// takes: they reach only the kept ones (R1 of the R5 fix's review).
+    private var autoPauseEnabled: Bool?
+    private var ignoredSources: Set<String>?
+    private var configuration: AppConfiguration?
     /// A player's held pause is over (not taken back): what it turned on
     /// in its app can go back off (`PlayerSession.releaseLeft`).
     var onEnded: @MainActor (String) -> Void = { _ in }
@@ -138,10 +151,25 @@ final class HeldPauses {
     /// player) or its permission was lost (the same one): the monitoring
     /// that held the pause is parked, left running until the next start has
     /// taken it over (`handOver`), and `true` says so for the current one.
+    /// Another player chosen while one taken back waits for its start (that
+    /// start gives up): what held its pause, parked, holds it again as it did
+    /// before, its resumes as `resumesHeld` says, rather than stopped by the
+    /// next start (R5 of 11-27's bug hunt).
     func choose(_ chosen: any MusicPlayer, leaving: (any MusicPlayer)?, current: (any HeldMonitoring)?, token: UUID,
-                holdsPause: Bool, pauseHold: PauseHold = PauseHold()) -> Bool {
+                holdsPause: Bool, pauseHold: PauseHold = PauseHold(), resumesHeld: Bool = false) -> Bool {
         let bundleID = chosen.bundleID
         var leftRunning = false
+        if let back = parked, pendingTakeBack != bundleID {
+            parked = nil
+            pendingTakeBack = nil
+            pendingHold = PauseHold()
+            back.monitoring.holdResumes(resumesHeld)
+            keep(back.monitoring, token: back.token, player: back.player, awaitingTakeOver: back.awaitingTakeOver,
+                 pauseHold: back.pauseHold, releasesPlayer: back.releasing != nil)
+            if let autoPauseEnabled { back.monitoring.setAutoPauseEnabled(autoPauseEnabled) }
+            if let ignoredSources { back.monitoring.setIgnoredSources(ignoredSources) }
+            if let configuration { back.monitoring.setConfiguration(Self.own(configuration, for: back.player.bundleID)) }
+        }
         if holdsPause, let current, let leaving, leaving.bundleID != bundleID {
             keep(current, token: token, player: leaving, pauseHold: pauseHold)
             leftRunning = true
@@ -149,10 +177,10 @@ final class HeldPauses {
         if let index = held.firstIndex(where: { $0.bundleID == bundleID }) {
             let taken = held.remove(at: index)
             // Its pause ending already (it plays again): nothing to hand over.
-            if taken.isEnding { taken.monitoring.stop() }
+            if taken.isEnding { stopHeld(taken) }
             takeBack(bundleID, parking: taken.isEnding ? nil
                 : Parked(taken.monitoring, token: taken.token, player: taken.player, pauseHold: taken.pauseHold,
-                         chosen: chosen))
+                         chosen: chosen, awaitingTakeOver: taken.awaitingTakeOver))
         } else if holdsPause, let leaving, leaving.bundleID == bundleID {
             takeBack(bundleID, parking: current.map {
                 Parked($0, token: token, player: leaving, pauseHold: pauseHold, chosen: chosen)
@@ -163,9 +191,10 @@ final class HeldPauses {
     }
 
     /// `bundleID`'s pause is taken back by its next start, `parking` the
-    /// monitoring that held it till then, its resumes held: one parked for
-    /// an earlier take-back that no start took stops, as before, unless
-    /// it's this one's, taken back again with nothing new to park.
+    /// monitoring that held it till then, its resumes held: this player's
+    /// own parked one, from an earlier take-back no start took, stops, as
+    /// before, unless it's taken back again with nothing new to park
+    /// (another player's parked one was kept again by `choose`).
     private func takeBack(_ bundleID: String, parking: Parked?) {
         if pendingTakeBack == bundleID, parking == nil { return }
         endParked()
@@ -179,7 +208,8 @@ final class HeldPauses {
     /// over (the player taken back last only), and what held it, for its
     /// `handOver` once it has started. Any start ends the wait, so a pause
     /// is never taken over for a player AutoHush didn't pause: another
-    /// player's start stops what's parked, as before.
+    /// player's start stops what's parked (none is, once another player is
+    /// chosen: `choose` keeps it again).
     func takesBack(_ bundleID: String) -> TakeBack? {
         defer {
             pendingTakeBack = nil
@@ -243,28 +273,44 @@ final class HeldPauses {
     /// none plays (not heard over them), since the menu shows only the
     /// chosen player's.
     func keep(_ monitoring: any HeldMonitoring, token: UUID, player: any MusicPlayer, awaitingTakeOver: Bool = false,
-              pauseHold: PauseHold = PauseHold()) {
+              pauseHold: PauseHold = PauseHold(), releasesPlayer: Bool = false) {
         let bundleID = player.bundleID
-        for replaced in held where replaced.bundleID == bundleID { replaced.monitoring.stop() }
+        for replaced in held where replaced.bundleID == bundleID { stopHeld(replaced) }
         held.removeAll { $0.bundleID == bundleID }
         held.append(Held(token: token, player: player, monitoring: monitoring, awaitingTakeOver: awaitingTakeOver,
-                         pauseHold: pauseHold))
+                         pauseHold: pauseHold, releasesPlayer: releasesPlayer))
         monitoring.setKeptMuteShown(false)
+    }
+
+    /// A kept one stops for good: its player object let go of too, when it's
+    /// to be (`Held.releasesPlayer`).
+    private func stopHeld(_ stopping: Held) {
+        stopping.monitoring.stop()
+        guard stopping.releasesPlayer else { return }
+        let player = stopping.player
+        Task { await player.release() }
     }
 
     /// The monitoring with `token`, started to take a handed-over pause
     /// over, took it over: what it reports from now on counts (G-1 of 11-27).
     func tookOver(_ token: UUID) {
+        if parked?.token == token { parked?.awaitingTakeOver = false }
         guard let index = held.firstIndex(where: { $0.token == token }) else { return }
         held[index].awaitingTakeOver = false
     }
 
     /// The monitoring with `token` found no pause to take over, or its pause
     /// is over: it stops, unless it was stopped already.
+    /// Parked, it found none either: nothing is taken back.
     func drop(_ token: UUID) {
+        if parked?.token == token {
+            pendingTakeBack = nil
+            endParked()
+            return
+        }
         guard let index = held.firstIndex(where: { $0.token == token }) else { return }
         let ended = held.remove(at: index)
-        ended.monitoring.stop()
+        stopHeld(ended)
         onEnded(ended.bundleID)
     }
 
@@ -306,7 +352,16 @@ final class HeldPauses {
     /// muted as it said it doesn't play: only unmuted) isn't made again;
     /// its pause over before a start took it (played, the user's), nothing
     /// is taken back (K1a-5 of 11-27).
+    /// Kept to take a handed-over pause over, what it says before it has
+    /// doesn't count, as for a kept one (`takes`).
     private func takesWhileParked(_ update: MonitoringStatusUpdate) -> Bool {
+        if parked?.awaitingTakeOver == true {
+            switch update {
+            case .holdsPause(true), .playback(.pausedByMonitor): parked?.awaitingTakeOver = false
+            case .playback, .holdsPause: return true
+            default: break
+            }
+        }
         switch update {
         case .pauseHold(let hold):
             parked?.pauseHold = hold
@@ -350,9 +405,13 @@ final class HeldPauses {
     /// paused after calls, Pause for VoiceOver, the fades), so a held pause
     /// ends as the user set meanwhile (K1-7, 2026-11-06).
     func setAutoPauseEnabled(_ enabled: Bool) {
+        autoPauseEnabled = enabled
         held.filter { !$0.isEnding }.forEach { $0.monitoring.setAutoPauseEnabled(enabled) }
     }
-    func setIgnoredSources(_ ids: Set<String>) { held.forEach { $0.monitoring.setIgnoredSources(ids) } }
+    func setIgnoredSources(_ ids: Set<String>) {
+        ignoredSources = ids
+        held.forEach { $0.monitoring.setIgnoredSources(ids) }
+    }
     func setDetectionMethod(_ method: DetectionMethod) {
         held.forEach { $0.monitoring.setDetectionMethod(method) }
         allParked.forEach { $0.monitoring.setDetectionMethod(method) }
@@ -360,11 +419,13 @@ final class HeldPauses {
     /// `configuration`, each for its own player, whose audio never counts as
     /// another app playing.
     func setConfiguration(_ configuration: AppConfiguration) {
-        for each in held {
-            var own = configuration
-            own.musicPlayerBundleID = each.bundleID
-            each.monitoring.setConfiguration(own)
-        }
+        self.configuration = configuration
+        for each in held { each.monitoring.setConfiguration(Self.own(configuration, for: each.bundleID)) }
+    }
+    private static func own(_ configuration: AppConfiguration, for bundleID: String) -> AppConfiguration {
+        var own = configuration
+        own.musicPlayerBundleID = bundleID
+        return own
     }
     /// Held, each keeps its player paused, as the chosen player's
     /// monitoring does (`PlayerSession.holdResumes`). A parked one's stay
@@ -382,7 +443,7 @@ final class HeldPauses {
         handingOver = [:]
         for each in parked { stopParked(each) }
         for each in ended {
-            each.monitoring.stop()
+            stopHeld(each)
             onEnded(each.bundleID)
         }
     }
@@ -397,7 +458,10 @@ final class HeldPauses {
         pendingHold = PauseHold()
         self.parked = nil
         handingOver = [:]
-        for each in stopping { await each.monitoring.stopAndRestoreVolume() }
+        for each in stopping {
+            await each.monitoring.stopAndRestoreVolume()
+            if each.releasesPlayer { await each.player.release() }
+        }
         for each in parked {
             await each.monitoring.stopAndRestoreVolume()
             await each.releasing?.release()

@@ -238,6 +238,28 @@ extension PlayerSessionTests {
     }
 
     @MainActor
+    @Test("a player held paused, chosen again, then another player chosen before its start has checked its access: what held its pause holds it again, not stopped by the next start (R5 of 11-27's bug hunt)")
+    func otherChosenBeforeTakeBack() async {
+        let bench = Bench()
+        let session = await bench.holdingFirst()
+        let held = bench.monitorings.of(Players.first)[0]
+        let checking = ManualSleep()
+        await bench.first.setBeforeVerify { await checking.sleep(.zero) }
+        session.choose(bench.first) // its start waits at its access check
+        await TestWait.until { checking.durations.count == 1 }
+        #expect(session.heldPauses.bundleIDs.isEmpty) // taken back, parked
+        session.choose(bench.second)
+        #expect(session.heldPauses.bundleIDs == [Players.first])
+        checking.timeIsUp()
+        await session.waitUntilIdle()
+        await TestWait.until { session.state.health == .ready }
+        #expect(!held.isStopped && held.handOverStops == 0)
+        #expect(session.heldPauses.bundleIDs == [Players.first])
+        #expect(bench.monitorings.of(Players.first).count == 1) // the first's start gave up
+        #expect(bench.monitorings.of(Players.second).last?.starts.map(\.takingOverPause) == [false])
+    }
+
+    @MainActor
     @Test("a held pause ends once its player plays again: its monitoring stops")
     func heldPauseEnds() async {
         let bench = Bench()

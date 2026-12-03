@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **A paused player chosen again, then another one quickly** stays paused by
+  AutoHush and resumes once the other apps stop.
+
 ## [1.4.10] — 2026-12-03
 
 ### Fixed
