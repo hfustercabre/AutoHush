@@ -16,14 +16,21 @@ import AutoHushKit
     // desktop, `revealPage`): set on again, and still turned off at the end;
     // through `setSwitchOn`, so not once a stop took it (K4b-2 of the 2026-12-02 check).
     if changes.switchesOn.contains(attribute) { return setSwitchOn(attribute, pid: pid) }
-    if attribute == enhancedUserInterface, AXUIElement.application(switchTarget(pid), timeout: 1).value(attribute) as? Bool == true {
+    // VoiceOver's switch is read first (Electron's isn't: off, as far as it
+    // knows); nil when it couldn't be read (no answer, or an error): a set
+    // is then noted only once taken, so a refused one, or one a stop
+    // meets, is left as found, as VoiceOver may have it on (X-2 of 1.4.11's
+    // security review).
+    let before = attribute == enhancedUserInterface
+        ? (AXUIElement.application(switchTarget(pid), timeout: 1).value(attribute) as? Bool) : false
+    if before == true {
         say("  \(switchName(attribute)) (\(attribute)) is on already: VoiceOver or another tool turned it on, so it's left on")
         changes.foundOn(attribute)
         return true
     }
     // Electron's with the page readable already: left on (someone may have it on).
     let leftOn = attribute == manualAccessibility && pageReadable && action == nil
-    guard setSwitchOn(attribute, wasOn: leftOn, pid: pid) else {
+    guard setSwitchOn(attribute, wasOn: leftOn, unknownBefore: before == nil, pid: pid) else {
         say("  \(switchName(attribute)) (\(attribute)): not taken")
         return false
     }
@@ -43,9 +50,10 @@ import AutoHushKit
     // fuller mode started, also after this tool turned it off again, so it
     // would be taken for one found on and left on (R1 of 1.4.4's fixes'
     // review; `turnOn` trusts the read-back only there, for the same reason).
-    let wasOn = attribute == enhancedUserInterface
-        && AXUIElement.application(switchTarget(pid), timeout: 1).value(attribute) as? Bool == true
-    _ = setSwitchOn(attribute, wasOn: wasOn, pid: pid)
+    // Unread (nil), a refused set is left as found (X-2, as `turnOn`).
+    let before = attribute == enhancedUserInterface
+        ? (AXUIElement.application(switchTarget(pid), timeout: 1).value(attribute) as? Bool) : false
+    _ = setSwitchOn(attribute, wasOn: before == true, unknownBefore: before == nil, pid: pid)
     _ = waitForPage(pid, seconds: 4)
 }
 

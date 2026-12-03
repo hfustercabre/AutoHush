@@ -5,6 +5,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Choosing players quickly one after another** no longer lifts a page’s
+  mute over the other app, nor drops AutoHush’s pause.
+- **Try Again while a held player starts** no longer leaves its pause to you.
+- **Level the volume:** a volume key pressed just as AutoHush lowers the
+  volume is kept.
+- **Add an App’s check:** a switch for assistive tools that the app refused
+  without saying whether it was on is left as it was.
+
 ## [1.4.11] — 2026-12-03
 
 ### Fixed

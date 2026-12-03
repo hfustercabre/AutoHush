@@ -159,7 +159,8 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
         // to 41.7 %, the other's of 64 took 50 % to 40.6 %),
         // so a reading that's too low can't take it far past "Lower by at
         // most" (F1 of the fallback's review, C-1 of 1.4.6's).
-        var after = settledScalars(of: device, before: scalars, lowering: Set(targets.keys)).filter { scalars[$0.key] != nil }
+        let settled = settledScalars(of: device, before: scalars, lowering: Set(targets.keys))
+        var after = settled.scalars.filter { scalars[$0.key] != nil }
         let span = max(1, max(current.lowest, current.highest) - current.lowest)
         // Never more than half its scale, whatever its range says (a range
         // that's broken or narrow; L1 of 1.4.6's fixes' review).
@@ -186,6 +187,15 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
             // again would lower it again with each try (F2 of the 2026-12-02 check).
             self.lowered = true
             count += 1
+            return
+        }
+        // Moved again once lowered, by a volume key while it was read again:
+        // the user's from then on, left as they set it, not put back nor
+        // raised to the lowest step (C-5 of 1.4.9's review).
+        if settled.changedSince {
+            self.lowered = true
+            count += 1
+            logger.notice("[level] the Mac’s volume lowered \(String(format: "%.1f", decibels), privacy: .public) dB for the music, by its decibels (\(Self.percent(scalars.values.max() ?? 0), privacy: .public) % → \(Self.percent(after.values.max() ?? 0), privacy: .public) %), then changed by its keys: left so")
             return
         }
         // A control its decibels took below one volume-key step (to the
@@ -227,24 +237,36 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
     /// channels more than a wait apart (N1 of that review). One slower than
     /// every read isn't: its set is taken for one that didn't go down, the
     /// volume put back, and its late set may land over that put-back (a
-    /// known limit). Blocks its caller, the arbiter
-    /// (on this dB path only, at most once per pause), for 30–90 ms
-    /// (`settleWait` between reads) while `lock` is held (R3 of that
-    /// review). Under `lock`.
+    /// known limit). A control set that reads lower than it was, then
+    /// moves again, was changed since by a volume key, up or down (a set
+    /// lands whole, late or not): the reads end there, the set judged on the
+    /// read before (`changedSince`; C-5 of 1.4.9's review, the user's
+    /// choice, 2026-12-03, for a key pressed down too). A driver that lowers
+    /// in steps more than a read apart is judged after its first, so it may
+    /// end lower than "Lower by at most", even silent (that choice's cost).
+    /// Blocks its caller, the arbiter (on this dB path only, at most once
+    /// per pause), for 30–90 ms (`settleWait` between reads) while `lock` is
+    /// held (R3 of that review). Under `lock`.
     private func settledScalars(of device: AudioObjectID, before: [AudioObjectPropertyElement: Float],
-                                lowering: Set<AudioObjectPropertyElement>) -> [AudioObjectPropertyElement: Float] {
+                                lowering: Set<AudioObjectPropertyElement>)
+        -> (scalars: [AudioObjectPropertyElement: Float], changedSince: Bool) {
         var last = volume.volume(of: device)?.scalars ?? [:]
         for _ in 1..<Self.settleReads {
             sleep(Self.settleWait)
             let now = volume.volume(of: device)?.scalars ?? [:]
+            let changedSince = lowering.contains { element in
+                guard let was = before[element], let then = last[element], let read = now[element] else { return false }
+                return then < was - 0.001 && abs(read - then) > 0.001
+            }
+            if changedSince { return (last, true) }
             let agree = now.keys == last.keys && now.allSatisfy { element, value in abs(value - (last[element] ?? value)) <= 0.001 }
             let anyAsBefore = before.contains { element, value in
                 lowering.contains(element) && now[element].map { abs($0 - value) <= 0.001 } == true
             }
-            if agree, !anyAsBefore { return now }
+            if agree, !anyAsBefore { return (now, false) }
             last = now
         }
-        return last
+        return (last, false)
     }
 
     /// How many times, and how far apart, a volume set in dB is read again (`settledScalars`).

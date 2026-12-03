@@ -35,7 +35,13 @@ extension PlayerSession {
         startGeneration += 1
         let generation = startGeneration
         cancelRetry() // this start takes its place
-        tearDownMonitoring()
+        // A start of it still under way, whose new monitoring is torn down
+        // here, can't take its pause back: this one does (R2-3), that
+        // monitoring handing it back to what held it when on the same
+        // player object, so a mute of the player's own stays (R23-1 of its
+        // diff review).
+        let handsBack = player.map { heldPauses.restartsTakeBack($0) } ?? false
+        tearDownMonitoring(handingOver: handsBack)
         waitsForPlayerToOpen = false
         guard let player else {
             heldPauses.endParked()

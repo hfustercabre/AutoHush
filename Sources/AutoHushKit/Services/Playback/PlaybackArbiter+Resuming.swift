@@ -44,7 +44,7 @@ extension PlaybackArbiter {
             return
         }
         guard !resumesHeld else {
-            logger.info("[arbiter] \(self.player.name, privacy: .public) stays paused until Add an App’s check ends")
+            logger.info("[arbiter] \(self.player.name, privacy: .public) stays paused: its resumes are held")
             publishPlaybackState()
             return
         }

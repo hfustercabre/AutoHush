@@ -167,6 +167,21 @@ final class SystemVolumeLevelerTests {
         #expect(try abs(#require(volume.scalars?[2]) - 0.4) < 0.001)
     }
 
+    @Test("a volume that reads as no number between 0 and 1 on every channel (a broken driver's) lowers nothing and isn't counted, so the next resume lowers it once it reads again; translated or not (T-7 of the 2026-12-02 check)")
+    func everyValueBrokenLowersNothing() {
+        for translates in [true, false] {
+            let volume = MockSystemVolume(nil, lowest: -40)
+            volume.translates = translates
+            volume.scalars = [1: .nan, 2: .infinity, 3: 1.5, 4: -0.1]
+            let leveler = leveler(volume)
+            leveler.lower(by: -4)
+            #expect(volume.sets.isEmpty && leveler.lowerings == 0)
+            volume.scalars = [1: 0.5]
+            leveler.lower(by: -4)
+            #expect(volume.sets.count == 1 && leveler.lowerings == 1)
+        }
+    }
+
     @Test("a volume at the bottom of a curve that doesn't reach 0 (its lowest level is 1 %) isn't raised to it: nothing set, not counted (R2 of 1.4.5's fixes' review)")
     func bottomNeverRaised() {
         let volume = MockSystemVolume(nil, lowest: -40)
@@ -318,6 +333,51 @@ final class SystemVolumeLevelerTests {
         leveler(volume).lower(by: -6)
         let scalars = try #require(volume.scalars)
         #expect(scalars.values.allSatisfy { abs($0 - SystemVolumeLeveler.lowestStep) < 0.001 })
+    }
+
+    /// A leveler whose first wait between reads presses a volume key: one
+    /// step (1/16) up or down.
+    private func leveler(_ volume: MockSystemVolume, keyDuringReadBack step: Float) -> SystemVolumeLeveler {
+        let pressed = Locked(false)
+        return SystemVolumeLeveler(volume: volume, defaults: defaults, sleep: { _ in
+            guard !pressed.value else { return }
+            pressed.value = true
+            volume.scalars = volume.scalars?.mapValues { min(1, max(0, $0 + step)) }
+        })
+    }
+
+    @Test("lowered through its decibels, a volume key pressed while the volume is read again is the user's, up or down: left where they set it, not put back to before the lowering, and the lowering counted (C-5 of 1.4.9's review; down too, the user's choice)")
+    func decibelsKeyDuringReadBack() throws {
+        // Up: 58 % lowered 4 dB to 54 %, the key takes it to 60 %. Down: lowered
+        // 2 dB to 56 %, the key takes it to 50 %, past what 2 dB may lower.
+        let keys: [(by: Float, step: Float)] = [(-4, 1 / 16), (-2, -1 / 16)]
+        for (by, step) in keys {
+            let volume = MockSystemVolume([0: -40], lowest: -96)
+            volume.translates = false
+            let leveler = leveler(volume, keyDuringReadBack: step)
+            leveler.lower(by: by)
+            #expect(try abs(#require(volume.scalars?[0]) - (1 - (40 - by) / 96 + step)) < 0.001)
+            #expect(volume.sets.count == 1 && leveler.lowerings == 1) // the dB set only: nothing put back
+            leveler.lower(by: by) // another resume for the same quiet
+            #expect(volume.sets.count == 1)
+        }
+    }
+
+    @Test("lowered through its decibels, a set that went up or too far is put back even when a volume key moves it while it's read again: the set judged on its own read (C-5 of 1.4.9's review keeps C-2 and F1 of 1.4.6's)")
+    func decibelsKeyAfterWrongSetStillPutBack() {
+        // Went up (36 % → 78 %, as the Sony's 0 dB reading did); went too far (58 % → 5 % for -6 dB).
+        let sets: [(decibels: Float, lowest: Float, setTo: Float, by: Float)] = [(-25.6, -40, 0.78, -8.7), (-40, -96, 0.05, -6)]
+        for (decibels, lowest, setTo, by) in sets {
+            for step: Float in [1 / 16, -1 / 16] {
+                let volume = MockSystemVolume([0: decibels], lowest: lowest)
+                volume.translates = false
+                volume.decibelsSetTo = { _ in setTo }
+                let leveler = leveler(volume, keyDuringReadBack: step)
+                leveler.lower(by: by)
+                #expect(volume.decibels == [0: decibels]) // put back
+                #expect(leveler.lowerings == 1)
+            }
+        }
     }
 
     @Test("an output with neither a translation nor a dB reading is left alone")

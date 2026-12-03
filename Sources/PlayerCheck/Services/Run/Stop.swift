@@ -20,12 +20,13 @@ func setSwitch(_ attribute: String, _ on: Bool, pid: pid_t) -> Bool {
     return app.value(attribute) as? Bool == on
 }
 
-/// Sets a switch on through `changes` (`Changes.setOn`, `wasOn` as it
-/// takes it); whether it's on. A stop that took the switches while it was
-/// set, its own put back done before this set landed, has it put back
-/// again here, as the stop puts it back (R6 of the 2026-12-02 fixes' review).
-func setSwitchOn(_ attribute: String, wasOn: Bool = false, pid: pid_t) -> Bool {
-    changes.setOn(attribute, wasOn: wasOn, by: { setSwitch(attribute, true, pid: pid) },
+/// Sets a switch on through `changes` (`Changes.setOn`, `wasOn` and
+/// `unknownBefore` as it takes them); whether it's on. A stop that took
+/// the switches while it was set, its own put back done before this set
+/// landed, has it put back again here, as the stop puts it back (R6 of the
+/// 2026-12-02 fixes' review).
+func setSwitchOn(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false, pid: pid_t) -> Bool {
+    changes.setOn(attribute, wasOn: wasOn, unknownBefore: unknownBefore, by: { setSwitch(attribute, true, pid: pid) },
                   off: { _ = putSwitchBack(attribute, pid: pid) })
 }
 

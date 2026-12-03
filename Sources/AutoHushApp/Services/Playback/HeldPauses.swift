@@ -7,8 +7,10 @@ import AutoHushKit
 protocol HeldMonitoring: AnyObject {
     func stop()
     /// Stops; `handingOver`: the monitoring started for the same player
-    /// object in its place has taken its pause over (see
-    /// `MonitoringPipeline.stop(handingOver:)`).
+    /// object in its place has taken its pause over, or the one that held
+    /// it before holds it again (kept again by `HeldPauses.choose`, parked
+    /// again for a start begun anew by `restartsTakeBack`): a mute of the
+    /// player's own stays (see `MonitoringPipeline.stop(handingOver:)`).
     func stop(handingOver: Bool)
     /// Stops, and waits until a faded-down player has its volume back.
     func stopAndRestoreVolume() async
@@ -129,6 +131,11 @@ final class HeldPauses {
     private var parked: Parked?
     /// Parked monitorings a start took, by its take-back, until its `handOver`.
     private var handingOver: [UUID: Parked] = [:]
+    /// The latest take-back of each player, until its `handOver`: one taken
+    /// earlier is handed over to the one that took the pause on from it
+    /// (R2-2), and a start of that player begun meanwhile takes it
+    /// (`restartsTakeBack`, R2-3).
+    private var latestTakeBack: [String: TakeBack] = [:]
     /// The settings given last, which a parked one, kept again (`choose`),
     /// takes: they reach only the kept ones (R1 of the R5 fix's review).
     private var autoPauseEnabled: Bool?
@@ -150,7 +157,8 @@ final class HeldPauses {
     /// `token`) monitors `leaving`, holding its player paused when
     /// `holdsPause` (as `pauseHold` says: muted in place of the pause by its
     /// tap, so while quiet or kept; a call in it): it's kept, and `true`
-    /// says it must be left running.
+    /// says the session lets go of it: left running, or stopped here
+    /// handing over (see below).
     /// A player held paused that is chosen again is taken back, and so is
     /// the one held now when its app is chosen again (checked again: a new
     /// player) or its permission was lost (the same one): the monitoring
@@ -163,16 +171,33 @@ final class HeldPauses {
     /// already, while its new monitoring starts, whichever player is chosen
     /// (any choice ends that start), unless that new one holds the pause
     /// now: kept for it (now or by an earlier choice), it's handed over as
-    /// before (F1 of the R5 fix's review).
+    /// before (F1 of the R5 fix's review). Kept again, that new one, on the
+    /// same player object, stops handing the pause back to it, so a mute of
+    /// the player's own (a page's) it stands on isn't lifted (P-1 of
+    /// 1.4.11's review). Only a player's latest take-back is kept again, and
+    /// none whose later monitoring runs on, parked: the start of each hands
+    /// it over to that one (C-3, R2-2 of 1.4.11's review).
     func choose(_ chosen: any MusicPlayer, leaving: (any MusicPlayer)?, current: (any HeldMonitoring)?, token: UUID,
                 holdsPause: Bool, pauseHold: PauseHold = PauseHold(), resumesHeld: Bool = false) -> Bool {
         let bundleID = chosen.bundleID
         var leftRunning = false
+        let latest = latestTakeBack
         for (id, back) in handingOver where !(holdsPause && leaving?.bundleID == back.player.bundleID)
-            && !held.contains(where: { $0.bundleID == back.player.bundleID }) {
+            && !held.contains(where: { $0.bundleID == back.player.bundleID })
+            && parked?.player.bundleID != back.player.bundleID
+            && latest[back.player.bundleID].map({ $0.id == id }) ?? true {
             handingOver[id] = nil
+            if latestTakeBack[back.player.bundleID]?.id == id { latestTakeBack[back.player.bundleID] = nil }
             // Its pause over meanwhile: it stops, as a parked one would.
-            if back.ended { stopParked(back) } else { keepAgain(back, resumesHeld: resumesHeld) }
+            if back.ended {
+                stopParked(back)
+                continue
+            }
+            keepAgain(back, resumesHeld: resumesHeld)
+            if !leftRunning, let current, let leaving, PlayerSession.isSame(back.player, leaving) {
+                current.stop(handingOver: true)
+                leftRunning = true
+            }
         }
         if let back = parked, pendingTakeBack != bundleID {
             parked = nil
@@ -244,7 +269,34 @@ final class HeldPauses {
         parked = nil
         let takeBack = TakeBack(id: UUID(), heldBy: taken?.player, pauseHold: taken?.pauseHold ?? pendingHold)
         if let taken { handingOver[takeBack.id] = taken }
+        latestTakeBack[bundleID] = takeBack
         return takeBack
+    }
+
+    /// A start of `bundleID` begins, none taken back for it, while an
+    /// earlier start's take-back of it waits for its `handOver` (the player
+    /// opened, Try Again): that start's new monitoring, torn down by this
+    /// one, can't take the pause over, so this start takes it back, what
+    /// held it parked again (R2-3 of 1.4.11's review). Its pause over
+    /// meanwhile, it stops. `true` when what held it is parked again for
+    /// `player`'s own object: the monitoring torn down hands it back.
+    @discardableResult
+    func restartsTakeBack(_ player: any MusicPlayer) -> Bool {
+        let bundleID = player.bundleID
+        guard pendingTakeBack == nil, let latest = latestTakeBack.removeValue(forKey: bundleID) else { return false }
+        guard let back = handingOver.removeValue(forKey: latest.id) else {
+            pendingTakeBack = bundleID
+            pendingHold = PauseHold(call: latest.pauseHold.call)
+            return false
+        }
+        if back.ended {
+            stopParked(back)
+            return false
+        }
+        pendingTakeBack = bundleID
+        pendingHold = PauseHold(call: back.pauseHold.call)
+        parked = back
+        return PlayerSession.isSame(back.player, player)
     }
 
     /// The start that took `takeBack` is over, `player`'s new monitoring
@@ -255,8 +307,20 @@ final class HeldPauses {
     /// a mute of the player's own is that one's now; else as before, its
     /// mutes lifted. Stopped already (sleep, quit): nothing more.
     func handOver(_ takeBack: TakeBack, tookOver: Bool, to player: any MusicPlayer) {
+        let latest = latestTakeBack.first { $0.value.id == takeBack.id }?.key
+        if let latest { latestTakeBack[latest] = nil }
         guard let parked = handingOver.removeValue(forKey: takeBack.id) else { return }
-        stopParked(parked, handingOver: tookOver && PlayerSession.isSame(parked.player, player))
+        let handsOver = tookOver && PlayerSession.isSame(parked.player, player)
+        // The latest of its player: those taken before it, whose starts'
+        // new monitoring was this one, stopped as it hands the pause on,
+        // hand theirs over too (R2-2 of 1.4.11's review).
+        if handsOver, latest != nil {
+            for (id, earlier) in handingOver where PlayerSession.isSame(earlier.player, player) {
+                handingOver[id] = nil
+                stopParked(earlier, handingOver: true)
+            }
+        }
+        stopParked(parked, handingOver: handsOver)
     }
 
     /// No start will take the pause back from the parked monitoring (its
@@ -503,6 +567,7 @@ final class HeldPauses {
         pendingHold = PauseHold()
         self.parked = nil
         handingOver = [:]
+        latestTakeBack = [:]
         for each in parked { stopParked(each) }
         for each in ended {
             stopHeld(each)
@@ -520,6 +585,7 @@ final class HeldPauses {
         pendingHold = PauseHold()
         self.parked = nil
         handingOver = [:]
+        latestTakeBack = [:]
         for each in stopping {
             await each.monitoring.stopAndRestoreVolume()
             if each.releasesPlayer { await each.player.release() }

@@ -617,4 +617,97 @@ struct HeldPausesTests {
         await held.stopAndRestoreAll()
         #expect(fading.restoredStops == 1 && held.isEmpty)
     }
+
+    @Test("a held pause taken back, then another player chosen while the start that took it starts its new monitoring on the same player object: that one stops handing the pause back to the one kept again, so a mute of the player's own isn't lifted; on another object of its app, or with that pause over, it's left to the session's next start, as before (P-1 of 1.4.11's review)")
+    func choiceWhileHandingOverHandsBack() throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring()
+        held.keep(old, token: UUID(), player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        _ = try #require(held.takesBack("org.example.viewer"))
+        let taking = FakeMonitoring()
+        #expect(held.choose(library, leaving: viewer, current: taking, token: UUID(), holdsPause: false)) // let go of: stopped here
+        #expect(taking.handOverStops == 1 && taking.stops == 0)
+        #expect(held.keeps(old) && !old.isStopped)
+
+        // Another object of its app (checked again): a mute of its own is its own to lift.
+        let checked = HeldPauses()
+        let older = FakeMonitoring()
+        checked.keep(older, token: UUID(), player: viewer)
+        let checkedAgain = MockMusicPlayer(bundleID: "org.example.viewer", name: "Viewer")
+        _ = checked.choose(checkedAgain, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        _ = try #require(checked.takesBack("org.example.viewer"))
+        let other = FakeMonitoring()
+        #expect(!checked.choose(library, leaving: checkedAgain, current: other, token: UUID(), holdsPause: false))
+        #expect(!other.isStopped && checked.keeps(older))
+
+        // Its pause over meanwhile: nothing kept again, the new one stopped as before.
+        let over = HeldPauses()
+        let played = FakeMonitoring()
+        let playedToken = UUID()
+        over.keep(played, token: playedToken, player: viewer)
+        _ = over.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        _ = try #require(over.takesBack("org.example.viewer"))
+        _ = over.takes(.holdsPause(false), from: playedToken)
+        let starting = FakeMonitoring()
+        #expect(!over.choose(library, leaving: viewer, current: starting, token: UUID(), holdsPause: false))
+        #expect(!starting.isStopped && played.stops == 1)
+    }
+
+    @Test("a monitoring a start took, whose new one holds the pause now and is parked as that player is chosen again, isn't kept again beside it when another player, or the same, is chosen before the next start takes it: the first start hands it over to that one (C-3 of 1.4.11's review)")
+    func takenBackThenParkedAgain() throws {
+        for chosen in [library, viewer] {
+            let held = HeldPauses()
+            let old = FakeMonitoring()
+            held.keep(old, token: UUID(), player: viewer)
+            _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+            let first = try #require(held.takesBack("org.example.viewer"))
+            // Its new monitoring holds the pause (R2-1's AntiDot-toggle wait) as the same player is chosen again: parked.
+            let taking = FakeMonitoring()
+            #expect(held.choose(viewer, leaving: viewer, current: taking, token: UUID(), holdsPause: true))
+            // The next start has reset the state; during its access check `chosen` is chosen.
+            _ = held.choose(chosen, leaving: viewer, current: nil, token: UUID(), holdsPause: false)
+            #expect(old.stops == 0 && taking.stops == 0)
+            #expect(held.keeps(taking) || held.parks(taking))
+            #expect(!held.keeps(old))
+            held.handOver(first, tookOver: true, to: viewer)
+            #expect(old.handOverStops == 1 && old.stops == 0 && taking.stops == 0)
+        }
+    }
+
+    @Test("two starts took one player's pause back in turn, the second from the first one's new monitoring, which held it (R2-1's AntiDot-toggle wait): another player chosen keeps the latest again, which the first hands its pause over to; the second start handing over first hands over the first one's too (R2-2 of 1.4.11's review)")
+    func twoTakeBacksOfOnePlayer() throws {
+        // Whichever order the take-backs are looked at in (a dictionary's).
+        for _ in 0..<20 {
+            let held = HeldPauses()
+            let old = FakeMonitoring()
+            held.keep(old, token: UUID(), player: viewer)
+            _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+            let first = try #require(held.takesBack("org.example.viewer"))
+            let taking = FakeMonitoring()
+            _ = held.choose(viewer, leaving: viewer, current: taking, token: UUID(), holdsPause: true)
+            let second = try #require(held.takesBack("org.example.viewer"))
+            _ = held.choose(library, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+            #expect(held.keeps(taking) && !held.keeps(old))
+            #expect(old.stops == 0 && taking.stops == 0)
+            held.handOver(second, tookOver: false, to: viewer) // its new monitoring stopped by the next start
+            held.handOver(first, tookOver: true, to: viewer) // its new one kept: runs on
+            #expect(old.handOverStops == 1 && old.stops == 0 && taking.stops == 0)
+            #expect(held.bundleIDs == ["org.example.viewer"])
+        }
+
+        // The second start hands over before the first: the first one's goes with it.
+        let held = HeldPauses()
+        let old = FakeMonitoring()
+        held.keep(old, token: UUID(), player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        let first = try #require(held.takesBack("org.example.viewer"))
+        let taking = FakeMonitoring()
+        _ = held.choose(viewer, leaving: viewer, current: taking, token: UUID(), holdsPause: true)
+        let second = try #require(held.takesBack("org.example.viewer"))
+        held.handOver(second, tookOver: true, to: viewer)
+        #expect(taking.handOverStops == 1 && old.handOverStops == 1 && old.stops == 0)
+        held.handOver(first, tookOver: false, to: viewer) // its new monitoring stopped as it handed the pause on
+        #expect(old.handOverStops == 1 && old.stops == 0 && held.isEmpty)
+    }
 }

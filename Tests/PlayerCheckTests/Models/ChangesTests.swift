@@ -96,6 +96,44 @@ struct ChangesTests {
         #expect(offs == 1 && stopped.takeSwitchesOn().isEmpty) // not noted after
     }
 
+    @Test("a refused set of a switch whose state before couldn't be read is left as found, at the end and by a stop meanwhile, as it may be VoiceOver's, on; taken, it's this tool's; one refused earlier, read off then, is still put back (X-2 of 1.4.11's security review)")
+    func refusedUnreadLeftAsFound() {
+        let unread = Changes()
+        #expect(!unread.setOn("AXEnhancedUserInterface", unknownBefore: true) { false } off: {})
+        #expect(unread.switchesOn.isEmpty && !unread.wasFoundOn("AXEnhancedUserInterface"))
+        #expect(unread.takeSwitchesOn().isEmpty)
+
+        // A stop meanwhile doesn't put it back: the stop's list hasn't it; taken, turned off once set.
+        for took in [false, true] {
+            let stopped = Changes()
+            var offs = 0
+            var stopsList: [String] = []
+            _ = stopped.setOn("AXEnhancedUserInterface", unknownBefore: true) { stopsList = stopped.takeSwitchesOn(); return took } off: { offs += 1 }
+            #expect(stopsList.isEmpty && offs == (took ? 1 : 0))
+        }
+
+        let taken = Changes()
+        #expect(taken.setOn("AXEnhancedUserInterface", unknownBefore: true) { true } off: {})
+        #expect(taken.takeSwitchesOn() == ["AXEnhancedUserInterface"])
+
+        // Refused once read off, then refused again unread: still put back.
+        let readOffFirst = Changes()
+        _ = readOffFirst.setOn("AXEnhancedUserInterface") { false } off: {}
+        #expect(!readOffFirst.setOn("AXEnhancedUserInterface", unknownBefore: true) { false } off: {})
+        #expect(readOffFirst.takeSwitchesOn() == ["AXEnhancedUserInterface"])
+        // Taken then, unread: this tool's, once (L-1 of the fix's review).
+        let takenAfter = Changes()
+        _ = takenAfter.setOn("AXEnhancedUserInterface") { false } off: {}
+        #expect(takenAfter.setOn("AXEnhancedUserInterface", unknownBefore: true) { true } off: {})
+        #expect(takenAfter.switchesOn == ["AXEnhancedUserInterface"])
+        #expect(takenAfter.takeSwitchesOn() == ["AXEnhancedUserInterface"])
+        let stoppedAfter = Changes()
+        var offsAfter = 0
+        _ = stoppedAfter.setOn("AXEnhancedUserInterface") { false } off: {}
+        #expect(!stoppedAfter.setOn("AXEnhancedUserInterface", unknownBefore: true) { _ = stoppedAfter.takeSwitchesOn(); return false } off: { offsAfter += 1 })
+        #expect(offsAfter == 1)
+    }
+
     @Test("a stop that takes the switches while one is being set puts it back; it isn't noted again after (K4b-2 of 11-27); the set landing after the stop's off, it's turned off again, as the stop turns it off, noted already or not; one found on isn't (R6 of the 2026-12-02 fixes' review)")
     func stopWhileSetting() {
         let changes = Changes()

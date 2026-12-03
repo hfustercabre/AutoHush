@@ -89,6 +89,32 @@ struct PlayerSessionHandOverTests {
         await session.quit()?.value
     }
 
+    @Test("a page muted in place of its pause, chosen again, then another player chosen as its new monitoring starts: never heard over the video, the one that held it holding it again (P-1 of 1.4.11's review)")
+    func otherChosenAsPageTakenBack() async {
+        let rig = Rig()
+        let page = await rig.player(.page)
+        let session = await rig.mutedForVideo(page)
+        session.choose(rig.other)
+        await TestWait.until { session.state.health == .ready && rig.pipelines.count == 2 }
+        // Chosen at the new monitoring's first wait, before it says it holds the pause.
+        rig.onMade = { [weak session, other = rig.other] made in
+            guard made == 3 else { return }
+            Task { @MainActor in session?.choose(other) }
+        }
+        session.choose(page)
+        await TestWait.until(otherwise: { "\(rig.sound.changes)" }) {
+            rig.pipelines.count == 4 && session.state.health == .ready
+        }
+        await session.waitUntilIdle()
+        #expect(rig.sound.isMuted)
+        #expect(rig.sound.heardOverVideo == [])
+
+        rig.videoStops()
+        await TestWait.until(otherwise: { "\(rig.sound.changes)" }) { !rig.sound.isMuted }
+        #expect(rig.sound.heardOverVideo == [])
+        await session.quit()?.value
+    }
+
     @Test("a page muted for an ad, heard through its mute during the video: still AutoHush's pause, unmuted once, when it stops (P1 of 11-27)",
           arguments: [Muting.ad, .adStopped])
     func adHeardThroughItsMute(_ muting: Muting) async {
@@ -196,6 +222,9 @@ extension PlayerSessionHandOverTests {
         let other = MockMusicPlayer(bundleID: TestPlayers.second, name: "Second", state: .paused)
         /// The monitorings made, in order.
         private(set) var pipelines: [MonitoringPipeline] = []
+        /// Runs as each monitoring is made, inside the start that makes it,
+        /// with how many are made by then.
+        var onMade: (@MainActor (Int) -> Void)?
         private var readersMade: [(processes: MockAudioProcessSnapshotProvider, meter: MockLevelMeter)] = []
         private var processes = [Rig.playerProcess]
         private var peaks: [AudioObjectID: Float] = [Rig.playerProcess.objectID: 0.3]
@@ -250,6 +279,7 @@ extension PlayerSessionHandOverTests {
                 makeMonitoring: { [unowned self] player, setup, onUpdate in
                     let monitoring = pipelines(player, setup, onUpdate)
                     if let pipeline = monitoring as? MonitoringPipeline { self.pipelines.append(pipeline) }
+                    self.onMade?(self.pipelines.count)
                     return monitoring
                 },
                 locateApp: { URL(fileURLWithPath: "/Applications/\($0).app") },

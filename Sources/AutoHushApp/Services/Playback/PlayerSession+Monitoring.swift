@@ -92,9 +92,11 @@ extension PlayerSession {
     /// Without a monitoring nothing is known about the music: a state it left
     /// behind would otherwise hand over a pause that no longer exists, or
     /// keep automatic updates from ever finding a quiet moment. Its updates
-    /// still on their way aren't applied either.
-    func tearDownMonitoring() {
-        monitoring?.stop()
+    /// still on their way aren't applied either. `handingOver`: what held
+    /// its pause before holds it again, so a mute of the player's own stays
+    /// (`HeldMonitoring.stop(handingOver:)`).
+    func tearDownMonitoring(handingOver: Bool = false) {
+        monitoring?.stop(handingOver: handingOver)
         monitoring = nil
         monitoringToken = UUID()
         var stopped = state

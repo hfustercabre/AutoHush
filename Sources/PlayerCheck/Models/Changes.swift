@@ -13,7 +13,8 @@ final class Changes: Sendable {
     private struct State {
         var switches: [String] = []
         /// Switches this tool set on that answered they didn't take, and
-        /// aren't on as far as it knows: put back all the same, unseen, as
+        /// aren't on as far as it knows (read off before, or Electron's, never
+        /// read; not one unread: X-2): put back all the same, unseen, as
         /// an app may answer an error and yet take one, then read it back
         /// as off (the C-3 fix's diff review, 2026-12-02). Not in
         /// `switchesOn`: nothing else takes them for on.
@@ -73,11 +74,12 @@ final class Changes: Sendable {
     /// at the end) only if it was off; one on already, and not turned on by
     /// this tool, found on and left on (C-6 of 1.4.4's review: VoiceOver's).
     func noteSetOn(_ attribute: String, wasOn: Bool) {
-        state.withLock { state in
-            if wasOn { state.refused.remove(attribute) } // as `foundOn`
-            guard !state.switches.contains(attribute) else { return }
-            if wasOn { state.keptOn.insert(attribute) } else { state.switches.append(attribute) }
-        }
+        state.withLock { Self.noteSetOn(attribute, wasOn: wasOn, in: &$0) }
+    }
+    private static func noteSetOn(_ attribute: String, wasOn: Bool, in state: inout State) {
+        if wasOn { state.refused.remove(attribute) } // as `foundOn`
+        guard !state.switches.contains(attribute) else { return }
+        if wasOn { state.keptOn.insert(attribute) } else { state.switches.append(attribute) }
     }
     /// Sets a switch on with `set` (whether it took), noted as this tool's
     /// before it's set, so a stop on another thread meanwhile puts it back
@@ -93,31 +95,47 @@ final class Changes: Sendable {
     /// `wasOn`) is put back again with `off`, the stop's own way, once set,
     /// and isn't on (R6 of the 2026-12-02 fixes' review); the stop waits for
     /// that (`waitForSets`) before the tool ends (C-3 of 1.4.9's review).
-    /// One of this tool's refused is put back all the same (`State.refused`).
-    func setOn(_ attribute: String, wasOn: Bool = false, by set: () -> Bool, off: () -> Void) -> Bool {
-        let noted: Bool? = state.withLock { state in
-            if wasOn { return false }
+    /// One of this tool's refused is put back all the same (`State.refused`),
+    /// unless its state before couldn't be read (`unknownBefore`): it may be
+    /// VoiceOver's, on, so it's noted only once taken, and a stop meanwhile
+    /// or a refusal leaves it as found (X-2 of 1.4.11's security review, X2-1
+    /// of its diff review); one refused earlier, read off then, stays put
+    /// back. Taken, it's this tool's.
+    func setOn(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false,
+               by set: () -> Bool, off: () -> Void) -> Bool {
+        let noted: (ours: Bool, refusedBefore: Bool)? = state.withLock { state in
+            if wasOn { return (false, false) }
             guard !state.closed else { return nil }
             state.setting += 1
-            guard !state.switches.contains(attribute) else { return false }
+            guard !state.switches.contains(attribute) else { return (false, false) }
+            if unknownBefore { return (false, state.refused.contains(attribute)) }
             state.switches.append(attribute)
-            state.refused.remove(attribute)
-            return true
+            return (true, state.refused.remove(attribute) != nil)
         }
-        guard let ours = noted else { return false }
+        guard let (ours, refusedBefore) = noted else { return false }
         defer { if !wasOn { state.withLock { $0.setting -= 1 } } }
         let taken = set()
-        // Refused, it may have taken all the same: put back as one taken.
-        if taken || ours, !wasOn, state.withLock({ $0.closed }) {
-            off()
-            return false
-        }
-        if taken, !ours { noteSetOn(attribute, wasOn: wasOn) }
-        if !taken, ours {
-            state.withLock { state in
+        // Refused, it may have taken all the same: put back as one taken;
+        // not one whose state before is unknown (X-2), unless refused before.
+        let putBack = ours || refusedBefore
+        // Noted under the lock the stop closes with: one noted only once
+        // taken isn't missed by a stop in between (X2-1).
+        let closed: Bool = state.withLock { state in
+            if !wasOn, state.closed { return true }
+            if taken, !ours {
+                Self.noteSetOn(attribute, wasOn: wasOn, in: &state)
+                // This tool's now, not refused (L-1 of the X-2 fix's review).
+                if !wasOn { state.refused.remove(attribute) }
+            }
+            if !taken, ours {
                 state.switches.removeAll { $0 == attribute }
                 state.refused.insert(attribute)
             }
+            return false
+        }
+        if closed, taken || putBack {
+            off()
+            return false
         }
         return taken
     }
