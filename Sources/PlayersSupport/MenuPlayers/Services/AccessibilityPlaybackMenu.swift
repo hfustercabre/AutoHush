@@ -21,24 +21,18 @@ package struct AccessibilityPlaybackMenu: PlaybackMenu {
         AccessibilityPermission.isTrusted(prompt: prompt)
     }
 
-    package func toggle(pid: pid_t) -> MenuToggle? {
-        guard let item = toggleItem(pid: pid) else { return nil }
-        return MenuToggle(
-            title: item.string(kAXTitleAttribute) ?? "",
-            isEnabled: item.value(kAXEnabledAttribute) as? Bool
-        )
+    /// Finds the item for both, through Accessibility, and remembers it
+    /// between reads: one per menu (each `MenuPlayer` has its own). Player
+    /// Check makes a new menu for each read, so it walks the menu bar every
+    /// time.
+    private let finder = MenuToggleFinder(tree: AXMenuTree())
+
+    package func toggle(pid: pid_t, isPlayPause: (String) -> Bool) -> MenuToggle? {
+        finder.toggle(pid: pid, isPlayPause: isPlayPause)
     }
 
     package func pressToggle(pid: pid_t) -> Bool {
-        guard let item = toggleItem(pid: pid) else { return false }
-        return AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
-    }
-
-    /// Looked up afresh every time: TIDAL rebuilds its whole menu bar
-    /// whenever its state changes.
-    private func toggleItem(pid: pid_t) -> AXUIElement? {
-        guard let menuBar = Self.menuBar(of: pid) else { return nil }
-        return Self.playbackMenu(in: menuBar)?.toggle
+        finder.pressToggle(pid: pid)
     }
 
     /// The menu bar of the app running as `pid`, read waiting `timeout`.
@@ -46,32 +40,13 @@ package struct AccessibilityPlaybackMenu: PlaybackMenu {
         AXUIElement.application(pid, timeout: timeout).element(kAXMenuBarAttribute, timeout: timeout)
     }
 
-    /// The playback menu in an app's `menuBar`, as AutoHush finds it: the
-    /// one whose items include ⌘← and ⌘→ (each saying its modifiers are ⌘
-    /// alone), else one whose first item is on Space and whose items include
-    /// ← and → under any modifiers; its menu bar item, and its first item.
-    /// Player Check finds an app's menu with this, so a check keeps only a
-    /// menu AutoHush finds. Each element read waits `timeout`.
+    /// The playback menu in an app's `menuBar`, as AutoHush finds it
+    /// (`MenuToggleFinder.playbackMenu(in:tree:)`): its menu bar item, and
+    /// its first item. Player Check finds an app's menu with this, so a
+    /// check keeps only a menu AutoHush finds. Each element read waits
+    /// `timeout`.
     package static func playbackMenu(in menuBar: AXUIElement) -> (barItem: AXUIElement, toggle: AXUIElement)? {
-        var onOtherArrows: (barItem: AXUIElement, toggle: AXUIElement)?
-        for barItem in menuBar.children(timeout: timeout) {
-            guard let menu = barItem.children(timeout: timeout).first else { continue }
-            let items = menu.children(timeout: timeout)
-            guard let first = items.first else { continue }
-            var withCommand: Set<Int> = [], anyModifiers: Set<Int> = []
-            for item in items {
-                guard let key = item.value(kAXMenuItemCmdVirtualKeyAttribute) as? Int else { continue }
-                anyModifiers.insert(key)
-                // Modifiers 0 is ⌘ alone (kAXMenuItemModifierNone).
-                if item.value(kAXMenuItemCmdModifiersAttribute) as? Int == 0 { withCommand.insert(key) }
-            }
-            if withCommand.isSuperset(of: arrows) { return (barItem, first) }
-            if onOtherArrows == nil, anyModifiers.isSuperset(of: arrows),
-               first.value(kAXMenuItemCmdVirtualKeyAttribute) as? Int == space {
-                onOtherArrows = (barItem, first)
-            }
-        }
-        return onOtherArrows
+        MenuToggleFinder.playbackMenu(in: menuBar, tree: AXMenuTree())
     }
 
     /// ← and → (Previous and Next), and Space, by their key codes.

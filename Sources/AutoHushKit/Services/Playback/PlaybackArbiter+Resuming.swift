@@ -69,9 +69,9 @@ extension PlaybackArbiter {
         await resumeNow(id: id, retriesLeft: retriesLeft)
     }
 
-    /// Our pause, kept instead of resumed (or as the output went away),
-    /// becomes the user's.
-    func keepPaused() async {
+    /// Our pause, kept instead of resumed (or as the output went away:
+    /// `outputGone`), becomes the user's.
+    func keepPaused(outputGone: Bool = false) async {
         // Muted while it plays on (its pause didn't take, or it started again
         // by itself): paused for real before the mute is lifted, as it's to
         // stay paused. Refused, it stays muted, still AutoHush's pause, as
@@ -81,9 +81,13 @@ extension PlaybackArbiter {
         // Still the same mute once the real pause answers: the menu's Unmute
         // during that wait ended the mute, and marking it then would keep
         // every later pause from being resumed; a new app's refused pause
-        // may have muted it again since, a pause of its own (F-4).
+        // may have muted it again since, a pause of its own (F-4). One muted
+        // while it said it doesn't play is judged by its sound as the output
+        // went away (`realPauseRefused`; C-2 of 1.4.4's review).
         let muted = mute.generation
-        if mutedInstead, await pauseForReal(uncovered: false) != nil, mutedInstead {
+        let refused: Bool? = mutedInstead ? await realPauseRefused(mute: muted, bySound: outputGone) : false
+        guard let refused else { return } // ended or changed while its sound was measured
+        if refused, mutedInstead {
             guard mute.generation == muted else { return }
             // Nothing to show it with (a player not chosen): unmuted once no
             // app plays; until then, kept muted, not heard over them (D2, F-2).
@@ -106,6 +110,47 @@ extension PlaybackArbiter {
         if let muting = player as? any MutingMusicPlayer { await muting.forgetPause() }
         publishPlaybackState()
     }
+
+    /// Muted in place of the pause, paused for real as the pause is kept
+    /// (`keepPaused`): whether that pause was refused. One muted while it
+    /// said it doesn't play (`mute.whileQuiet`) reads as paused whatever it
+    /// does, so as the output went away (`bySound`) its pause gone through
+    /// is judged by its sound since, past the pause's tail: still heard,
+    /// it's refused; silent, or not measured (no app playing beside it,
+    /// AntiDot mode), it took (C-2 of 1.4.4's review, the user's pick,
+    /// 2026-12-04, for the output going away: kept for another reason,
+    /// Resume playback off or a call, it's taken as paused, as before).
+    /// `nil`: the mute ended (the apps' stop, a look reading it silent, a
+    /// quit) or another began while its sound was measured (`generation`),
+    /// so there's nothing of this pause left to keep.
+    private func realPauseRefused(mute generation: Int, bySound: Bool) async -> Bool? {
+        let pressed = clock()
+        if await pauseForReal(uncovered: false) != nil { return true }
+        guard bySound, mute.whileQuiet, mutedInstead, mute.generation == generation else { return false }
+        let since = pressed.addingTimeInterval(Self.pauseTail)
+        var looksLeft = Self.quietPauseLooks
+        while true {
+            switch await hearsPlayer(since) {
+            case .heard:
+                return true
+            case .silent, .unknown:
+                return false
+            case .measuring(let remaining):
+                looksLeft -= 1
+                // Never measured long enough: as one that took (silent so
+                // far, past the tail).
+                guard looksLeft > 0 else { return false }
+                _ = await debounceScheduler.scheduleDebounce(after: remaining).value
+                guard mute.generation == generation, !isShutDown else { return nil }
+            }
+        }
+    }
+
+    /// How many times a quiet mute's real pause is looked at while its sound
+    /// is measured (`realPauseRefused`): the first, then once after each
+    /// `measuring` wait, a tick's lag allowed for; the last look isn't
+    /// waited after.
+    static let quietPauseLooks = 3
 
     /// Resumes the player after re-checking its live state: if the user manually
     /// paused, resumed, or quit it while the source was active, respect

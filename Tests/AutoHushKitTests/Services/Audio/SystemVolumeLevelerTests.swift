@@ -259,7 +259,8 @@ final class SystemVolumeLevelerTests {
 
     @Test("lowered through its decibels, a volume that didn't go down, or went further down than its range allows (a reading too low), is put back and not tried again that pause (F2 of the 2026-12-02 check for one unchanged); one refused may be")
     func decibelsReadBackChecks() {
-        // Unchanged; 5 % for -6 dB (past twice 6 dB straight across 96); refused.
+        // Unchanged; 5 % for -6 dB (past both bounds: twice 6 dB straight
+        // across 96, and 6 dB on an amplitude curve); refused.
         for (setTo, refused, tries) in [(Float(1) - 40 / 96, false, 1), (Float(0.05), false, 1), (Float(0.4), true, 0)] {
             let volume = MockSystemVolume([0: -40], lowest: -96) // 58 %
             volume.translates = false
@@ -269,6 +270,63 @@ final class SystemVolumeLevelerTests {
             leveler.lower(by: -6)
             #expect(volume.decibels == [0: -40] && leveler.lowerings == tries)
         }
+    }
+
+    /// A routing app's virtual device on an amplitude curve, as eqMac's
+    /// measured (2026-12-03): its volume is 10^(dB/20), -6 dB halves it, and
+    /// no translation; at `scalar`, its dB reading from it. `divisor` 40 and
+    /// `lowest` -64: the gentler curve of Rogue Amoeba's Loopback.
+    private func amplitudeCurveDevice(at scalar: Float, divisor: Float = 20, lowest: Float = -96) -> MockSystemVolume {
+        let volume = MockSystemVolume([0: 0], lowest: lowest)
+        volume.translates = false
+        volume.scalars = [0: scalar]
+        volume.decibelsReadAs = { divisor * log10($0) }
+        volume.decibelsSetTo = { pow(10, $0 / divisor) }
+        return volume
+    }
+
+    @Test("a routing app's device on an amplitude curve (eqMac's: -6 dB halves it) is lowered through its decibels from 50 % and 100 %, not put back as gone too far: a drop to its amplitude curve is accepted (measured 2026-12-03)",
+          arguments: [Float(0.5), 1])
+    func decibelsOnAmplitudeCurve(from start: Float) throws {
+        let volume = amplitudeCurveDevice(at: start)
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        let after = try #require(volume.scalars?[0])
+        #expect(abs(after - start * pow(10, -6 / 20)) < 0.001) // about half
+        #expect(leveler.lowerings == 1)
+    }
+
+    @Test("a routing app's device on a gentler curve (Rogue Amoeba's Loopback: about 10^(dB/40) over 64 dB) is lowered through its decibels from 100 %: past the straight bound, within the amplitude one (measured 2026-12-03: put back until then)")
+    func decibelsOnGentlerCurve() throws {
+        let volume = amplitudeCurveDevice(at: 1, divisor: 40, lowest: -64)
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        let after = try #require(volume.scalars?[0])
+        #expect(abs(after - pow(10, -6 / 40)) < 0.001) // 70.8 %: under the straight bound's 79 %
+        #expect(leveler.lowerings == 1)
+    }
+
+    @Test("a drop below the amplitude curve (and its tolerance) is still too far: put back, not tried again that pause")
+    func decibelsBelowAmplitudeCurvePutBack() {
+        let volume = amplitudeCurveDevice(at: 0.5) // -6 dB on its curve: 25.1 %, 23.1 % with the tolerance
+        volume.decibelsSetTo = { _ in 0.22 }
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        #expect(volume.scalars == [0: 0.5])
+        #expect(leveler.lowerings == 1)
+        let sets = volume.sets.count
+        leveler.lower(by: -6) // another resume for the same quiet
+        #expect(volume.sets.count == sets)
+    }
+
+    @Test("a drop just under the amplitude curve, within its tolerance, is kept")
+    func decibelsWithinAmplitudeToleranceKept() {
+        let volume = amplitudeCurveDevice(at: 0.5) // the bound: 23.1 %
+        volume.decibelsSetTo = { _ in 0.24 }
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        #expect(volume.scalars == [0: 0.24])
+        #expect(leveler.lowerings == 1)
     }
 
     @Test("a dB set the driver applies late lowers the volume once per pause at most: read again until it holds, two reads still as before not taken for it while reads are left, and a try it didn't take isn't made again (F2 of the 2026-12-02 check, R1 of its fixes' review)",

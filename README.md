@@ -168,7 +168,7 @@ While it adds and learns, the window stays above other apps, in the top-right co
 - Safari makes the web app from the page it shows, so if the site asks something first on another of its addresses (YouTube's cookie page on consent.youtube.com, in Europe, or a sign-in page), an **Answer the site in Safari** step waits until you've answered and the site itself shows. Answer anything else it asks (a cookie banner) before clicking Add to Dock.
 - If a Safari extension asks for access to the site while it opens, answer it first: Safari can't add the site while it waits.
 - A website that already has a web app isn't added again.
-- **Cancel**, or closing the window, stops it before anything is added (Safari's dialog is cancelled too); once added, the Safari tab AutoHush opened is closed (its window, when it's the only tab there; that window may stay open if its page changed, as when the site asks something first).
+- **Cancel**, or closing the window, stops it before anything is added (Safari's dialog is cancelled too); once added, the Safari tab AutoHush opened is closed (its window, when it's the only tab there; that window may stay open if its page changed, as when the site asks something first, or if Safari's tab bar can't be read).
 - Adding it this way needs the **Accessibility** permission, as controlling it does.
 
 Web apps can't be scripted and have no playback menu, so AutoHush presses the site's own Play/Pause button, and the site stays in step. Sites differ, and their buttons are named in the site's language, so AutoHush learns the button with you:
@@ -242,7 +242,7 @@ The switches, by card, each card with its own **Restore Defaults** and, at its f
   - **Resume playback** (on by default): your player resumes once the other apps go quiet; turned off, AutoHush only pauses it, and it stays paused until you play it, even if you turn Auto-Pause off meanwhile. What only matters when resuming is greyed out then, saying why: Resume playback after, the fade-in, Level the volume and Stay paused after calls
   - **Stay paused after calls** (off by default): your player isn't resumed when a call came while it was paused (greyed out with Resume playback off, which keeps every pause)
 - **Fades:** a switch that turns them on or off; dimmed with a player that can't fade (TIDAL, Apple Podcasts, Safari web apps, and an app added with Add an App… unless it's controlled by an AppleScript with a volume)
-- **Volume:** **Level the volume** (off by default): when the apps your player was paused for were quieter than it, it resumes with the Mac's volume lowered to match, and AutoHush leaves it there: it never raises the volume again, so it's yours to set. Calls (an app using the microphone) don't count. It needs an output with a volume control (not HDMI or DisplayPort) and is off in AntiDot mode and with Resume playback off
+- **Volume:** **Level the volume** (off by default): when the apps your player was paused for were quieter than it, it resumes with the Mac's volume lowered to match, and AutoHush leaves it there: it never raises the volume again, so it's yours to set. Calls (an app using the microphone) don't count. It needs an output with a volume control (not HDMI or DisplayPort), lowers nothing when your player resumes while another app still plays, and is off in AntiDot mode and with Resume playback off
 - **Modes:** [AntiDot mode](#the-purple-dot-and-antidot-mode)
 
 #### Fine-Tuning

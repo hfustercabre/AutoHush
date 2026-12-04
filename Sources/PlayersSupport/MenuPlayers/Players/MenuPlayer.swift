@@ -82,12 +82,17 @@ package actor MenuPlayer: FadelessMusicPlayer, PolledMusicPlayer {
     package func playerState() async -> PlayerState {
         guard let pid = processIdentifier() else { return .notRunning }
         let menu = menu
-        guard await queue.run({ menu.isTrusted(prompt: false) }),
-              let toggle = await queue.run({ menu.toggle(pid: pid) })
-        else { return .unknown }
+        guard await queue.run({ menu.isTrusted(prompt: false) }) else { return .unknown }
+        // Its words first: the menu reads a remembered item again only while
+        // its title is one of them; without them, any title.
+        let (words, toggle) = await queue.run { () -> (PlayPauseWords?, MenuToggle?) in
+            let words = self.readWords()
+            return (words, menu.toggle(pid: pid) { title in words?.contains(title) ?? true })
+        }
+        guard let toggle else { return .unknown }
         guard let enabled = toggle.isEnabled else { return .unknown } // unreadable: says nothing
         guard enabled else { return .stopped } // nothing to play
-        guard let words = await queue.run({ self.readWords() }) else { return .unknown }
+        guard let words else { return .unknown }
         return Self.state(of: toggle, words: words)
     }
 

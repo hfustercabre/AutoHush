@@ -93,6 +93,17 @@ struct MenuPlayerTests {
         #expect(await player(FakeMenu(title: "Play")).playerState() == .paused)
     }
 
+    @Test("its state's read tells the menu which titles are Play or Pause in the app's words; without its words, any")
+    func readTellsTheWords() async {
+        let menu = FakeMenu(title: "Pause")
+        _ = await player(menu).playerState()
+        menu.title = "Shuffle"
+        _ = await player(menu).playerState()
+        let wordless = FakeMenu(title: "Shuffle")
+        _ = await MenuPlayer(profile: Self.profile, menu: wordless, processIdentifier: { 4242 }, words: { nil }).playerState()
+        #expect(menu.judged == [true, false] && wordless.judged == [true])
+    }
+
     @Test("an item whose enabled state can't be read (rebuilt as it was read) says nothing: unknown, not stopped")
     func unreadableEnabledIsUnknown() async {
         let jukebox = player(FakeMenu(title: "Pause", enabled: nil))

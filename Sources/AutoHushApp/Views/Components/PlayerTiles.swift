@@ -228,10 +228,16 @@ struct PlayerTiles: View {
                     .frame(width: Self.iconSize, height: Self.iconSize)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    // A long name takes two lines where the tile is narrow (T1, the user, 2026-10-18).
-                    Text(verbatim: option.name).font(.appCallout).lineLimit(2).minimumScaleFactor(0.85)
-                        .truncationHelp(option.name, font: .appCallout, minimumScale: 0.85)
+                    // A long name takes two lines where the tile is narrow (T1, the user, 2026-10-18),
+                    // broken only between words (or after a hyphen inside one, "Hi-Res"), a dash
+                    // kept with the word before it (D-8's B2, the user, 2026-12-04).
+                    let name = option.name.dashesKeptWithWordBefore
+                    Text(verbatim: name).font(.appCallout).lineLimit(2).minimumScaleFactor(0.85)
+                        .truncationHelp(name, font: .appCallout, minimumScale: 0.85)
                         .accessibilityLabel(Text(verbatim: option.spokenName(among: options)))
+                        // Never hyphenated: SwiftUI hyphenates in some languages (German), not in
+                        // English. Here, so the help tag's measure wraps as the name does.
+                        .typesettingLanguage(Self.unhyphenated)
                     note(option, isSelected: isSelected)
                 }
                 Spacer(minLength: 0)
@@ -265,6 +271,9 @@ struct PlayerTiles: View {
             Text(verbatim: PlayerOption.mutedOnlyLabel).font(.appCaption).foregroundStyle(style).lineLimit(1)
         }
     }
+
+    /// A name's typesetting language: one SwiftUI doesn't hyphenate.
+    private static let unhyphenated = Locale.Language(identifier: "en")
 
     /// The room inside a tile, before its icon.
     private static let inset: CGFloat = 6

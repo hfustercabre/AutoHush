@@ -16,6 +16,11 @@ package struct PlayPauseWords: Equatable, Sendable {
         self.pause = pause
     }
 
+    /// Whether `title` is one of them, Play or Pause.
+    package func contains(_ title: String) -> Bool {
+        play.contains(title) || pause.contains(title)
+    }
+
     /// The words of the app running with `bundleID`, so they match its
     /// version; while none runs, of the copy Launch Services knows. `read`
     /// reads them from a copy of the app.

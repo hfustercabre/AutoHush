@@ -275,7 +275,7 @@ flowchart LR
   R8["Apps playing pause<br/>the player as usual"]
   R9["The hand-over: the next<br/>AutoHush, opened within<br/>a minute, takes it over<br/>as it was"]
   R10["Paused while a check runs:<br/>nothing is resumed until<br/>it ends"]
-  R11["Paused at once, no fade, and<br/>left paused: a pause AutoHush<br/>held becomes yours (with<br/>Auto-Pause on); muted instead<br/>and refusing that pause,<br/>it stays muted, even once<br/>the apps stop, until it<br/>pauses or you pause or<br/>quit it"]
+  R11["Paused at once, no fade, and<br/>left paused: a pause AutoHush<br/>held becomes yours (with<br/>Auto-Pause on); muted instead<br/>and refusing that pause,<br/>it stays muted, even once<br/>the apps stop, until it<br/>pauses or you pause or<br/>quit it (muted as it was heard<br/>while it said it’s paused:<br/>still heard after that pause,<br/>muted until it’s silent or<br/>the apps stop)"]
 
   E1 --> R1
   E2 --> R2
@@ -330,7 +330,7 @@ stateDiagram-v2
   Muted --> Playing : the apps stop (unmuted)
   Muted --> FadingIn : the apps stop, found paused
   Muted --> Idle : you pause or quit it, or it stays paused (Resume playback off, a call, the Mac sleeps, the output goes away)
-  Muted --> Muted : it stays paused (Resume playback off, a call, the output goes away), and it refuses that pause (kept muted, even once the apps stop or the Mac sleeps, its pause still tried, until it pauses, you pause or quit it, or AntiDot mode pauses it, then yours)
+  Muted --> Muted : it stays paused (Resume playback off, a call, the output goes away), and it refuses that pause (kept muted, even once the apps stop or the Mac sleeps, its pause still tried, until it pauses, you pause or quit it, or AntiDot mode pauses it, then yours; muted as it was heard while it said it’s paused: refused as the output goes away if still heard, unmuted once the apps stop)
   Playing --> Silent : not heard while an app plays
   Silent --> FadingOut : heard while an app plays
   Silent --> Playing : the apps stop (nothing measures it)
@@ -412,12 +412,12 @@ flowchart TD
   DLG["Safari’s own Add to Dock<br/>window: name the web app,<br/>click Add"]
   OUT{"Added?"}
   AGAIN["Cancelled there: the step<br/>says so, Add to Dock<br/>opens it again"]
-  MADE["The new web app appears<br/>(within 20 s); the Safari tab<br/>AutoHush opened is closed<br/>(a window of its own may stay<br/>if its page changed)"]
+  MADE["The new web app appears<br/>(within 20 s); the Safari tab<br/>AutoHush opened is closed<br/>(a window of its own may stay<br/>if its page changed or its<br/>tab bar can’t be read)"]
   CHO["Chosen as the media<br/>player, and opened"]
   LRN["Learning its controls,<br/>in the same window"]
   WEL{"The welcome<br/>window open?"}
   BYW["This window closes; the welcome<br/>window closes too when nothing is<br/>missing (the learning window follows),<br/>else it comes forward to ask"]
-  STOP["Cancel, or closing the<br/>window: nothing is added;<br/>the tab it opened closes,<br/>and a web app made all the<br/>same goes to the Trash<br/>(a window of its own may stay<br/>if its page changed)"]
+  STOP["Cancel, or closing the<br/>window: nothing is added;<br/>the tab it opened closes,<br/>and a web app made all the<br/>same goes to the Trash<br/>(a window of its own may stay<br/>if its page changed or its<br/>tab bar can’t be read)"]
   FAIL["Safari fails (the page<br/>doesn’t load, no Add to Dock):<br/>the window says why; the tab<br/>it opened closes when in front,<br/>a tab of the site you had<br/>open stays"]
 
   ST --> ADDR

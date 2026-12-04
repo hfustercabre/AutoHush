@@ -153,24 +153,38 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
             logger.info("[level] the output didn’t take the lowered volume: the music resumes as it was")
             return
         }
-        // Read back: never higher, and down no more than twice that many dB
-        // would be on a scale straight across its range (both routing
-        // devices measured are about straight: one's -6 dB of 96 took 50 %
-        // to 41.7 %, the other's of 64 took 50 % to 40.6 %),
-        // so a reading that's too low can't take it far past "Lower by at
-        // most" (F1 of the fallback's review, C-1 of 1.4.6's).
+        // Read back: never higher, and down no further than the lower of
+        // two bounds: twice that many dB on a scale straight across its
+        // range, or that many dB on an amplitude curve (its volume times
+        // 10^(dB/20): -6 dB halves it), less the scale's tolerance. The
+        // first keeps a reading that's too low from taking it far past
+        // "Lower by at most" (F1 of the fallback's review, C-1 of 1.4.6's:
+        // two devices about straight, one's -6 dB of 96 took 50 % to
+        // 41.7 %, the other's of 64 took 50 % to 40.6 %) wherever it's the
+        // lower; above that (from 25 % at -6 dB of 96), only a drop steeper
+        // than amplitude is put back, which such a reading can pass (the
+        // user's pick for the routing devices, 2026-12-04). Those measured
+        // 2026-12-03 aren't straight: eqMac's follows the amplitude curve,
+        // Rogue Amoeba's Loopback about 10^(dB/40) (-6 dB took 50 % to
+        // 35 %); with the straight bound alone, a lowering by 6 dB from
+        // about 29 % (eqMac) or 71 % (Loopback) up went "too far" and was
+        // put back.
         let settled = settledScalars(of: device, before: scalars, lowering: Set(targets.keys))
         var after = settled.scalars.filter { scalars[$0.key] != nil }
         let span = max(1, max(current.lowest, current.highest) - current.lowest)
-        // Never more than half its scale, whatever its range says (a range
-        // that's broken or narrow; L1 of 1.4.6's fixes' review).
+        // The straight bound: never more than half its scale, whatever its
+        // range says (a range that's broken or narrow; L1 of 1.4.6's fixes'
+        // review).
         let room = min(0.5, 2 * -decibels / span + Self.scaleTolerance)
         // A control that no longer reads may have gone anywhere, up too: as
         // one that went up, not as one left unchanged (C-4a of 1.4.6's
         // review, K1b-4 of 11-27; L3 for the put-back).
         let unread = scalars.keys.contains { after[$0] == nil }
         let raised = unread || scalars.contains { element, before in (after[element] ?? before) > before + 0.001 }
-        let tooFar = scalars.contains { element, before in (after[element] ?? before) < before - room }
+        let amplitude = pow(10, decibels / 20)
+        let tooFar = scalars.contains { element, before in
+            (after[element] ?? before) < min(before - room, before * amplitude - Self.scaleTolerance)
+        }
         let lowered = scalars.contains { element, before in (after[element] ?? before) < before - 0.001 }
         guard !raised, !tooFar, lowered else {
             volume.setScalars(scalars, of: device)

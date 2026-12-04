@@ -7,6 +7,12 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **TIDAL, Apple Podcasts and apps controlled through their menu** cost less
+  while chosen: AutoHush reads only their Play/Pause item each second, not
+  their whole menu bar.
+
 ### Fixed
 
 - **Choosing players quickly one after another** no longer lifts a page’s
@@ -14,8 +20,17 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Try Again while a held player starts** no longer leaves its pause to you.
 - **Level the volume:** a volume key pressed just as AutoHush lowers the
   volume is kept.
+- **Level the volume** now lowers the volume of routing apps’ outputs, such
+  as eqMac’s and Loopback’s, at higher levels too, not only low ones.
 - **Add an App’s check:** a switch for assistive tools that the app refused
   without saying whether it was on is left as it was.
+- **Pause on disconnect:** a player muted because it was heard while it said
+  it was paused stays muted while other apps play, if it’s still heard after
+  its pause.
+- **Player tiles** (Settings → Media Player, the welcome window): a long name
+  is no longer hyphenated, and no line starts with a dash.
+- **VoiceOver** reads each fact in Settings → Diagnostics in one stop, its
+  label and value together.
 
 ## [1.4.11] — 2026-12-03
 

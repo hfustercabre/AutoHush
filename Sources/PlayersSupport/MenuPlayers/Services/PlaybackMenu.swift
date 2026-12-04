@@ -8,8 +8,17 @@ package protocol PlaybackMenu: Sendable {
     /// Whether AutoHush may use Accessibility; `prompt` shows macOS's request.
     func isTrusted(prompt: Bool) -> Bool
     /// The Play/Pause item of the app running as `pid`; `nil` when the menu
-    /// can't be found.
-    func toggle(pid: pid_t) -> MenuToggle?
+    /// can't be found. `isPlayPause` tells whether a title is still Play or
+    /// Pause in the app's words: an item remembered from an earlier read
+    /// whose title isn't is looked up again.
+    func toggle(pid: pid_t, isPlayPause: (String) -> Bool) -> MenuToggle?
     /// Presses it; `false` when that wasn't possible.
     func pressToggle(pid: pid_t) -> Bool
+}
+
+extension PlaybackMenu {
+    /// The Play/Pause item, whatever its title.
+    package func toggle(pid: pid_t) -> MenuToggle? {
+        toggle(pid: pid, isPlayPause: { _ in true })
+    }
 }

@@ -15,7 +15,7 @@ extension PlaybackArbiter {
             cancelPendingResume()
             pause.forgetCall()
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) stays paused")
-            await keepPaused()
+            await keepPaused(outputGone: true)
             return
         }
         // A fade-out under way pauses where it got to, rather than fading

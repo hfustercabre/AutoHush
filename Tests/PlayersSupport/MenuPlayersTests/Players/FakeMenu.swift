@@ -12,6 +12,7 @@ final class FakeMenu: PlaybackMenu, @unchecked Sendable {
     private var _pressFails = false
     private var _presses = 0
     private var _prompts: [Bool] = []
+    private var _judged: [Bool] = []
 
     init(title: String = "Pause", enabled: Bool? = true, trusted: Bool = true) {
         _title = title
@@ -21,6 +22,8 @@ final class FakeMenu: PlaybackMenu, @unchecked Sendable {
 
     var presses: Int { lock.withLock { _presses } }
     var prompts: [Bool] { lock.withLock { _prompts } }
+    /// What each read's `isPlayPause` said of the item's title, in order.
+    var judged: [Bool] { lock.withLock { _judged } }
 
     var title: String {
         get { lock.withLock { _title } }
@@ -43,8 +46,11 @@ final class FakeMenu: PlaybackMenu, @unchecked Sendable {
         }
     }
 
-    func toggle(pid: pid_t) -> MenuToggle? {
-        lock.withLock { _found ? MenuToggle(title: _title, isEnabled: _enabled) : nil }
+    func toggle(pid: pid_t, isPlayPause: (String) -> Bool) -> MenuToggle? {
+        lock.withLock {
+            _judged.append(isPlayPause(_title))
+            return _found ? MenuToggle(title: _title, isEnabled: _enabled) : nil
+        }
     }
 
     func pressToggle(pid: pid_t) -> Bool {

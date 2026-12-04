@@ -89,6 +89,176 @@ extension PlaybackArbiterTests {
         #expect(await player.pauseCallCount == 1)
     }
 
+    /// Heard while it says it's paused, as another app plays: muted a moment
+    /// later, past a pause's tail (`mutesHeardWhileQuiet`), with Pause on
+    /// disconnect on (and Resume playback off, if `resumes` is false). Its
+    /// holds are told to `holds`.
+    func mutedWhileQuietForDisconnect(_ player: MockMusicPlayer, clock: ManualClock, hearing: Hearing, mute: FakeMute,
+                                      published: LastPublished, holds: Locked<[PauseHold]>,
+                                      scheduler: ManualDebounceScheduler, resumes: Bool = true) async -> PlaybackArbiter {
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        configuration.resumesPlayback = resumes
+        let playback = statuses(playback: { published.set($0) }), told = pauseHoldChanges(mute: { holds.append($0) })
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
+                                      clock: { clock.now }, onStatusUpdate: { playback($0); told($0) },
+                                      hearsPlayer: { await hearing.answer(since: $0) },
+                                      inputToPlayer: { _ in false }, playerMute: mute)
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.waitForPause()
+        clock.advance(by: PlaybackArbiter.silentRecheckInterval)
+        await scheduler.completeNext()
+        await arbiter.waitForPause()
+        await arbiter.waitUntilIdle()
+        #expect(mute.muteCount == 1)
+        #expect(holds.value.last?.isMutedWhileQuiet == true)
+        return arbiter
+    }
+
+    @Test("muted while it said it's paused, the output going away as an app plays: its real pause, gone through, is judged by its sound past the pause's tail; still heard, it's refused: it stays muted, shown as Muted with Unmute, its pause kept and still tried (C-2 of 1.4.4's review, the user's pick, 2026-12-04)")
+    func quietMuteHeardAfterDisconnectStaysMuted() async {
+        let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), holds = Locked<[PauseHold]>([])
+        let arbiter = await mutedWhileQuietForDisconnect(player, clock: clock, hearing: hearing, mute: mute,
+                                                         published: published, holds: holds, scheduler: scheduler)
+        clock.advance(by: 5)
+        await arbiter.handleOutputDisconnected()
+        await arbiter.waitUntilIdle()
+        #expect(await player.pauseCallCount == 1) // its real pause, pressed
+        // Its sound counted from the press, past the pause's tail.
+        #expect(hearing.since.last == .some(clock.now.addingTimeInterval(PlaybackArbiter.pauseTail)))
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.pausedByUs)
+        #expect(await arbiter.mute.outlastsApps)
+        #expect(published.state == .pausedByMonitor)
+        #expect(holds.value.last == PauseHold(mute: .tap(whileQuiet: true), kept: true)) // Muted, with Unmute
+        #expect(await player.playCallCount == 0)
+    }
+
+    @Test("that sound not measured long enough past the pause's tail yet is waited for, then judged: heard, the pause is refused, still muted (C-2 of 1.4.4's review)")
+    func quietMuteMeasuredAfterDisconnect() async {
+        let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), holds = Locked<[PauseHold]>([])
+        let arbiter = await mutedWhileQuietForDisconnect(player, clock: clock, hearing: hearing, mute: mute,
+                                                         published: published, holds: holds, scheduler: scheduler)
+        hearing.now = .measuring(remaining: 0.9)
+        let done = Locked(false)
+        let disconnect = Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        await TestWait.until { done.value || scheduler.scheduledDelays.last == 0.9 }
+        hearing.now = .heard
+        clock.advance(by: 0.9)
+        while !done.value { // the look that was pending, then the wait
+            await scheduler.completeNext()
+            await Task.yield()
+        }
+        await disconnect.value
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.mute.outlastsApps)
+        #expect(holds.value.last == PauseHold(mute: .tap(whileQuiet: true), kept: true))
+    }
+
+    @Test("muted while it said it's paused, the output going away as an app plays: silent past the pause's tail, or not measured (AntiDot mode), its real pause took, as before: unmuted, its pause over, the user's (C-2 of 1.4.4's review)",
+          arguments: [PlayerHearing.silent, .unknown])
+    func quietMuteSilentAfterDisconnectUnmuted(_ after: PlayerHearing) async {
+        let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), holds = Locked<[PauseHold]>([])
+        let arbiter = await mutedWhileQuietForDisconnect(player, clock: clock, hearing: hearing, mute: mute,
+                                                         published: published, holds: holds, scheduler: scheduler)
+        hearing.now = after
+        await arbiter.handleOutputDisconnected()
+        await TestWait.until { mute.unmuteCount == 1 }
+        await arbiter.waitUntilIdle()
+        #expect(await player.pauseCallCount == 1)
+        #expect(await !arbiter.pausedByUs)
+        #expect(holds.value.last == PauseHold())
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await arbiter.waitUntilIdle()
+        #expect(await player.playCallCount == 0)
+    }
+
+    @Test("that sound still not measured at the third look, the real pause is taken as one that took, with no wait after the last look: unmuted, its pause over (C-2 of 1.4.4's review)")
+    func quietMuteNeverMeasuredAfterDisconnectUnmuted() async {
+        let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), holds = Locked<[PauseHold]>([])
+        let arbiter = await mutedWhileQuietForDisconnect(player, clock: clock, hearing: hearing, mute: mute,
+                                                         published: published, holds: holds, scheduler: scheduler)
+        clock.advance(by: 5)
+        let judged = clock.now.addingTimeInterval(PlaybackArbiter.pauseTail)
+        hearing.now = .measuring(remaining: 0.7)
+        let done = Locked(false)
+        let disconnect = Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        while !done.value { // each wait, as it's made
+            await scheduler.completeNext()
+            await Task.yield()
+        }
+        await disconnect.value
+        await arbiter.waitUntilIdle()
+        #expect(hearing.since.filter { $0 == judged }.count == PlaybackArbiter.quietPauseLooks)
+        // A wait between looks, none after the last.
+        #expect(scheduler.scheduledDelays.filter { $0 == 0.7 }.count == PlaybackArbiter.quietPauseLooks - 1)
+        #expect(mute.unmuteCount == 1)
+        #expect(await !arbiter.pausedByUs)
+        #expect(holds.value.last == PauseHold())
+    }
+
+    @Test("the apps stopping while that sound is waited for end the mute: the real pause isn't judged again, nothing of it kept (C-2 of 1.4.4's review)")
+    func quietMuteEndedWhileMeasuredAfterDisconnect() async {
+        let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), holds = Locked<[PauseHold]>([])
+        let arbiter = await mutedWhileQuietForDisconnect(player, clock: clock, hearing: hearing, mute: mute,
+                                                         published: published, holds: holds, scheduler: scheduler)
+        clock.advance(by: 5)
+        let judged = clock.now.addingTimeInterval(PlaybackArbiter.pauseTail)
+        hearing.now = .measuring(remaining: 0.7)
+        let done = Locked(false)
+        let disconnect = Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        await TestWait.until { done.value || scheduler.scheduledDelays.last == 0.7 }
+        hearing.now = .heard
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await TestWait.until { mute.unmuteCount == 1 }
+        while !done.value {
+            await scheduler.completeNext()
+            await Task.yield()
+        }
+        await disconnect.value
+        await arbiter.waitUntilIdle()
+        #expect(hearing.since.filter { $0 == judged }.count == 1)
+        #expect(await !arbiter.mute.outlastsApps)
+        #expect(holds.value.last?.isMutedWhileQuiet != true)
+    }
+
+    @Test("muted while it said it's paused, its pause kept as the apps stop (Resume playback off), its real pause gone through is taken as paused, not judged by its sound: unmuted, as before (the user's C-2 is the output going away)")
+    func quietMuteKeptWithoutDisconnectNotJudgedBySound() async {
+        let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), holds = Locked<[PauseHold]>([])
+        let arbiter = await mutedWhileQuietForDisconnect(player, clock: clock, hearing: hearing, mute: mute, published: published,
+                                                         holds: holds, scheduler: scheduler, resumes: false)
+        clock.advance(by: 5)
+        let judged = clock.now.addingTimeInterval(PlaybackArbiter.pauseTail)
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        for _ in 0..<50 where mute.unmuteCount == 0 { // the resume's wait, if it has one
+            await scheduler.completeNext()
+            await Task.yield()
+        }
+        await TestWait.until { mute.unmuteCount == 1 }
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 1) // still heard, all the same
+        #expect(await !arbiter.pausedByUs)
+        #expect(await !arbiter.mute.outlastsApps)
+        #expect(!hearing.since.contains(judged))
+        #expect(await player.playCallCount == 0)
+    }
+
     @Test("heard just as it says it's paused (its pause's tail), then not, the player isn't muted")
     func heardTailWhileSayingPausedNotMuted() async {
         let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakeMute()

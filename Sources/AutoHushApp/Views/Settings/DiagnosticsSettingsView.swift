@@ -139,31 +139,7 @@ struct DiagnosticsSettingsView: View {
             ForEach(rows.keyed(by: \.label)) { keyed in
                 let row = keyed.element
                 if keyed.offset > 0 { CardDivider() }
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(verbatim: row.label).foregroundStyle(.appSecondary)
-                    Spacer(minLength: 8)
-                    if let mark = row.mark {
-                        Group {
-                            switch mark {
-                            case .ok:      Image(systemName: "checkmark.circle.fill").foregroundStyle(.appSuccess)
-                            case .problem: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.appWarning)
-                            case .neutral: Image(systemName: "minus.circle").foregroundStyle(.appSecondary)
-                            }
-                        }
-                        .accessibilityHidden(true)
-                    }
-                    Text(verbatim: row.value)
-                        .multilineTextAlignment(.trailing)
-                        .textSelection(.enabled)
-                    if let fix = row.fix {
-                        Button { perform(fix) } label: { Text(verbatim: Self.title(of: fix)) }
-                            .buttonStyle(.chip)
-                            .fixedSize()
-                            .accessibilityLabel(Text(verbatim: Self.spokenTitle(of: fix)))
-                            // Voice Control matches the word shown, too.
-                            .accessibilityInputLabels([Text(verbatim: Self.title(of: fix))])
-                    }
-                }
+                DiagnosticsFactRow(row: row, perform: perform)
             }
         }
     }
