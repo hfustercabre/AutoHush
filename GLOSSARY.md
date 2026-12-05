@@ -110,7 +110,8 @@ them. One older than a minute is ignored.
 **Pause hold** (`PauseHold`): how AutoHush holds a pause it made: muted in
 its place, by its tap or by the player's own mute (a tap made while the
 player said it doesn't play is only lifted at the resume, never played);
-the mute kept after the apps stop; a call in it.
+the mute kept after the apps stop; a call in it; its real pause pressed as
+the output went away, not answered yet.
 
 **Take over, take back**: a monitoring that starts treats a pause as its
 own. It takes over a pause from the hand-over, and takes back a held pause
@@ -118,7 +119,8 @@ when its player is chosen again (or checked again, or started again once a
 permission taken away is back). The monitoring that held a pause taken back
 runs on until the new one has it, so a mute standing for it is never lifted
 in between. Taken over or back, a pause keeps a call that came into it, so
-Stay paused after calls still applies.
+Stay paused after calls still applies. Taken back while its real pause is
+pressed as the output went away, the new monitoring presses it again.
 
 **Heard, silent** (`PlayerHearing`): what the player's own sound says,
 measured through a tap on it: heard lately, or measured long enough with
@@ -153,7 +155,9 @@ player refuses its real pause. It stays with no app playing, the Mac's sleep
 included, shown on the chosen player's card as Muted with Unmute, its pause
 still tried, until the player pauses, the user pauses or quits it, AntiDot
 mode pauses it, or Unmute is pressed: then it's the user's, unmuted. A held
-player's, with nothing to show it, ends once no app plays.
+player's, with nothing to show it, ends once no app plays; so does one
+muted because it was heard while it said it was paused (kept only as the
+output goes away), which the Mac's sleep ends too.
 
 **Quiet listen** (`quietProcesses`, `quietListenInterval`): an app silent
 for 10 seconds has its tap released, so it's quiet and no longer counts as

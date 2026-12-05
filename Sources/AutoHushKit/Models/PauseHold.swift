@@ -38,11 +38,18 @@ package struct PauseHold: Sendable, Equatable {
     /// pause is over: with Stay paused after calls, it isn't resumed, taken
     /// back or handed over at a quit too (C-1 of 1.4.7's review).
     package var call: Bool
+    /// Its real pause is pressed as the output went away, its answer not in
+    /// yet (`PlaybackArbiter.outputGoneCheckUnderWay`): taken back, the new
+    /// monitoring presses and judges it again once it runs, as what held it
+    /// stops before its answer; at a quit, it isn't handed over, the
+    /// user's then (R-1, R-2 of 1.4.12's review).
+    package var outputGone: Bool
 
-    package init(mute: Mute? = nil, kept: Bool = false, call: Bool = false) {
+    package init(mute: Mute? = nil, kept: Bool = false, call: Bool = false, outputGone: Bool = false) {
         self.mute = mute
         self.kept = kept
         self.call = call
+        self.outputGone = outputGone
     }
 
     /// Muted by AutoHush's tap in place of the pause: the menu says Muted.

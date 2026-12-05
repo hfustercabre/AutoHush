@@ -141,8 +141,20 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// output reads as silence for about 1 s; an added app's refusal takes
     /// seconds).
     var outputGoneChecks: [Int] = []
-    /// Such a check is under way for the mute that stands now.
-    var outputGoneCheckUnderWay: Bool { outputGoneChecks.contains(mute.generation) }
+    /// A pause taken back while such a check was under way for it
+    /// (`PauseHold.outputGone`), its disconnect not handled again yet
+    /// (`handleOutputGoneTakenBack`): until then, it counts as a check
+    /// under way (R-1 of 1.4.12's review).
+    var outputGoneTakenBack = false
+    /// Pauses ending as the output went away (`keepPaused`), their end not
+    /// told yet (`.holdsPause(false)`): told as a check under way till then
+    /// (`pauseHold`), so a quit or a take-back in between never takes one
+    /// for a pause AutoHush holds, to hand over or to take back as any (R1
+    /// of the 1.4.12 fixes' review).
+    var outputGoneEndings = 0
+    /// Such a check is under way for the mute that stands now, or a pause
+    /// taken back during one waits for its own.
+    var outputGoneCheckUnderWay: Bool { outputGoneChecks.contains(mute.generation) || outputGoneTakenBack }
     /// How many such checks have begun: a pause kept for another reason,
     /// whose press one began during, is left to that check's verdict, even
     /// one over by the time that press returns (R6-1).

@@ -47,14 +47,18 @@ extension PlayerSession {
 
     /// Hands the pauses AutoHush holds over to the AutoHush opened next: the
     /// chosen player's, and those of players held paused when another was
-    /// chosen, with those a call came into (C-1 of 1.4.7's review).
+    /// chosen, with those a call came into (C-1 of 1.4.7's review). Not one
+    /// whose real pause is pressed as the output went away, its answer not
+    /// in: taken, it's the user's; refused, its mute is lifted as AutoHush
+    /// quits, as any (R-2 of 1.4.12's review).
     func handOverPauses(now: Date) {
-        let holdsChosen = holdsChosenPause
+        let holdsChosen = holdsChosenPause && !state.pauseHold.outputGone
         guard holdsChosen || !heldPauses.isEmpty else { return }
         let chosen = holdsChosen ? player?.bundleID : nil
         let chosenAfterCall = state.pauseHold.call ? chosen.map { [$0] } ?? [] : []
-        preferences.pauseHandover = PauseHandover(at: now, player: chosen, holdsChosen: holdsChosen, held: heldPauses.bundleIDs,
-                                                  calls: chosenAfterCall + heldPauses.bundleIDsAfterCalls)
+        preferences.pauseHandover = PauseHandover(at: now, player: chosen, holdsChosen: holdsChosen,
+                                                  held: heldPauses.handedOverBundleIDs,
+                                                  calls: chosenAfterCall + heldPauses.handedOverAfterCalls)
     }
 
     /// At launch: the players held paused when the AutoHush before this one

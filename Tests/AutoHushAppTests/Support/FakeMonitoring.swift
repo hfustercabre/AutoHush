@@ -85,6 +85,13 @@ final class FakeMonitoring: SessionMonitoring {
     func retryPause() { pauseRetries += 1 }
     private(set) var unmutesInstead = 0
     func unmuteInstead() { unmutesInstead += 1 }
+    private(set) var outputGoneHandOvers = 0
+    /// Whether its resumes were held as each press came, as `holdResumes` last set them.
+    private(set) var resumesHeldAtOutputGone: [Bool?] = []
+    func outputGoneWhileHandedOver() {
+        outputGoneHandOvers += 1
+        resumesHeldAtOutputGone.append(resumesHeld.last)
+    }
     func setConfiguration(_ configuration: AppConfiguration) { configurations.append(configuration) }
     func setDetectionMethod(_ method: DetectionMethod) { detectionMethods.append(method) }
     func activeAudioReport() -> [ActiveAudioReport.Entry] { audioReport }

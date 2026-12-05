@@ -93,6 +93,11 @@ extension PlaybackArbiter {
         // while it said it doesn't play is judged by its sound as the output
         // went away (`realPauseRefused`; C-2 of 1.4.4's review).
         let muted = mute.generation
+        // An output-gone check's end is told with its answer (the mute kept,
+        // the pause ended), or here when there's none: told before it, a
+        // take-back in between would take it as neither (R-1 of 1.4.12's
+        // review).
+        defer { publishPauseHold() }
         let refused: Bool? = mutedInstead ? await realPauseRefused(mute: muted, outputGone: outputGone) : false
         guard let refused else { return } // ended or changed while its sound was measured
         if refused, mutedInstead {
@@ -112,11 +117,15 @@ extension PlaybackArbiter {
             if restartWatch == nil, tapsAllowed() { watchRestart(after: Self.silentRecheckInterval) }
             return
         }
+        // Ending as the output went away: told as a check still under way
+        // until its end is (R1 of the 1.4.12 fixes' review).
+        if outputGone { outputGoneEndings += 1 }
         pause.end()
         // A mute standing in for the pause: the player is paused for real
         // and the mute lifted, as when the Mac slept (`forgetPause`).
         if let muting = player as? any MutingMusicPlayer { await muting.forgetPause() }
         publishPlaybackState()
+        if outputGone { outputGoneEndings -= 1 }
     }
 
     /// Muted in place of the pause, paused for real as the pause is kept
@@ -155,6 +164,7 @@ extension PlaybackArbiter {
         if outputGone {
             outputGoneChecks.append(generation)
             outputGoneChecksBegun += 1
+            publishPauseHold() // a take-back presses it again (R-1 of 1.4.12's review)
         }
         defer { if outputGone, let check = outputGoneChecks.firstIndex(of: generation) { outputGoneChecks.remove(at: check) } }
         let refusal = await pauseForReal(uncovered: false)

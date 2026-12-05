@@ -142,6 +142,38 @@ struct MonitoringPipelineTests {
         setup.pipeline.stop()
     }
 
+    @Test("taken back while its real pause was pressed as the output went away, once running it presses that pause again, held for its answer; taken back otherwise, nothing is pressed (R-1 of 1.4.12's review)",
+          arguments: [false, true])
+    func takenBackDuringOutputGoneCheck(_ outputGone: Bool) async {
+        let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressFailed))
+        let mute = FakeMute()
+        let setup = Setup(player: player, pausesOnOutputDisconnect: true, playerMute: { _, _ in mute })
+        #expect(await setup.pipeline.start(takingOverPause: true,
+                                           pauseHold: PauseHold(mute: .tap(whileQuiet: false), outputGone: outputGone)))
+        if outputGone {
+            await TestWait.until { await player.pauseCallCount == 1 }
+            #expect(await setup.pipeline.arbiter.outputGoneCheckUnderWay) // held through the sound's move
+            #expect(mute.unmuteCount == 0)
+        } else {
+            await setup.pipeline.settled()
+            #expect(await player.pauseCallCount == 0)
+        }
+        setup.pipeline.stop()
+    }
+
+    @Test("its pause pressed as the output went away by the monitoring it was taken back from, after its hold was read: pressed again here as it's handed over, held for its answer (R4 of the 1.4.12 fixes' review)")
+    func outputGoneWhileHandedOver() async {
+        let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressFailed))
+        let mute = FakeMute()
+        let setup = Setup(player: player, pausesOnOutputDisconnect: true, playerMute: { _, _ in mute })
+        #expect(await setup.pipeline.start(takingOverPause: true, pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
+        setup.pipeline.outputGoneWhileHandedOver()
+        await TestWait.until { await player.pauseCallCount == 1 }
+        #expect(await setup.pipeline.arbiter.outputGoneCheckUnderWay) // held through the sound's move
+        #expect(mute.unmuteCount == 0)
+        setup.pipeline.stop()
+    }
+
     @Test("whether a kept mute is shown reaches the arbiter")
     func keptMuteShownReachesArbiter() async {
         let setup = Setup(player: MockMusicPlayer())

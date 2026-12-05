@@ -42,6 +42,34 @@ extension PlaybackArbiter {
         publishPlaybackState()
     }
 
+    /// A pause taken back while its real pause was pressed as the output
+    /// went away (`outputGoneTakenBack`), once this monitoring runs
+    /// (`MonitoringPipeline.start`): that disconnect is handled again, its
+    /// real pause pressed and answered as there (`keepPaused`), as what
+    /// held it stopped before its answer: refused, it stays muted; taken,
+    /// it's the user's, never resumed on the next output (R-1 of 1.4.12's
+    /// review). The settings, as they were then: the output went away.
+    /// `handedOver`: such a check began, in a monitoring that held it
+    /// before, after its take-back read how it held its pause, or this one
+    /// kept again given back a press a take-back took, none pressing it
+    /// again since (`MonitoringPipeline.outputGoneWhileHandedOver`; R4,
+    /// R4-1, R5-1, R6-1 of the fixes' review).
+    func handleOutputGoneTakenBack(handedOver: Bool = false) async {
+        guard outputGoneTakenBack || handedOver else { return }
+        guard !isShutDown, pausedByUs else {
+            outputGoneTakenBack = false
+            publishPauseHold()
+            return
+        }
+        cancelPendingResume()
+        pause.forgetCall()
+        logger.info("[arbiter] \(self.player.name, privacy: .public) was taken back as the output went away: it stays paused")
+        // Cleared only now, nothing told in between: its check, or its
+        // pause's end, is told as still under way (R2 of the fixes' review).
+        outputGoneTakenBack = false
+        await keepPaused(outputGone: true)
+    }
+
     /// The Mac goes to sleep (`true`) or is awake again (`false`).
     ///
     /// The other apps' sound stops as the Mac falls asleep, which isn't them

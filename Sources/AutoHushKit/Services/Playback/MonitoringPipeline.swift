@@ -22,6 +22,12 @@ package final class MonitoringPipeline {
         case resumesHeld(Bool)
         case keptMuteShown(Bool)
         case outputDisconnected
+        /// A pause taken back during an output-gone check, its disconnect
+        /// handled again (`PlaybackArbiter.handleOutputGoneTakenBack`);
+        /// `handedOver`: that check began only after the take-back's hold
+        /// was read, or that take-back gave it back to the monitoring it
+        /// kept again (`outputGoneWhileHandedOver`).
+        case outputGoneTakenBack(handedOver: Bool)
         case tapsAllowed(Bool)
         case retryResume
         case retryPause
@@ -180,6 +186,7 @@ package final class MonitoringPipeline {
                     case .resumesHeld(let held): await arbiter.holdResumes(held)
                     case .keptMuteShown(let shown): await arbiter.setKeptMuteShown(shown)
                     case .outputDisconnected: await arbiter.handleOutputDisconnected()
+                    case .outputGoneTakenBack(let handedOver): await arbiter.handleOutputGoneTakenBack(handedOver: handedOver)
                     case .tapsAllowed(let allowed): await arbiter.setTapsAllowed(allowed)
                     case .retryResume: await arbiter.retryResume()
                     case .retryPause: await arbiter.retryPause()
@@ -228,7 +235,25 @@ package final class MonitoringPipeline {
         monitor.start()
         let commands = arbiterCommands
         outputDisconnects.start { commands.yield(.outputDisconnected) }
+        // Taken back as its real pause was pressed as the output went away:
+        // pressed and answered again, now that the apps and its sound are
+        // measured, behind the commands as that disconnect's own (R-1 of
+        // 1.4.12's review).
+        if tookOver, pauseHold.outputGone { commands.yield(.outputGoneTakenBack(handedOver: false)) }
         return tookOver
+    }
+
+    /// The pause it holds was pressed as the output went away by a
+    /// monitoring that held it before, none pressing it again since: the
+    /// one it was taken back from, after the take-back read its hold, an
+    /// earlier take-back's, or one stopped meanwhile
+    /// (`HeldPauses.handOver`, `takeOutputGoneSeen`); or, this one kept
+    /// again as another player is chosen, by one a take-back of its player
+    /// took that press from (`HeldPauses.choose`, `giveBackOutputGone`):
+    /// pressed and answered again here, as one taken back during that check
+    /// (R4, R4-1, R5-1, R6-1 of the 1.4.12 fixes' review).
+    package func outputGoneWhileHandedOver() {
+        arbiterCommands.yield(.outputGoneTakenBack(handedOver: true))
     }
 
     package func stop() {

@@ -59,6 +59,63 @@ extension PlayerSessionTests {
     }
 
     @MainActor
+    @Test("taken back while its real pause is pressed as the output went away, not answered yet, it's taken over so: the new monitoring presses it again once it runs (R-1 of 1.4.12's review)")
+    func outputGoneCheckTakenBack() async {
+        let bench = Bench()
+        bench.monitorings.findPauses = true
+        let session = await bench.started()
+        bench.monitorings.made[0].send(.playback(.pausedByMonitor))
+        bench.monitorings.made[0].send(.holdsPause(true))
+        bench.monitorings.made[0].send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false), outputGone: true)))
+        session.choose(bench.second)
+        await TestWait.until { session.state.health == .ready && !bench.monitorings.of(Players.second).isEmpty }
+        session.choose(bench.first)
+        await TestWait.until { bench.monitorings.of(Players.first).count == 2 && session.state.health == .ready }
+        #expect(bench.monitorings.of(Players.first)[1].starts.first?.pauseHold
+            == PauseHold(mute: .tap(whileQuiet: false), outputGone: true))
+        #expect(bench.monitorings.of(Players.first)[1].outputGoneHandOvers == 0) // pressed again once only
+    }
+
+    @MainActor
+    @Test("taken back, then its real pause pressed as the output went away by what held it, after the start read its hold: the new monitoring presses it again as it's handed over (R4 of the 1.4.12 fixes' review)")
+    func outputGoneWhileHandedOver() async {
+        let bench = Bench()
+        bench.monitorings.findPauses = true
+        let session = await bench.started()
+        let first = bench.monitorings.made[0]
+        first.send(.playback(.pausedByMonitor))
+        first.send(.holdsPause(true))
+        first.send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false))))
+        session.choose(bench.second)
+        await TestWait.until { session.state.health == .ready && !bench.monitorings.of(Players.second).isEmpty }
+        bench.monitorings.whileStarting = { started in
+            guard started.bundleID == Players.first else { return }
+            first.send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false), outputGone: true)))
+        }
+        session.choose(bench.first)
+        await TestWait.until { bench.monitorings.of(Players.first).count == 2 && session.state.health == .ready }
+        let taking = bench.monitorings.of(Players.first)[1]
+        #expect(taking.starts.first?.pauseHold.outputGone == false)
+        #expect(taking.outputGoneHandOvers == 1)
+    }
+
+    @MainActor
+    @Test("the chosen player's pause, its real pause pressed as the output went away and not answered yet, isn't handed over at a quit (taken, it's the user's; refused, its mute is lifted as AutoHush quits); once answered, it is again (R-2 of 1.4.12's review)")
+    func outputGoneCheckNotHandedOver() async {
+        let bench = Bench()
+        let session = await bench.started()
+        let monitoring = bench.monitorings.made[0]
+        monitoring.send(.playback(.pausedByMonitor))
+        monitoring.send(.holdsPause(true))
+        monitoring.send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false), outputGone: true)))
+        session.handOverPauses(now: Self.now)
+        #expect(bench.preferences.pauseHandover?.holdsChosen != true)
+        monitoring.send(.pauseHold(PauseHold(mute: .tap(whileQuiet: false), kept: true))) // refused: kept
+        session.handOverPauses(now: Self.now)
+        #expect(bench.preferences.pauseHandover?.holdsChosen == true)
+    }
+
+    @MainActor
     @Test("taken back, a pause a call came into is taken over as such, so Stay paused after calls still keeps it after the call (C-1 of 1.4.7's review)")
     func pauseAfterCallTakenBack() async {
         let bench = Bench()

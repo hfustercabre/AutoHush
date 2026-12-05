@@ -41,7 +41,13 @@ package actor MockMutingMusicPlayer: MutingMusicPlayer {
         if let beforeMute { await beforeMute() }
         return await mock.muteIfPlayingAnyway()
     }
-    package func forgetPause() async { await mock.forgetPause() }
+    /// Runs as its pause is forgotten (`forgetPause`), before its mock is told.
+    private var whileForgetting: (@Sendable () async -> Void)?
+    package func setWhileForgetting(_ hook: (@Sendable () async -> Void)?) { whileForgetting = hook }
+    package func forgetPause() async {
+        if let whileForgetting { await whileForgetting() }
+        await mock.forgetPause()
+    }
     /// Whether its pause is a mute of its own now (`isMutedForPause`).
     package var mutedForPause = false
     package func setMutedForPause(_ muted: Bool) { mutedForPause = muted }

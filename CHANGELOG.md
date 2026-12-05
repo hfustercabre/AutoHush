@@ -15,29 +15,25 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- **Choosing players quickly one after another** no longer lifts a page’s
-  mute over the other app, nor drops AutoHush’s pause.
-- **Try Again while a held player starts** no longer leaves its pause to you.
-- **Level the volume:** a volume key pressed just as AutoHush lowers the
-  volume is kept.
-- **Level the volume** now lowers the volume of routing apps’ outputs, such
-  as eqMac’s and Loopback’s, at higher levels too, not only low ones.
-- **Add an App’s check:** a switch for assistive tools that the app refused
-  without saying whether it was on is left as it was.
-- **Add an App’s check** ended right after it started no longer leaves
-  eqMac’s output muted.
-- **Pause on disconnect:** a player muted because it was heard while it said
-  it was paused stays muted while other apps play, if it’s still heard after
-  its pause.
-- **Pause on disconnect:** a muted player that is slow to refuse its pause
-  is no longer unmuted on the next output when the other apps stop
-  meanwhile.
-- **Pause on disconnect:** a muted player that refuses its pause is no
-  longer unmuted as its sound moves to the next output.
-- **Player tiles** (Settings → Media Player, the welcome window): a long name
-  is no longer hyphenated, and no line starts with a dash.
-- **VoiceOver** reads each fact and each app in Settings → Diagnostics in
-  one stop: a fact’s label and value, an app’s name, judgement and evidence.
+- **Choosing players quickly one after another** no longer lifts a
+  web page’s mute over the other app, nor drops AutoHush’s pause.
+- **Try Again** while a player AutoHush paused is starting again no
+  longer leaves its pause to you.
+- **Level the volume** keeps a volume key pressed just as it lowers the
+  volume, and lowers routing apps’ outputs, such as eqMac’s and Rogue
+  Amoeba’s Loopback, at higher levels too, not only low ones.
+- **Add an App’s check** leaves a switch for assistive tools as it was
+  when the app refused it without saying whether it was on, and no
+  longer leaves eqMac’s output muted when ended right after it started.
+- **Pause on disconnect:** a muted player that refuses its pause, even
+  slowly or as its sound moves to the next output, is no longer unmuted
+  there; one heard while it said it was paused stays muted while other
+  apps play, if it’s still heard after its pause.
+- **Player tiles** (Settings → Media Player, the welcome window): a long
+  name is no longer hyphenated, and no line starts with a dash.
+- **VoiceOver** reads each fact and each app in Settings → Diagnostics
+  in one stop: a fact’s label and value, an app’s name, judgement and
+  evidence.
 
 ## [1.4.11] — 2026-12-03
 

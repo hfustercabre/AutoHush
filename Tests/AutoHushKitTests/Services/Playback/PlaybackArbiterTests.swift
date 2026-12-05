@@ -96,7 +96,8 @@ struct PlaybackArbiterTests {
 
     /// The arbiter's `.pauseHold` updates, each part told only as it
     /// changes, as the tests follow them: its tap's mute (so while quiet,
-    /// and kept) and the call.
+    /// and kept, and its output-gone check: a pause ending as the output
+    /// went away is told as checked until its end is) and the call.
     func pauseHoldChanges(
         mute: @escaping @Sendable (PauseHold) -> Void = { _ in },
         call: @escaping @Sendable (Bool) -> Void = { _ in }
@@ -108,7 +109,7 @@ struct PlaybackArbiterTests {
                 defer { told = hold }
                 return told
             }
-            if hold.mute != before.mute || hold.kept != before.kept { mute(hold) }
+            if hold.mute != before.mute || hold.kept != before.kept || hold.outputGone != before.outputGone { mute(hold) }
             if hold.call != before.call { call(hold.call) }
         }
     }

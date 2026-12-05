@@ -114,7 +114,9 @@ extension PlayerSession {
         // sleep or a quit).
         if let takeBack {
             let runsOn = self.monitoring === monitoring || heldPauses.keeps(monitoring) || heldPauses.parks(monitoring)
-            heldPauses.handOver(takeBack, tookOver: tookOver && runsOn, to: player)
+            if heldPauses.handOver(takeBack, tookOver: tookOver && runsOn, to: player) {
+                monitoring.outputGoneWhileHandedOver()
+            }
         }
         guard generation == startGeneration else { return }
         failedStarts = 0

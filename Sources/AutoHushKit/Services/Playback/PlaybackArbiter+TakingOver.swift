@@ -21,10 +21,25 @@ extension PlaybackArbiter {
     /// in AntiDot mode) plus `takeOverMargin`. A call came into that pause
     /// (`pauseHold`'s `call`): with Stay paused after calls, it's kept, not
     /// resumed, as the one before would have (C-1 of 1.4.7's review).
+    /// Its real pause pressed as the output went away, not answered yet
+    /// (`pauseHold`'s `outputGone`): taken over all the same, then pressed
+    /// and answered again once the monitoring runs
+    /// (`handleOutputGoneTakenBack`), not resumed till then (R-1 of 1.4.12's
+    /// review).
     /// `false` when there was no pause to take over: the player isn't
     /// paused, nor muted again.
     @discardableResult
     func takeOverPause(pauseHold hold: PauseHold = PauseHold()) async -> Bool {
+        outputGoneTakenBack = hold.outputGone
+        let taken = await takeOver(hold)
+        if !taken, outputGoneTakenBack {
+            outputGoneTakenBack = false
+            publishPauseHold()
+        }
+        return taken
+    }
+
+    private func takeOver(_ hold: PauseHold) async -> Bool {
         // Handed over while the Mac sleeps: forgotten, as any pause then.
         guard !isShutDown, !isAsleep else { return false }
         let state = await livePlayerState()
