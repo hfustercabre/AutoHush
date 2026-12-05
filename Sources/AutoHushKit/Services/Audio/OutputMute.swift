@@ -17,9 +17,15 @@ package final class OutputMute: @unchecked Sendable {
     /// A check takes minutes: an output muted longer ago than this, and not
     /// put back (AutoHush crashed, the output unplugged), is the user's now.
     static let maxAge: TimeInterval = 60 * 60
+    /// A mute is held this long at least: eqMac's app kept a mute shorter
+    /// than about 70 ms in its own state and wrote it back to its device at
+    /// the next volume change, long after the unmute; 100 ms and more
+    /// measured clean (2026-12-04).
+    static let minimumMute: TimeInterval = 0.15
     private let outputs: any OutputMuting
     private let defaults: UserDefaults
     private let now: @Sendable () -> Date
+    private let sleep: @Sendable (TimeInterval) -> Void
     /// Guards the record, what follows (the listeners' calls come from a
     /// queue of their own) and the listeners.
     private let lock = NSLock()
@@ -33,10 +39,12 @@ package final class OutputMute: @unchecked Sendable {
     private var listeners: [AnyObject] = []
 
     package init(outputs: any OutputMuting = CoreAudioOutputMute(), defaults: UserDefaults = .standard,
-                 now: @escaping @Sendable () -> Date = Date.init) {
+                 now: @escaping @Sendable () -> Date = Date.init,
+                 sleep: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) {
         self.outputs = outputs
         self.defaults = defaults
         self.now = now
+        self.sleep = sleep
     }
 
     /// Whether the output sound plays through now can be muted.
@@ -73,7 +81,8 @@ package final class OutputMute: @unchecked Sendable {
             defer { listeners = [] }
             return listeners
         }
-        letGo(listening)
+        letGo(consume listening)
+        holdShortMute()
         lock.withLock {
             unmutedByUser = []
             let oldest = now().addingTimeInterval(-Self.maxAge)
@@ -87,6 +96,15 @@ package final class OutputMute: @unchecked Sendable {
             }
             left = records
         }
+    }
+
+    /// Waits, outside the lock, until the newest mute it made is
+    /// `minimumMute` old (a check ended at once); the minimum at most. It
+    /// blocks the calling thread (the main one, Add an App's), rarely.
+    private func holdShortMute() {
+        guard let newest = lock.withLock({ left.values.max() }) else { return }
+        let wait = min(Self.minimumMute, Self.minimumMute - now().timeIntervalSince(newest))
+        if wait > 0 { sleep(wait) }
     }
 
     /// At launch: an output muted for a check and not put back (AutoHush quit
@@ -128,8 +146,9 @@ package final class OutputMute: @unchecked Sendable {
     }
 
     /// Lets go of `listening` outside the lock: letting go may wait for a
-    /// call under way, which takes it.
-    private func letGo(_ listening: [AnyObject]) {
+    /// call under way, which takes it. Given away (`consume`), so they're
+    /// released here, before the outputs are put back.
+    private func letGo(_ listening: consuming [AnyObject]) {
         withExtendedLifetime(listening) {}
     }
 }

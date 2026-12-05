@@ -140,6 +140,11 @@ extension PlaybackArbiter {
         let since = (mute.pausePressed ?? pausedAt).addingTimeInterval(Self.pauseTail)
         let hearing = await hearsPlayer(since)
         logger.debug("[arbiter] muted \(self.player.name, privacy: .public): \(String(describing: hearing), privacy: .public)")
+        // Pressed as the output goes away (`realPauseRefused`), even if that
+        // began while this look measured: it counts from an older time, so
+        // the sound's move to the next output reads as silence (R3-2, R4-2).
+        // The watch looks again after the answer.
+        guard !outputGoneCheckUnderWay else { return }
         switch hearing {
         case .silent:
             guard muteStillStands else { return }

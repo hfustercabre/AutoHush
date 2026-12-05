@@ -13,7 +13,14 @@ extension PlaybackArbiterTests {
         private var hearing: PlayerHearing
         private var askedSince: [Date?] = []
         private var hook: (@Sendable () async -> Void)?
+        private var bySince: (@Sendable (Date?) -> PlayerHearing?)?
         init(_ hearing: PlayerHearing) { self.hearing = hearing }
+        /// Answers by `since` where it gives one (a look counting from
+        /// another time than the one a test follows), `now` otherwise.
+        var answerBySince: (@Sendable (Date?) -> PlayerHearing?)? {
+            get { lock.withLock { bySince } }
+            set { lock.withLock { bySince = newValue } }
+        }
         /// Runs as it's asked, before it answers (something changing while
         /// the player is measured).
         var beforeAnswer: (@Sendable () async -> Void)? {
@@ -32,7 +39,7 @@ extension PlaybackArbiterTests {
         /// From when each ask counted the player's sound.
         var since: [Date?] { lock.withLock { askedSince } }
         func ask(since: Date? = nil) -> PlayerHearing {
-            lock.withLock { askedSince.append(since); return hearing }
+            lock.withLock { askedSince.append(since); return bySince?(since) ?? hearing }
         }
     }
 

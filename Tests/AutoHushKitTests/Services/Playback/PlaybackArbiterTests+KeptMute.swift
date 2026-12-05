@@ -10,9 +10,10 @@ extension PlaybackArbiterTests {
     /// playing: the player is measured only beside one (F-1).
     func keptMute(_ player: MockMusicPlayer, clock: ManualClock, hearing: Hearing = Hearing(.heard), mute: FakeMute,
                   published: LastPublished, mutedInstead: Locked<[Bool]>? = nil,
-                  scheduler: ManualDebounceScheduler) async -> PlaybackArbiter {
+                  scheduler: ManualDebounceScheduler, pausesOnDisconnect: Bool = false) async -> PlaybackArbiter {
         var configuration = AppConfiguration.testing
         configuration.resumesPlayback = false
+        configuration.pausesOnOutputDisconnect = pausesOnDisconnect
         let arbiter = await mutedForAnotherApp(player, clock: clock, hearing: hearing, mute: mute, published: published,
                                                configuration: configuration, mutedInstead: mutedInstead, scheduler: scheduler)
         await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
@@ -21,6 +22,51 @@ extension PlaybackArbiterTests {
         await arbiter.waitUntilIdle()
         #expect(await arbiter.keptMuteStands)
         return arbiter
+    }
+
+    /// The whole hold of a refused output-gone press, from the press: until
+    /// its sound could reach the next output (R10-I1).
+    var outputGoneHold: TimeInterval { PlaybackArbiter.outputMoveAllowance + AudioMonitor.playerSilenceWindow }
+
+    /// The output going away while a mute stands in for the pause, its real
+    /// pause answering at once: refused (`held`), it's held through the
+    /// sound's move to the next output (R10-I1), and that hold is ended,
+    /// nothing else (the watch's next look stays pending); taken, nothing is
+    /// held.
+    func disconnectThroughHold(_ arbiter: PlaybackArbiter, held: Bool = true, scheduler: ManualDebounceScheduler,
+                               sourceLocation: SourceLocation = #_sourceLocation) async {
+        let made = scheduler.scheduledDelays.count, done = Locked(false)
+        let disconnect = Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        guard await endHold(after: made, expecting: held ? outputGoneHold : nil, done: done, scheduler: scheduler,
+                            sourceLocation: sourceLocation) else { return }
+        await disconnect.value
+    }
+
+    /// Ends a refused output-gone press's hold (R10-I1): the one wait made
+    /// after the `made`th, `hold` long (from the press, so less by what the
+    /// clock moved during it). `nil`: a press that took, nothing held, the
+    /// disconnect returns by itself. False, it never ended: the test fails
+    /// at the caller's line instead of hanging.
+    func endHold(after made: Int, expecting hold: TimeInterval?, done: Locked<Bool>, scheduler: ManualDebounceScheduler,
+                 sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
+        guard let hold else {
+            await TestWait.until(sourceLocation: sourceLocation) { done.value } // a hold made anyway fails here
+            #expect(scheduler.scheduledDelays.count == made, "nothing held", sourceLocation: sourceLocation)
+            return done.value
+        }
+        await TestWait.until(sourceLocation: sourceLocation) { done.value || scheduler.scheduledDelays.count > made }
+        #expect(!done.value, "held through the sound's move", sourceLocation: sourceLocation)
+        if !done.value {
+            #expect(scheduler.scheduledDelays.count == made + 1, "one wait: the hold", sourceLocation: sourceLocation)
+            #expect(scheduler.scheduledDelays.dropFirst(made).first.map { abs($0 - hold) < 0.001 } == true,
+                    "the hold, from the press until its sound could reach the next output", sourceLocation: sourceLocation)
+            await scheduler.completeLast()
+        }
+        await TestWait.until(sourceLocation: sourceLocation) { done.value }
+        return done.value
     }
 
     /// The next look at a kept mute, once its pause can be pressed again:
@@ -81,7 +127,7 @@ extension PlaybackArbiterTests {
         await arbiter.handleCallChange(sourceID: "org.example.viewer", inCall: true)
         #expect(await arbiter.pause.call)
         await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
-        await arbiter.handleOutputDisconnected()
+        await disconnectThroughHold(arbiter, scheduler: scheduler)
         await arbiter.waitUntilIdle()
         #expect(await arbiter.pausedByUs) // kept muted
         #expect(await !arbiter.pause.call)
@@ -96,7 +142,7 @@ extension PlaybackArbiterTests {
         let arbiter = await mutedForAnotherApp(player, clock: clock, mute: mute, published: published,
                                                configuration: configuration, mutedInstead: mutedInstead, scheduler: scheduler)
         await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
-        await arbiter.handleOutputDisconnected()
+        await disconnectThroughHold(arbiter, scheduler: scheduler)
         await arbiter.sourceChanged("org.example.viewer", playing: false)
         await arbiter.waitUntilIdle()
         #expect(mute.unmuteCount == 0)
@@ -123,7 +169,7 @@ extension PlaybackArbiterTests {
         let arbiter = await mutedForAnotherApp(player, clock: clock, mute: mute, published: published,
                                                configuration: configuration, scheduler: scheduler)
         await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
-        await arbiter.handleOutputDisconnected() // refused: kept muted
+        await disconnectThroughHold(arbiter, scheduler: scheduler) // refused: kept muted
         await player.setFailPause(nil) // the ad is over: it can be paused now
         await arbiter.sourceChanged("org.example.viewer", playing: false)
         await TestWait.until { mute.unmuteCount == 1 }
@@ -132,6 +178,62 @@ extension PlaybackArbiterTests {
         #expect(await player.state == .paused)
         #expect(await player.playCallCount == 0)
         #expect(published.state != .pausedByMonitor)
+    }
+
+    @Test("muted, the output going away, its real pause refused while the Mac's clock steps back (a time sync): held no longer than its sound takes to reach the next output, not as long as the step (R11-1)")
+    func disconnectHoldIgnoresClockStepBack() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), firstPress = Locked(true)
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = await mutedForAnotherApp(player, clock: clock, mute: mute, published: published,
+                                               configuration: configuration, scheduler: scheduler)
+        await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
+        await player.setBeforePause {
+            guard firstPress.value else { return }
+            firstPress.value = false
+            clock.advance(by: -60) // the wall clock set back during the press
+        }
+        await disconnectThroughHold(arbiter, scheduler: scheduler) // the whole hold at most
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.mute.outlastsApps) // refused: still muted, its pause kept
+    }
+
+    @Test("muted, the output going away while an app plays, its real pause refused at once: held as long as its sound takes to reach the next output, so the watch's look doesn't read the move's gap as its pause; heard there, it stays muted, its pause kept (R10-I1, the user's pick, 2026-12-05)")
+    func disconnectRefusedHeldThroughMove() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let hearing = Hearing(.heard), scheduler = ManualDebounceScheduler()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = await mutedForAnotherApp(player, clock: clock, hearing: hearing, mute: mute, published: published,
+                                               configuration: configuration, scheduler: scheduler)
+        await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed)) // refused at once
+        hearing.now = .silent // the move's gap, to any look
+        let done = Locked(false)
+        let disconnect = Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        let hold = outputGoneHold
+        await TestWait.until { done.value || scheduler.scheduledDelays.last.map { abs($0 - hold) < 0.001 } == true }
+        #expect(!done.value) // held through the move
+        let asked = hearing.timesAsked
+        clock.advance(by: PlaybackArbiter.silentRecheckInterval)
+        await scheduler.completeNext() // the watch's look, in the gap
+        await arbiter.waitUntilIdle()
+        #expect(hearing.timesAsked > asked) // it looked, and read silence
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.mutedInstead)
+        hearing.now = .heard // on the next output
+        clock.advance(by: hold)
+        guard await finishCheck(disconnect, done: done, scheduler: scheduler) else { return }
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.pausedByUs)
+        #expect(await arbiter.mute.outlastsApps) // its pause kept, still tried
+        #expect(published.state == .pausedByMonitor)
+        #expect(await player.playCallCount == 0)
     }
 
     @Test("muted, the output going away while an app plays and its real pause refused: once it's silent beside the app (its pause took), it's unmuted and left paused, never resumed (D1, C-4)")
@@ -143,7 +245,7 @@ extension PlaybackArbiterTests {
         let arbiter = await mutedForAnotherApp(player, clock: clock, hearing: hearing, mute: mute, published: published,
                                                configuration: configuration, scheduler: scheduler)
         await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
-        await arbiter.handleOutputDisconnected() // refused: kept muted
+        await disconnectThroughHold(arbiter, scheduler: scheduler) // refused: kept muted
         #expect(await arbiter.mute.outlastsApps)
         hearing.now = .silent // it paused (the ad is over), measured beside the app
         await nextLook(scheduler, arbiter, clock: clock)
@@ -154,6 +256,161 @@ extension PlaybackArbiterTests {
         hearing.now = .unknown
         await arbiter.sourceChanged("org.example.viewer", playing: false)
         await arbiter.waitUntilIdle()
+        #expect(await player.playCallCount == 0)
+    }
+
+    @Test("muted, the output going away while an app plays, the apps stopping while its real pause is still pressed (an added app's refusal takes seconds): they wait for its answer, so it's never resumed or unmuted on the next output; refused, it stays muted, shown with Unmute; taken, it's unmuted and left paused, the user's (C2-R-2, the user's pick, 2026-12-04)",
+          arguments: [true, false])
+    func disconnectPressOutlastsAppsStop(refuses: Bool) async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let hearing = Hearing(.heard), scheduler = ManualDebounceScheduler()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true // Resume playback on
+        let arbiter = await mutedForAnotherApp(player, clock: clock, hearing: hearing, mute: mute, published: published,
+                                               configuration: configuration, scheduler: scheduler)
+        if refuses { await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed)) }
+        let press = Gate(), firstPress = Locked(true)
+        await player.setBeforePause {
+            guard firstPress.value else { return }
+            firstPress.value = false
+            await press.wait()
+        }
+        let done = Locked(false)
+        let disconnect = Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        await TestWait.until { await press.waiting == 1 }
+        await player.setBeforePause(nil) // no later press is held: a missing first one fails, not hangs
+        // The watch's look meanwhile, beside the app still playing, reads the move's gap as silence: it waits too.
+        let asked = hearing.timesAsked
+        hearing.now = .silent
+        clock.advance(by: PlaybackArbiter.silentRecheckInterval)
+        await scheduler.completeNext()
+        await arbiter.waitUntilIdle()
+        #expect(hearing.timesAsked > asked) // it looked
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.mutedInstead) // still muted in place of the pause, not taken as paused
+        hearing.now = .heard
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await arbiter.waitUntilIdle() // its resume ran, and waits for the answer
+        #expect(await arbiter.pendingResumeID == nil)
+        #expect(mute.unmuteCount == 0)
+        #expect(await player.playCallCount == 0)
+        await arbiter.publishPlaybackState() // whatever publishes meanwhile
+        #expect(published.state == .pausedByMonitor) // still AutoHush's pause, muted
+        let made = scheduler.scheduledDelays.count
+        await press.open()
+        // Refused: held through the move, from the press (the clock moved a look's wait since).
+        let hold = refuses ? outputGoneHold - PlaybackArbiter.silentRecheckInterval : nil
+        guard await endHold(after: made, expecting: hold, done: done, scheduler: scheduler) else { return }
+        await disconnect.value
+        await arbiter.waitUntilIdle()
+        #expect(await player.playCallCount == 0)
+        if refuses {
+            #expect(mute.unmuteCount == 0)
+            #expect(await arbiter.pausedByUs)
+            #expect(await arbiter.mutedInstead)
+            #expect(await arbiter.mute.outlastsApps)
+            #expect(published.state == .pausedByMonitor) // Muted, with Unmute
+        } else {
+            await TestWait.until { mute.unmuteCount == 1 }
+            #expect(await !arbiter.pausedByUs)
+            #expect(await player.state == .paused)
+        }
+    }
+
+    @Test("a kept mute's look reading the player's state as the output goes away doesn't lift the mute on that answer: the output-gone press's answer decides, refused, it stays muted (C2-R-2, A2)")
+    func keptMuteStateReadWaitsForDisconnectPress() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let hearing = Hearing(.heard), scheduler = ManualDebounceScheduler()
+        let arbiter = await keptMute(player, clock: clock, hearing: hearing, mute: mute, published: published,
+                                     scheduler: scheduler, pausesOnDisconnect: true) // its presses refused
+        let read = Gate(), firstRead = Locked(true)
+        await player.setBeforeStateAnswer {
+            guard firstRead.value else { return }
+            firstRead.value = false
+            await read.waitThroughCancel()
+        }
+        clock.advance(by: scheduler.scheduledDelays.last ?? PlaybackArbiter.silentRecheckInterval)
+        await scheduler.completeNext() // the watch's look at the kept mute, reading its state
+        await TestWait.until { await read.waiting == 1 }
+        let press = Gate(), firstPress = Locked(true)
+        await player.setBeforePause {
+            guard firstPress.value else { return }
+            firstPress.value = false
+            await press.waitThroughCancel()
+        }
+        let done = Locked(false)
+        let disconnect = Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        await TestWait.until { await press.waiting == 1 }
+        await player.setState(.paused) // it says it's paused, as it does whatever it does (its presses still refused)
+        await read.open()
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 0) // the mute stands until the press answers
+        #expect(await arbiter.mutedInstead)
+        let made = scheduler.scheduledDelays.count
+        await press.open() // refused: held through the move
+        guard await endHold(after: made, expecting: outputGoneHold, done: done, scheduler: scheduler) else { return }
+        await disconnect.value
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.keptMuteStands)
+        #expect(await player.playCallCount == 0)
+    }
+
+    @Test("muted, its pause kept for another reason (Resume playback off), that press still under way as the output goes away: the mute is left to the output-gone press, refused, it stays muted, whether the kept pause's press takes during that one or after it (C2-R-2, R6-1)",
+          arguments: [true, false])
+    func keptPressLeavesMuteToDisconnectPress(keptReturnsFirst: Bool) async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        configuration.resumesPlayback = false
+        let arbiter = await mutedForAnotherApp(player, clock: clock, mute: mute, published: published,
+                                               configuration: configuration, scheduler: scheduler)
+        let kept = Gate(), outputGone = Gate(), presses = Locked(0)
+        await player.setBeforePause {
+            presses.value += 1
+            switch presses.value {
+            case 1: await kept.waitThroughCancel() // a press that goes on though its task is cancelled (AppleScript)
+            case 2: await outputGone.waitThroughCancel()
+            default: return
+            }
+        }
+        await arbiter.sourceChanged("org.example.viewer", playing: false) // its pause kept: pressed for real
+        await TestWait.until { await kept.waiting == 1 }
+        let done = Locked(false)
+        let disconnect = Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        await TestWait.until { await outputGone.waiting == 1 }
+        if keptReturnsFirst {
+            await kept.open() // the kept pause's press took
+            await arbiter.waitUntilIdle()
+            #expect(mute.unmuteCount == 0)
+            #expect(await arbiter.pausedByUs)
+        }
+        await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed)) // the output-gone press, refused
+        let made = scheduler.scheduledDelays.count
+        await outputGone.open() // held through the move
+        guard await endHold(after: made, expecting: outputGoneHold, done: done, scheduler: scheduler) else {
+            await kept.open()
+            return
+        }
+        await disconnect.value
+        if !keptReturnsFirst {
+            await player.setFailPause(nil)
+            await kept.open() // took, after the output-gone press's answer
+        }
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.pausedByUs)
+        #expect(await arbiter.mute.outlastsApps)
         #expect(await player.playCallCount == 0)
     }
 
@@ -342,7 +599,7 @@ extension PlaybackArbiterTests {
                                                configuration: configuration, scheduler: scheduler)
         await arbiter.setKeptMuteShown(false) // another player chosen: held
         await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
-        await arbiter.handleOutputDisconnected()
+        await disconnectThroughHold(arbiter, scheduler: scheduler)
         await arbiter.waitUntilIdle()
         #expect(mute.unmuteCount == 0) // not heard on the speakers
         #expect(await arbiter.pausedByUs)

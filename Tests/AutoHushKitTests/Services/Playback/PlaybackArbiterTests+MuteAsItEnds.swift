@@ -287,7 +287,7 @@ extension PlaybackArbiterTests {
                                                configuration: configuration, mutedInstead: mutedInstead, scheduler: scheduler)
         if refuses { await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed)) }
         if disconnects {
-            await arbiter.handleOutputDisconnected()
+            await disconnectThroughHold(arbiter, held: refuses, scheduler: scheduler)
         } else {
             await arbiter.sourceChanged("org.example.viewer", playing: false) // its resume keeps the pause instead
         }
@@ -408,7 +408,7 @@ extension PlaybackArbiterTests {
         let wait = await arbiter.startConfirmation + PlaybackArbiter.takeOverMargin
         await TestWait.until { scheduler.scheduledDelays.contains(wait) } // the resume waits
         let pauses = await player.pauseCallCount - player.quietPauses // the real ones: not the looks' quiet presses
-        await arbiter.handleOutputDisconnected()
+        await disconnectThroughHold(arbiter, scheduler: scheduler)
         for _ in 0..<4 { await scheduler.completeNext() } // the looks', and the resume's, waits over
         await arbiter.waitUntilIdle()
         #expect(mute.unmuteCount == 0)

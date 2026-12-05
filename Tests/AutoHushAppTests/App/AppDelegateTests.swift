@@ -184,7 +184,7 @@ struct AppDelegateTests {
                                                   downloadsFolder: scratch.downloads, currentVersion: AppVersion("0.2.0")),
             players: scratch.players,
             checkedPlayers: scratch.checkedPlayers,
-            addAppSystem: AddAppFeature.System(outputMute: OutputMute(outputs: scratch.outputs, defaults: scratch.defaults),
+            addAppSystem: AddAppFeature.System(outputMute: OutputMute(outputs: scratch.outputs, defaults: scratch.defaults, sleep: { _ in }),
                                                standIns: addApp.map { (reader: $0, helper: $0) }, desktopShortcutsOn: { true }),
             volumeLeveler: SystemVolumeLeveler(volume: scratch.volume, defaults: scratch.defaults),
             nowPlayingDefaults: scratch.defaults,

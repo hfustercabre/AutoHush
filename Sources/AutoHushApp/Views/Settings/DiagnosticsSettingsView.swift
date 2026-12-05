@@ -115,19 +115,8 @@ struct DiagnosticsSettingsView: View {
             }
             ForEach(Array(apps.enumerated()), id: \.element.id) { index, app in
                 if index > 0 { CardDivider() }
-                HStack(spacing: 8) {
-                    Image(nsImage: AppIcon.image(bundlePath: app.bundlePath, id: app.id, players: model.playerOptions, size: 24))
-                        .resizable()
-                        .frame(width: 24, height: 24)
-                        .accessibilityHidden(true)
-                    RowTitle(Text(verbatim: app.name), subtitle: Text(verbatim: app.judgement))
-                    Spacer(minLength: 8)
-                    if let evidence = app.evidence {
-                        Text(verbatim: evidence)
-                            .monospacedDigit()
-                            .foregroundStyle(.appSecondary)
-                    }
-                }
+                DiagnosticsAppRow(app: app,
+                                  icon: AppIcon.image(bundlePath: app.bundlePath, id: app.id, players: model.playerOptions, size: 24))
             }
         }
     }

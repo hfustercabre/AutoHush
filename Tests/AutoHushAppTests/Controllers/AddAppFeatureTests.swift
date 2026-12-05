@@ -22,7 +22,7 @@ struct AddAppFeatureTests {
     private func opened() -> AddAppFeature {
         world.playing = true
         world.antiDot = true
-        let sut = AddAppFeature(host: world, system: .init(outputMute: OutputMute(outputs: outputs, defaults: defaults),
+        let sut = AddAppFeature(host: world, system: .init(outputMute: OutputMute(outputs: outputs, defaults: defaults, sleep: { _ in }),
                                                            standIns: (reader: world, helper: world), desktopShortcutsOn: { true }),
                                 keptChecks: world.kept)
         sut.open()

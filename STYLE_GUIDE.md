@@ -645,6 +645,7 @@ direction (`AppleTextDirection`) at launch when it runs in either language
   (Diagnostics' facts, `DiagnosticsFactRow`) is one VoiceOver element that
   says "label, value" as one label (a text's value is said before its
   label); its fix's button stays a stop of its own (A-5, 2026-12-04).
+  Diagnostics' apps (`DiagnosticsAppRow`) too: "name, judgement, evidence".
 - **Decorative images** (app icons beside their names, symbols beside text,
   the menu toolbar's symbols, the chevrons, the chevron that says more is
   below) are hidden from VoiceOver.

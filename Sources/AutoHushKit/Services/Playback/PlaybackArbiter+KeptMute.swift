@@ -14,8 +14,10 @@ extension PlaybackArbiter {
     func lookWhileKeptMuted() async {
         guard clock() >= nextMutedPress else { return }
         let state = await livePlayerState()
-        // Things may have changed while it answered.
-        guard keptMuteStands else { return }
+        // Things may have changed while it answered: as the output went away,
+        // that press's answer decides (`realPauseRefused`; judged by its
+        // sound only when muted while quiet), not what it says (A2).
+        guard keptMuteStands, !outputGoneCheckUnderWay else { return }
         switch state {
         case .paused, .stopped, .notRunning:
             logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public) now — its pause kept: unmuted, left paused")

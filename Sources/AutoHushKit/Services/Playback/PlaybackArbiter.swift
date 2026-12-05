@@ -131,6 +131,22 @@ actor PlaybackArbiter: PlaybackArbiting {
     }
     /// Muted in place of the pause: it plays on, silent (`PauseMute.insteadOfPause`).
     var mutedInstead: Bool { mute.isInsteadOfPause }
+    /// The mutes (their `generation`) whose real pause is pressed as the
+    /// output went away (`realPauseRefused`), one entry per check, from the
+    /// press to its answer (about 2 s for one judged by its sound or
+    /// refused, held until its sound could reach the next output): until
+    /// then, neither the apps' stop nor the watch's look lifts it, and it's
+    /// shown as AutoHush's pause (R3-1, R3-2, R4-2, R4-3, C2-R-2, R10-I1, the
+    /// user's picks, 2026-12-04/05: the player's sound moving to the next
+    /// output reads as silence for about 1 s; an added app's refusal takes
+    /// seconds).
+    var outputGoneChecks: [Int] = []
+    /// Such a check is under way for the mute that stands now.
+    var outputGoneCheckUnderWay: Bool { outputGoneChecks.contains(mute.generation) }
+    /// How many such checks have begun: a pause kept for another reason,
+    /// whose press one began during, is left to that check's verdict, even
+    /// one over by the time that press returns (R6-1).
+    var outputGoneChecksBegun = 0
     /// The lifting of the last mute, under way (`publishPlaybackState`).
     var muteLift: Task<Void, Never>?
     /// Whether the user pressed a key or clicked in the player, while it was
@@ -192,6 +208,11 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// The player's sound up to this long after AutoHush's pause may be its
     /// sound from before it, still in the measure (a tick's lag, a buffer).
     static let pauseTail: TimeInterval = 0.4
+    /// As the output goes away, the player's sound is judged from this long
+    /// after its pause (`realPauseRefused`): it reaches the next output only
+    /// about 1 s later, silent until then (measured 2026-12-04 in the VM,
+    /// 1.0 and 1.1 s; the user's pick: wait ~1.5 s).
+    static let outputMoveAllowance: TimeInterval = 1.5
     /// The first look at whether the pause took comes this long after it:
     /// past `pauseTail`, and a tick of the monitor's.
     static let restartWatchDelay: TimeInterval = 0.75

@@ -32,6 +32,15 @@ package final class ManualDebounceScheduler: PlaybackArbiterDebounceScheduling, 
         _ = await task.value
     }
 
+    /// Cancels the newest pending debounce task: a wait just made, older
+    /// ones (a restart watch's next look) left pending.
+    package func completeLast() async {
+        let task: Task<Void, Never>? = lock.withLock { pendingTasks.popLast() }
+        guard let task else { return }
+        task.cancel()
+        _ = await task.value
+    }
+
     /// Ends the oldest pending debounce without waiting for its task: for a
     /// test that mustn't let go of the actor it runs on meanwhile.
     package func releaseNext() {

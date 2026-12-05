@@ -285,8 +285,8 @@ final class SystemVolumeLevelerTests {
         return volume
     }
 
-    @Test("a routing app's device on an amplitude curve (eqMac's: -6 dB halves it) is lowered through its decibels from 50 % and 100 %, not put back as gone too far: a drop to its amplitude curve is accepted (measured 2026-12-03)",
-          arguments: [Float(0.5), 1])
+    @Test("a routing app's device on an amplitude curve (eqMac's: -6 dB halves it) is lowered through its decibels from 50 %, 94.7 % (within 0.5 dB of its top) and 100 %, not put back as gone too far: a drop to its amplitude curve is accepted (measured 2026-12-03)",
+          arguments: [Float(0.5), 0.947, 1])
     func decibelsOnAmplitudeCurve(from start: Float) throws {
         let volume = amplitudeCurveDevice(at: start)
         let leveler = leveler(volume)
@@ -303,6 +303,25 @@ final class SystemVolumeLevelerTests {
         leveler.lower(by: -6)
         let after = try #require(volume.scalars?[0])
         #expect(abs(after - pow(10, -6 / 40)) < 0.001) // 70.8 %: under the straight bound's 79 %
+        #expect(leveler.lowerings == 1)
+    }
+
+    @Test("a dB reading within 0.5 dB of its top counts from 94 % up only: at 93 % it isn't one, nothing set")
+    func decibelsNearTopBelowNinetyFour() {
+        let volume = amplitudeCurveDevice(at: 0.93)
+        volume.decibelsReadAs = { _ in -0.3 }
+        leveler(volume).lower(by: -6)
+        #expect(volume.sets.isEmpty)
+    }
+
+    @Test("a dB reading within 0.5 dB of its top counts from 94 % on: at 94 % it's one, lowered through its decibels by 6 dB from that reading")
+    func decibelsNearTopAtNinetyFour() throws {
+        let volume = amplitudeCurveDevice(at: 0.94)
+        volume.decibelsReadAs = { $0 >= 0.94 ? -0.3 : 20 * log10($0) } // read high near its top only
+        let leveler = leveler(volume)
+        leveler.lower(by: -6)
+        let after = try #require(volume.scalars?[0])
+        #expect(abs(after - pow(10, -6.3 / 20)) < 0.001)
         #expect(leveler.lowerings == 1)
     }
 

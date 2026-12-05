@@ -24,13 +24,20 @@ This project follows [Semantic Versioning](https://semver.org/).
   as eqMac’s and Loopback’s, at higher levels too, not only low ones.
 - **Add an App’s check:** a switch for assistive tools that the app refused
   without saying whether it was on is left as it was.
+- **Add an App’s check** ended right after it started no longer leaves
+  eqMac’s output muted.
 - **Pause on disconnect:** a player muted because it was heard while it said
   it was paused stays muted while other apps play, if it’s still heard after
   its pause.
+- **Pause on disconnect:** a muted player that is slow to refuse its pause
+  is no longer unmuted on the next output when the other apps stop
+  meanwhile.
+- **Pause on disconnect:** a muted player that refuses its pause is no
+  longer unmuted as its sound moves to the next output.
 - **Player tiles** (Settings → Media Player, the welcome window): a long name
   is no longer hyphenated, and no line starts with a dash.
-- **VoiceOver** reads each fact in Settings → Diagnostics in one stop, its
-  label and value together.
+- **VoiceOver** reads each fact and each app in Settings → Diagnostics in
+  one stop: a fact’s label and value, an app’s name, judgement and evidence.
 
 ## [1.4.11] — 2026-12-03
 

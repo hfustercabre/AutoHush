@@ -13,8 +13,21 @@ final class OutputMuteTests {
     /// An `OutputMute` of these outputs, with this test's preferences: a
     /// new one stands for a new AutoHush.
     private func outputMute(now: @escaping @Sendable () -> Date = Date.init) -> OutputMute {
-        OutputMute(outputs: outputs, defaults: defaults, now: now)
+        OutputMute(outputs: outputs, defaults: defaults, now: now, sleep: { [waits, outputs] in
+            let listening = outputs.followerCount > 0 || outputs.listenerCount(7) > 0 || outputs.listenerCount(9) > 0
+            waits.append(Wait(seconds: $0, mutedThen: outputs.mutes[7] == true, listening: listening))
+        })
     }
+
+    /// A wait `restore()` made before unmuting, whether the output was still
+    /// muted then, and whether anything still listened to the outputs.
+    private struct Wait: Equatable {
+        var seconds: TimeInterval
+        var mutedThen: Bool
+        var listening = false
+    }
+
+    private let waits = Locked<[Wait]>([])
 
     /// An output muted and not put back is kept for the next launch.
     private var isKept: Bool { defaults.object(forKey: OutputMute.leftKey) != nil }
@@ -141,6 +154,42 @@ final class OutputMuteTests {
         outputMute(now: { start + OutputMute.maxAge + 60 }).restoreIfLeft()
         #expect(outputs.mutes[7] == true)
         #expect(!isKept)
+    }
+
+    @Test("a mute younger than the minimum is held until it's that old, then put back; an older one is put back at once")
+    func shortMuteHeld() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        outputMute(now: { start }).mute()
+        outputMute(now: { start + 0.05 }).restore() // a check ended 50 ms after it muted
+        #expect(waits.value.count == 1 && waits.value.first?.mutedThen == true)
+        #expect(abs((waits.value.first?.seconds ?? 0) - (OutputMute.minimumMute - 0.05)) < 0.001)
+        #expect(outputs.mutes[7] == false)
+
+        waits.value = []
+        outputMute(now: { start }).mute()
+        outputMute(now: { start + OutputMute.minimumMute + 0.01 }).restore()
+        #expect(waits.value.isEmpty && outputs.mutes[7] == false)
+
+        outputMute(now: { start + 10 }).mute()
+        outputMute(now: { start }).restore() // the clock moved back: the minimum at most
+        #expect(waits.value == [Wait(seconds: OutputMute.minimumMute, mutedThen: true)])
+    }
+
+    @Test("with two outputs muted, the wait counts from the newer mute")
+    func shortMuteHeldFromNewest() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        let clock = Locked(start)
+        outputs.mutes[9] = false
+        let mute = outputMute(now: { clock.value })
+        mute.mute()
+        clock.value = start + 0.1
+        outputs.soundMoves(to: 9) // muted 0.1 s after the first
+        clock.value = start + 0.12
+        mute.restore()
+        #expect(waits.value.count == 1)
+        #expect(abs((waits.value.first?.seconds ?? 0) - (OutputMute.minimumMute - 0.02)) < 0.001)
+        #expect(waits.value.first?.listening == false) // let go before the hold
+        #expect(outputs.mutes == [7: false, 9: false])
     }
 
     @Test("an output unplugged before it's put back is kept, and put back once it's there again, at a later check's end or the next launch")

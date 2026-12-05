@@ -131,10 +131,12 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
             // A reading outside its own range isn't one (C-3 of 1.4.6's review),
             // nor one at its top while the volume is well below it (0 dB at
             // 30 %, as the Sony's read): its set would raise it (C-3's second
-            // clause, F2 of the 2026-12-02 check).
+            // clause, F2 of the 2026-12-02 check). One within 0.5 dB of its top
+            // counts from 94 % up: 0.5 dB under it is 94.4 % on an amplitude
+            // curve (eqMac's).
             let top = max(current.lowest, current.highest)
             guard let level = volume.decibels(of: element, of: device),
-                  level >= current.lowest - 0.5, level <= top + 0.5, level < top - 0.5 || now >= 0.95 else {
+                  level >= current.lowest - 0.5, level <= top + 0.5, level < top - 0.5 || now >= 0.94 else {
                 logger.info("[level] the output has no decibels to lower its volume by: the music resumes as it was")
                 return
             }
