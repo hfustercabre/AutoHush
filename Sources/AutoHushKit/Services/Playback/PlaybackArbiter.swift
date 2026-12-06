@@ -73,6 +73,11 @@ actor PlaybackArbiter: PlaybackArbiting {
     var latestStart: (heard: Date, counted: Date)?
     let clock: @Sendable () -> Date
     var isShutDown = false
+    /// Stopped handing its pause over (`shutdown(handingOver:)`): a page's
+    /// own mute that held it is the new monitoring's now, which presses
+    /// that real pause again when it knows of the press (R-4 of 1.4.12's
+    /// review).
+    var shutDownHandingOver = false
     /// While the Mac sleeps, nothing is paused or resumed (see `setAsleep`).
     var isAsleep = false
     /// A pause held when the Mac went to sleep, forgotten: the player is
@@ -345,6 +350,7 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// same (the new one made its own).
     func shutdown(handingOver: Bool = false) async {
         isShutDown = true
+        shutDownHandingOver = handingOver
         cancelPendingPause()
         cancelPendingResume()
         await fader.abandon() // never leave the music faded down

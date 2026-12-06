@@ -540,6 +540,21 @@ extension PlaybackArbiterTests {
         #expect(await player.playCallCount == 0)
     }
 
+    @Test("stopped during an output-gone press its player took: handing its pause over, a page's own mute, the new monitoring's now, isn't told its pause is forgotten; stopped plainly, it is, so a mute the press made doesn't stay (R-4 of 1.4.12's review)",
+          arguments: [false, true])
+    func stoppedDuringOutputGonePress(handingOver: Bool) async {
+        let inner = MockMusicPlayer(state: .playing)
+        let page = MockMutingMusicPlayer(inner)
+        let arbiter = PlaybackArbiter(player: page, configuration: .testing, debounceScheduler: ManualDebounceScheduler(),
+                                      playerMute: FakeMute())
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false), outputGone: true)))
+        await inner.setBeforePause { await arbiter.shutdown(handingOver: handingOver) }
+        await arbiter.handleOutputGoneTakenBack()
+        #expect(await inner.pauseCallCount == 1)
+        #expect(await inner.commandLog.contains("forgetPause") == !handingOver)
+        #expect(await page.releasedMutes == 0) // no mute of its own lifted either way
+    }
+
     @Test("taken back during an output-gone check but not running: nothing taken over, and nothing waits for that check")
     func takenBackDuringOutputGoneCheckNotRunning() async {
         let arbiter = PlaybackArbiter(player: MockMusicPlayer(state: .notRunning), configuration: .testing,

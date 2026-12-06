@@ -101,6 +101,15 @@ extension PlaybackArbiter {
         defer { publishPauseHold() }
         let refused: Bool? = mutedInstead ? await realPauseRefused(mute: muted, outputGone: outputGone) : false
         guard let refused else { return } // ended or changed while its sound was measured
+        // Stopped during the press, its pause handed over: a page's own mute
+        // is the new monitoring's, which presses this real pause again when
+        // it knows of the press, so it isn't told the pause is forgotten
+        // from here; stopped plainly, it is, the only thing that would lift
+        // a mute the press made (R-4 of 1.4.12's review, the user: "Add the
+        // guard anyway"). Not before its stop runs: a press answered
+        // between the new monitoring's take-over and this stop still
+        // forgets it (G-1 of its review, left).
+        guard !shutDownHandingOver else { return }
         if refused, mutedInstead {
             guard mute.generation == muted else { return }
             // Nothing to show it with (a player not chosen): unmuted once no
