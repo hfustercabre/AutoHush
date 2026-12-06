@@ -88,10 +88,19 @@ final class FakeMonitoring: SessionMonitoring {
     private(set) var outputGoneHandOvers = 0
     /// Whether its resumes were held as each press came, as `holdResumes` last set them.
     private(set) var resumesHeldAtOutputGone: [Bool?] = []
+    /// The presses `outputGoneWhileHandedOver` made whose end isn't told
+    /// yet, counted as `MonitoringPipeline` does, each until `endOutputGonePress()`.
+    private var outputGonePressesUnderWay = 0
+    /// A press `outputGoneWhileHandedOver` made, its end not told yet
+    /// (`MonitoringPipeline.outputGonePressUnderWay`).
+    var outputGonePressUnderWay: Bool { outputGonePressesUnderWay > 0 }
     func outputGoneWhileHandedOver() {
         outputGoneHandOvers += 1
         resumesHeldAtOutputGone.append(resumesHeld.last)
+        outputGonePressesUnderWay += 1
     }
+    /// The engine told the earliest such press's end.
+    func endOutputGonePress() { outputGonePressesUnderWay = max(outputGonePressesUnderWay - 1, 0) }
     func setConfiguration(_ configuration: AppConfiguration) { configurations.append(configuration) }
     func setDetectionMethod(_ method: DetectionMethod) { detectionMethods.append(method) }
     func activeAudioReport() -> [ActiveAudioReport.Entry] { audioReport }

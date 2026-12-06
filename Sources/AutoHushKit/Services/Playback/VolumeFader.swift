@@ -240,22 +240,26 @@ package actor VolumeFader {
     /// it over: what `restoreIfLeftDown()` would set back now.
     var isLeftDown: Bool { leftDown != nil && leftDown == latestFade }
 
-    /// Plays from near silence, then fades the music in to the user's volume.
-    func playAndFadeIn() async throws {
+    /// Plays from near silence, then fades the music in to the user's volume,
+    /// unless the output went away (`outputGone`, read just before its play
+    /// is pressed and at each step of the fade-in): then its play isn't
+    /// pressed, the user's volume set back, or, pressed already, the fade-in
+    /// stops where it got to, for its caller to pause it at once (`pauseNow`;
+    /// R-3 of 1.4.12's review). `false` when its play wasn't pressed.
+    @discardableResult
+    func playAndFadeIn(unless outputGone: @Sendable () -> Bool = { false }) async throws -> Bool {
         let fade = startFade()
         guard let target = await fadeVolumes(lasting: fadeIn)?.user else {
             logger.debug("[fade] none: fade-in \(self.fadeIn, privacy: .public) s, volume unknown or off")
             await restoreUserVolume() // e.g. a fade-out interrupted halfway
-            try await presses.press(to: .playing)
-            return
+            return try await pressPlay(unless: outputGone)
         }
         // `abandon()` came while the volume was read, before there was one
         // to set back: it plays at once at the user's volume, without a fade
         // (the user, 2026-10-20), rather than from 50 dB down.
         guard !isAbandoned else {
             await restoreUserVolume()
-            try await presses.press(to: .playing)
-            return
+            return try await pressPlay(unless: outputGone)
         }
         let top = level(of: target)
         let bottom = top - Self.fadeRange
@@ -263,15 +267,28 @@ package actor VolumeFader {
 
         try? await player.setVolume(volume(at: bottom))
         do {
-            try await presses.press(to: .playing)
+            guard try await pressPlay(unless: outputGone) else { return false }
         } catch {
             try? await player.setVolume(target)
             userVolume = nil
             throw error
         }
-        if await ramp(from: bottom, to: top, fullTime: fadeIn, fade: fade) {
+        if await ramp(from: bottom, to: top, fullTime: fadeIn, fade: fade, until: outputGone) {
             userVolume = nil
         }
+        return true
+    }
+
+    /// Presses play (`presses`), unless the output went away meanwhile
+    /// (`playAndFadeIn`): not pressed then, the user's volume set back.
+    /// Whether it was pressed.
+    private func pressPlay(unless outputGone: () -> Bool) async throws -> Bool {
+        guard !outputGone() else {
+            await restoreUserVolume()
+            return false
+        }
+        try await presses.press(to: .playing)
+        return true
     }
 
     /// Stops the fade in progress; a fade-out then comes back up without pausing.
@@ -343,14 +360,16 @@ package actor VolumeFader {
 
     /// Moves the level from `start` to `end` (dB) at a steady rate: covering
     /// the whole `fadeRange` takes `fullTime`, a shorter distance less.
-    /// Returns `false` as soon as another fade or `cancel()` takes over.
-    private func ramp(from start: Double, to end: Double, fullTime: TimeInterval, fade: Int) async -> Bool {
+    /// Returns `false` as soon as another fade or `cancel()` takes over, or
+    /// `stop` says so (the output gone during a fade-in).
+    private func ramp(from start: Double, to end: Double, fullTime: TimeInterval, fade: Int,
+                      until stop: () -> Bool = { false }) async -> Bool {
         let time = fullTime * abs(end - start) / Self.fadeRange
         let steps = max(1, Int((time / Self.stepInterval).rounded()))
         var lastVolume: Int?
         for step in 1...steps {
             await sleep(Self.stepInterval)
-            guard generation == fade else { return false }
+            guard generation == fade, !stop() else { return false }
             let next = volume(at: start + (end - start) * Double(step) / Double(steps))
             if next != lastVolume {
                 try? await player.setVolume(next)

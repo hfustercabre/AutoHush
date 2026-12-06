@@ -930,4 +930,199 @@ struct HeldPausesTests {
         _ = held.choose(viewer, leaving: library, current: nil, token: UUID(), holdsPause: false)
         #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone == false)
     }
+
+    @Test("a taken-back pause pressed as the output went away by what held it, after the take-back read its hold, is told as such a press under way, for that player only, until its start's monitoring has it, a check's end told meanwhile included (R3-3 of the 1.4.12 fixes' review)")
+    func outputGonePressUnderWayWhileHandingOver() throws {
+        let held = HeldPauses()
+        let token = UUID()
+        _ = held.choose(streamer, leaving: viewer, current: FakeMonitoring(), token: token, holdsPause: true,
+                        pauseHold: PauseHold(mute: .tap(whileQuiet: false)))
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false) // parked
+        let takeBack = try #require(held.takesBack("org.example.viewer"))
+        #expect(!held.outputGonePressUnderWay(for: "org.example.viewer"))
+        _ = held.takes(Self.pressed, from: token)
+        #expect(held.outputGonePressUnderWay(for: "org.example.viewer"))
+        #expect(!held.outputGonePressUnderWay(for: "com.example.streamer"))
+        _ = held.takes(.pauseHold(PauseHold()), from: token) // answered: not pressed again yet
+        #expect(held.outputGonePressUnderWay(for: "org.example.viewer"))
+        #expect(held.handOver(takeBack, tookOver: true, to: viewer))
+        #expect(!held.outputGonePressUnderWay(for: "org.example.viewer"))
+    }
+
+    @Test("a taken-back pause pressed as the output went away after the take-back read its hold, another player chosen as its start's monitoring holds it: kept for it, that pause isn't handed over at a quit until the press that start makes as it hands over has told its end (R3-3 of the 1.4.12 fixes' review)")
+    func outputGoneSeenThenOtherChosen() throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring(), oldToken = UUID()
+        held.keep(old, token: oldToken, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        let first = try #require(held.takesBack("org.example.viewer"))
+        _ = held.takes(Self.pressed, from: oldToken) // after its read
+        let taking = FakeMonitoring()
+        _ = held.choose(library, leaving: viewer, current: taking, token: UUID(), holdsPause: true) // kept for its pause (F1)
+        #expect(held.keeps(taking))
+        #expect(held.handedOverBundleIDs.isEmpty)
+        #expect(held.handOver(first, tookOver: true, to: viewer))
+        taking.outputGoneWhileHandedOver() // as the session presses
+        #expect(held.handedOverBundleIDs.isEmpty) // its end not told
+        taking.endOutputGonePress()
+        #expect(held.handedOverBundleIDs == ["org.example.viewer"])
+    }
+
+    @Test("a press as the output went away queued to the monitoring a start handed a pause on to, which is parked as its player is chosen again before its arbiter had it: told as under way, and the next start, whose read hasn't it, presses it again as it stops that one, rather than losing it (R3-3 of the 1.4.12 fixes' review)")
+    func outputGonePressQueuedThenParked() throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring(), oldToken = UUID()
+        held.keep(old, token: oldToken, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        let first = try #require(held.takesBack("org.example.viewer"))
+        _ = held.takes(Self.pressed, from: oldToken) // after its read
+        let taking = FakeMonitoring()
+        #expect(held.handOver(first, tookOver: true, to: viewer))
+        taking.outputGoneWhileHandedOver() // as the session presses: queued, its arbiter not there yet
+        _ = held.choose(viewer, leaving: viewer, current: taking, token: UUID(), holdsPause: true,
+                        pauseHold: PauseHold(mute: .tap(whileQuiet: false))) // parked
+        #expect(held.outputGonePressUnderWay(for: "org.example.viewer"))
+        let second = try #require(held.takesBack("org.example.viewer"))
+        #expect(!second.pauseHold.outputGone) // not in its read
+        #expect(held.handOver(second, tookOver: true, to: viewer)) // lost as that one stops: pressed again
+        #expect(taking.handOverStops == 1)
+    }
+
+    @Test("a press a take-back took from an earlier one's monitoring, given back to the monitoring kept again as another player is chosen: its pause isn't handed over at a quit until that press has told its end, pressed at once or left to the earlier start; left so, its resumes are held till that start has handed over, then go as set last, with or without a press (R8-1, R8-2 of the 1.4.12 fixes' review)",
+          arguments: [(earlierHandedOverFirst: true, earlierTookOver: true), (earlierHandedOverFirst: false, earlierTookOver: true),
+                      (earlierHandedOverFirst: false, earlierTookOver: false)])
+    func outputGoneGivenBackNotHandedOver(_ run: (earlierHandedOverFirst: Bool, earlierTookOver: Bool)) throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring(), oldToken = UUID()
+        held.keep(old, token: oldToken, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        let first = try #require(held.takesBack("org.example.viewer"))
+        let checkedAgain = MockMusicPlayer(bundleID: "org.example.viewer", name: "Viewer")
+        let taking = FakeMonitoring()
+        _ = held.choose(checkedAgain, leaving: viewer, current: taking, token: UUID(), holdsPause: true)
+        _ = held.takes(Self.pressed, from: oldToken)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone) // taken
+        if run.earlierHandedOverFirst { #expect(!held.handOver(first, tookOver: true, to: viewer)) }
+        _ = held.choose(library, leaving: checkedAgain, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        #expect(held.keeps(taking))
+        #expect(held.handedOverBundleIDs.isEmpty)
+        if !run.earlierHandedOverFirst {
+            #expect(taking.resumesHeld.last == true) // held till the earlier start has handed over (R8-1)
+            held.holdResumes(true)
+            held.holdResumes(false)
+            #expect(taking.resumesHeld.last == true) // the session's setting stored, not sent
+            #expect(held.handOver(first, tookOver: run.earlierTookOver, to: viewer) == run.earlierTookOver)
+            if run.earlierTookOver { taking.outputGoneWhileHandedOver() } // as the session presses
+            held.afterHandOver(of: "org.example.viewer")
+            #expect(taking.resumesHeld.last == false) // as set last, also with no press
+        }
+        if run.earlierTookOver {
+            #expect(taking.resumesHeldAtOutputGone == [true]) // before its resumes are let go (R7-1)
+            #expect(held.handedOverBundleIDs.isEmpty) // its end not told
+            taking.endOutputGonePress()
+        }
+        #expect(held.handedOverBundleIDs == ["org.example.viewer"])
+    }
+
+    @Test("a press seen by a take-back's parked monitoring after a later take-back read its hold, that later one's monitoring kept again as another player is chosen, by the loop or parked again: its resumes held, and its pause not handed over at a quit, till the earlier start has pressed it and that press has told its end (R8-1, R8-2 of the 1.4.12 fixes' review)",
+          arguments: [true, false])
+    func outputGoneAwaitedThenKeptAgain(parkedAgain: Bool) throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring(), oldToken = UUID()
+        held.keep(old, token: oldToken, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        let first = try #require(held.takesBack("org.example.viewer"))
+        let taking = FakeMonitoring()
+        _ = held.choose(viewer, leaving: viewer, current: taking, token: UUID(), holdsPause: true) // taking parked
+        if !parkedAgain { #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone == false) }
+        _ = held.takes(Self.pressed, from: oldToken) // after the latest read: no give-back
+        _ = held.choose(library, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        #expect(held.keeps(taking))
+        #expect(held.handedOverBundleIDs.isEmpty)
+        #expect(taking.resumesHeld.last == true)
+        #expect(held.handOver(first, tookOver: true, to: viewer))
+        taking.outputGoneWhileHandedOver() // as the session presses
+        held.afterHandOver(of: "org.example.viewer")
+        #expect(taking.resumesHeldAtOutputGone == [true] && taking.resumesHeld.last == false)
+        #expect(held.handedOverBundleIDs.isEmpty) // its end not told
+        taking.endOutputGonePress()
+        #expect(held.handedOverBundleIDs == ["org.example.viewer"])
+    }
+
+    @Test("a press a take-back took from an earlier one's monitoring, its own player chosen again before its start handed over: what held it, kept again and parked again at once, its resumes never let go, doesn't press it, at once or as the earlier start hands its pause on to it; the next take-back takes it, pressed once (R6-2 of the 1.4.12 fixes' review)",
+          arguments: [true, false])
+    func outputGoneTakenThenChosenAgain(earlierHandedOverFirst: Bool) throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring(), oldToken = UUID()
+        held.keep(old, token: oldToken, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        let first = try #require(held.takesBack("org.example.viewer"))
+        let checkedAgain = MockMusicPlayer(bundleID: "org.example.viewer", name: "Viewer")
+        let taking = FakeMonitoring()
+        _ = held.choose(checkedAgain, leaving: viewer, current: taking, token: UUID(), holdsPause: true)
+        _ = held.takes(Self.pressed, from: oldToken)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone) // taken
+        if earlierHandedOverFirst { #expect(!held.handOver(first, tookOver: true, to: viewer)) }
+        // Chosen again as that start's new monitoring starts, holding nothing yet: that start gives up.
+        _ = held.choose(checkedAgain, leaving: checkedAgain, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        #expect(held.parks(taking))
+        #expect(!taking.resumesHeld.contains(false)) // nothing resumes it before the press (R7-1)
+        if !earlierHandedOverFirst { #expect(!held.handOver(first, tookOver: true, to: viewer)) }
+        #expect(taking.outputGoneHandOvers == 0)
+        let next = try #require(held.takesBack("org.example.viewer"))
+        #expect(next.pauseHold.outputGone) // carried: its monitoring presses it
+        #expect(!held.handOver(next, tookOver: true, to: checkedAgain)) // once
+        #expect(!taking.keptMutesShown.contains(false)) // its kept mute not lifted meanwhile (A3)
+    }
+
+    @Test("a take-back's monitoring, its own player chosen again before that start's new monitoring holds the pause: kept again and parked again at once, its kept mute isn't told it has nothing to show it with, which would lift it as it stands (A3 of the 1.4.12 fixes' review, round 2)")
+    func chosenAgainKeptMuteStaysShown() throws {
+        let held = HeldPauses()
+        let taking = FakeMonitoring()
+        // Its app checked again: what holds its kept mute is parked for the next start.
+        _ = held.choose(viewer, leaving: viewer, current: taking, token: UUID(), holdsPause: true,
+                        pauseHold: PauseHold(mute: .tap(whileQuiet: false), kept: true))
+        _ = try #require(held.takesBack("org.example.viewer"))
+        _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: false)
+        #expect(held.parks(taking))
+        #expect(taking.keptMutesShown.isEmpty)
+    }
+
+    @Test("an output-gone press under way as a take-back read its hold, told again by what held it as its mute or call changes (a call, its end): in that read, not one begun since, so a later take-back of the player doesn't press it again (R6-3 of the 1.4.12 fixes' review)",
+          arguments: [PauseHold(mute: .tap(whileQuiet: false), call: true, outputGone: true), PauseHold(outputGone: true)])
+    func outputGoneInReadToldAgain(toldAgain: PauseHold) throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring(), oldToken = UUID()
+        held.keep(old, token: oldToken, player: viewer)
+        _ = held.takes(Self.pressed, from: oldToken) // under way
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false) // parked
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone) // in its read
+        _ = held.takes(.pauseHold(toldAgain), from: oldToken)
+        // Its start's new monitoring, its own press refused (kept), taken back as its player is chosen again.
+        _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true,
+                        pauseHold: PauseHold(mute: .tap(whileQuiet: false), kept: true))
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone == false)
+    }
+
+    @Test("a press carried for a player's next take-back, or seen by a monitoring an earlier start of it still hands over, goes with the parked one's pause as that ends (played, or found none to take over): a later pause of the player, taken back before that start hands over, isn't pressed as the output went away (R7-3 of the 1.4.12 fixes' review)",
+          arguments: [true, false], [true, false])
+    func outputGoneGoesWithParkedPause(carried: Bool, dropped: Bool) throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring(), oldToken = UUID()
+        held.keep(old, token: oldToken, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        _ = try #require(held.takesBack("org.example.viewer")) // its start still hands over
+        let taking = FakeMonitoring(), takingToken = UUID()
+        _ = held.choose(viewer, leaving: viewer, current: taking, token: takingToken, holdsPause: true) // parked
+        _ = held.takes(Self.pressed, from: oldToken) // seen
+        if carried {
+            #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone) // taken
+            held.restartsTakeBack(viewer) // that start begun anew: carried, parked again
+        }
+        if dropped { held.drop(takingToken) } else { _ = held.takes(.holdsPause(false), from: takingToken) }
+        #expect(taking.stops == 1) // its pause over: nothing taken back
+        // A later pause of the player, its next start's monitoring's, taken back as it's chosen again.
+        _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone == false)
+    }
 }

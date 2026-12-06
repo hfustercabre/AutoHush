@@ -28,7 +28,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Pause on disconnect:** a muted player that refuses its pause, even
   slowly or as its sound moves to the next output, is no longer unmuted
   there; one heard while it said it was paused stays muted while other
-  apps play, if it’s still heard after its pause.
+  apps play, if it’s still heard after its pause. Music AutoHush is
+  resuming as the output goes away now stays paused.
 - **Player tiles** (Settings → Media Player, the welcome window): a long
   name is no longer hyphenated, and no line starts with a dash.
 - **VoiceOver** reads each fact and each app in Settings → Diagnostics

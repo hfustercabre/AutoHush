@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // PlaybackArbiter: the output going away, and the Mac going to sleep.
 extension PlaybackArbiter {
@@ -6,14 +7,33 @@ extension PlaybackArbiter {
     /// or out of range, AirPods moved to another device): with Pause on
     /// disconnect (Settings → Behavior) and Auto-Pause on, the music pauses at once, without a fade, rather than moving to the next
     /// output, and stays paused: a pause of ours, or one fading out, is the
-    /// user's from then on, as after a sleep (the user, 2026-10-21).
+    /// user's from then on, as after a sleep (the user, 2026-10-21); a resume
+    /// under way stays paused too (R-3 of 1.4.12's review).
+    /// A pause of ours whose output-gone check just ended here is that same
+    /// disconnect, seen again (another monitoring's watcher across a
+    /// hand-over, after a take-back's replay): its answer stands, not pressed
+    /// again (`outputGoneCheckJustEnded`; R2-2 of 1.4.12's review).
     func handleOutputDisconnected() async {
-        guard !isShutDown, configuration.pausesOnOutputDisconnect, autoPauseEnabled, !isAsleep else { return }
+        guard !isShutDown, configuration.pausesOnOutputDisconnect, !isAsleep else { return }
+        // A resume under way, past its pause's end, reads paused until its
+        // play takes, and would play on through the next output: called
+        // off, its play isn't pressed, or the music is paused at once once it
+        // was, and stays paused, the user's (`resumeNow`; R-3 of 1.4.12's
+        // review). Also once Auto-Pause is off since it began: a held
+        // player's monitoring stops pausing as its resume starts
+        // (`HeldPauses.end`; F1 of the R-3 fix's review). A resume Auto-Pause
+        // off brings isn't one of them (`resumeNow`).
+        for gone in resumesOutputGone.values { gone.withLock { $0 = true } }
+        guard autoPauseEnabled else { return }
         // A resume still pending is called off: it would unmute a player
         // whose real pause is refused, and play it on the next output (K1-3).
         if pausedByUs {
             cancelPendingResume()
             pause.forgetCall()
+            guard !outputGoneCheckJustEnded else {
+                logger.info("[arbiter] the output went away: the same disconnect as the check that just ended, \(self.player.name, privacy: .public) not pressed again")
+                return
+            }
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) stays paused")
             await keepPaused(outputGone: true)
             return
@@ -27,6 +47,9 @@ extension PlaybackArbiter {
             if await fader.cutFadeOutShort() { return }
             pause.forgetOutputGone()
         }
+        // Paused from here instead, that resume's check of its play would
+        // press it again: the pause is left to it.
+        guard resumesOutputGone.isEmpty else { return }
         guard playsLocally else { return }
         let state = await livePlayerState()
         guard !isShutDown, autoPauseEnabled, state == .playing else { return }
@@ -54,9 +77,22 @@ extension PlaybackArbiter {
     /// kept again given back a press a take-back took, none pressing it
     /// again since (`MonitoringPipeline.outputGoneWhileHandedOver`; R4,
     /// R4-1, R5-1, R6-1 of the fixes' review).
+    /// Not while the Mac sleeps (a sleep handled since the take-over), as at
+    /// a disconnect then: nothing is pressed, the check is let go of, and a
+    /// mute kept through the sleep is looked at again on waking (`setAsleep`;
+    /// R6 of the 1.4.12 fixes' review).
+    /// Nor once that disconnect's check just ended here, this monitoring's
+    /// own watcher having seen it first: its answer stands, not pressed
+    /// again (`outputGoneCheckJustEnded`; R2-2 of 1.4.12's review).
     func handleOutputGoneTakenBack(handedOver: Bool = false) async {
         guard outputGoneTakenBack || handedOver else { return }
-        guard !isShutDown, pausedByUs else {
+        guard !isShutDown, !isAsleep, pausedByUs else {
+            outputGoneTakenBack = false
+            publishPauseHold()
+            return
+        }
+        guard !outputGoneCheckJustEnded else {
+            logger.info("[arbiter] \(self.player.name, privacy: .public) was taken back as the output went away: that disconnect's check just answered here, not pressed again")
             outputGoneTakenBack = false
             publishPauseHold()
             return

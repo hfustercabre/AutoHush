@@ -168,10 +168,28 @@ struct MonitoringPipelineTests {
         let setup = Setup(player: player, pausesOnOutputDisconnect: true, playerMute: { _, _ in mute })
         #expect(await setup.pipeline.start(takingOverPause: true, pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         setup.pipeline.outputGoneWhileHandedOver()
+        #expect(setup.pipeline.outputGonePressUnderWay) // queued (R3-3 of the 1.4.12 fixes' review)
         await TestWait.until { await player.pauseCallCount == 1 }
         #expect(await setup.pipeline.arbiter.outputGoneCheckUnderWay) // held through the sound's move
+        #expect(setup.pipeline.outputGonePressUnderWay) // pressed, its end not told
         #expect(mute.unmuteCount == 0)
         setup.pipeline.stop()
+    }
+
+    @Test("a press as the output went away, queued as its pause is handed on, is told as under way at once, until its end has reached the app behind what its arbiter told of it: here its pause taken, the user's (R3-3, R8-2 of the 1.4.12 fixes' review)")
+    func outputGonePressToldUnderWay() async {
+        let player = MockMusicPlayer(state: .paused)
+        let setup = Setup(player: player)
+        let pipeline = setup.pipeline
+        #expect(await pipeline.start(takingOverPause: true))
+        #expect(!pipeline.outputGonePressUnderWay)
+        pipeline.outputGoneWhileHandedOver()
+        #expect(pipeline.outputGonePressUnderWay) // before its arbiter has it
+        await TestWait.until { !pipeline.outputGonePressUnderWay }
+        // Its end, the user's, told before.
+        #expect(setup.updates.all.contains { if case .holdsPause(false) = $0 { true } else { false } })
+        #expect(await player.playCallCount == 0)
+        pipeline.stop()
     }
 
     @Test("whether a kept mute is shown reaches the arbiter")

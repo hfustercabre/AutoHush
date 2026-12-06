@@ -50,9 +50,14 @@ extension PlayerSession {
     /// chosen, with those a call came into (C-1 of 1.4.7's review). Not one
     /// whose real pause is pressed as the output went away, its answer not
     /// in: taken, it's the user's; refused, its mute is lifted as AutoHush
-    /// quits, as any (R-2 of 1.4.12's review).
+    /// quits, as any (R-2 of 1.4.12's review); for the chosen player, nor
+    /// one pressed so by what it was taken back from, or by its monitoring
+    /// as it's handed on, before that press has told of it (R3-3 of the
+    /// fixes' review).
     func handOverPauses(now: Date) {
-        let holdsChosen = holdsChosenPause && !state.pauseHold.outputGone
+        let pressed = monitoring?.outputGonePressUnderWay == true
+            || player.map { heldPauses.outputGonePressUnderWay(for: $0.bundleID) } == true
+        let holdsChosen = holdsChosenPause && !state.pauseHold.outputGone && !pressed
         guard holdsChosen || !heldPauses.isEmpty else { return }
         let chosen = holdsChosen ? player?.bundleID : nil
         let chosenAfterCall = state.pauseHold.call ? chosen.map { [$0] } ?? [] : []

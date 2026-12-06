@@ -37,6 +37,14 @@ package final class MonitoringPipeline {
         case delivered(CheckedContinuation<Void, Never>)
     }
 
+    /// What reaches the app, in order: the arbiter's and the monitor's
+    /// updates, and the end of each press `outputGoneWhileHandedOver`
+    /// queued, behind what its arbiter told of it (`outputGonePressUnderWay`).
+    private enum StatusEvent: Sendable {
+        case update(MonitoringStatusUpdate)
+        case outputGonePressHandled
+    }
+
     /// Internal for tests, which look at where it stands.
     let arbiter: PlaybackArbiter
     /// Internal for tests, which look at what it was told.
@@ -52,7 +60,10 @@ package final class MonitoringPipeline {
     private let playerReports: OSAllocatedUnfairLock<Int>
     private let outputDisconnects: any OutputDisconnectWatching
     private let arbiterCommands: AsyncStream<ArbiterCommand>.Continuation
-    private let statusUpdates: AsyncStream<MonitoringStatusUpdate>.Continuation
+    private let statusUpdates: AsyncStream<StatusEvent>.Continuation
+    /// The presses `outputGoneWhileHandedOver` queued whose end hasn't
+    /// reached the app yet (`outputGonePressUnderWay`).
+    private let handedOverPresses: OSAllocatedUnfairLock<Int>
     private let forwarders: [Task<Void, Never>]
     /// Started by `stop()`: the arbiter stopping, which sets back a faded volume.
     private var shutdown: Task<Void, Never>?
@@ -105,7 +116,10 @@ package final class MonitoringPipeline {
     /// `ProcessAudioSourceIdentifier`). `resumesHeld`: it starts with
     /// resumes held (see `holdResumes`). `volumeLeveler` lowers the Mac's
     /// volume as the music resumes after quieter apps (Settings → Behavior):
-    /// the app's one, which every monitoring shares.
+    /// the app's one, which every monitoring shares. `outputGonePresses`:
+    /// the session's one, which every monitoring shares, so a player's real
+    /// pause pressed as the output went away is pressed by one of them at a
+    /// time (R5 of the 1.4.12 fixes' review).
     package init(
         player: any MusicPlayer,
         hostedApp: @escaping @Sendable (pid_t) -> AudioSource? = { _ in nil },
@@ -116,10 +130,11 @@ package final class MonitoringPipeline {
         detectionMethod: DetectionMethod,
         learnedAssertions: [String: AnnouncedAssertions],
         volumeLeveler: any ResumeLeveling? = nil,
+        outputGonePresses: OutputGonePresses = OutputGonePresses(),
         readers: Readers = Readers(),
         onStatusUpdate: @escaping @MainActor (MonitoringStatusUpdate) -> Void
     ) {
-        let (statusStream, statusUpdates) = AsyncStream.makeStream(of: MonitoringStatusUpdate.self)
+        let (statusStream, statusUpdates) = AsyncStream.makeStream(of: StatusEvent.self)
         let (commandStream, arbiterCommands) = AsyncStream.makeStream(of: ArbiterCommand.self)
 
         // The arbiter decides when audio levels are needed; the monitor, created
@@ -132,7 +147,7 @@ package final class MonitoringPipeline {
             configuration: configuration,
             autoPauseEnabled: autoPauseEnabled,
             resumesHeld: resumesHeld,
-            onStatusUpdate: { statusUpdates.yield($0) },
+            onStatusUpdate: { statusUpdates.yield(.update($0)) },
             onAudioLevelsNeededChange: { monitorLink.monitor?.setAudioLevelsNeeded($0) },
             onPausedByUsChange: { monitorLink.monitor?.setMusicPaused($0) },
             volumeLeveler: volumeLeveler,
@@ -142,7 +157,8 @@ package final class MonitoringPipeline {
             appsNotMeasuredYet: { await monitorLink.monitor?.appsNotMeasuredYet() ?? [] },
             inputToPlayer: readers.playerInput(player.bundleID),
             playerMute: readers.playerMute(player.bundleID) { tapsAllowed.withLock { $0 } },
-            tapsAllowed: { tapsAllowed.withLock { $0 } }
+            tapsAllowed: { tapsAllowed.withLock { $0 } },
+            outputGonePresses: outputGonePresses
         )
         let monitor = AudioMonitor(
             configuration: configuration,
@@ -154,11 +170,11 @@ package final class MonitoringPipeline {
             ignoredSourceIDs: ignoredSourceIDs,
             powerAssertions: readers.powerAssertions,
             learnedAssertions: learnedAssertions,
-            onAssertionsLearned: { statusUpdates.yield(.learnedAssertions($0, $1)) },
+            onAssertionsLearned: { statusUpdates.yield(.update(.learnedAssertions($0, $1))) },
             detectionMethod: detectionMethod,
             audioLevelsNeeded: false, // until the arbiter knows the player's state
-            onActiveSourcesChange: { statusUpdates.yield(.activeSources($0)) },
-            onDetectionModeChange: { statusUpdates.yield(.detection($0)) }
+            onActiveSourcesChange: { statusUpdates.yield(.update(.activeSources($0))) },
+            onDetectionModeChange: { statusUpdates.yield(.update(.detection($0))) }
         )
         monitorLink.monitor = monitor
         tapsPlayer = player as? any TapsAllowingPlayer
@@ -175,6 +191,8 @@ package final class MonitoringPipeline {
         self.outputDisconnects = readers.outputDisconnects
         self.arbiterCommands = arbiterCommands
         self.statusUpdates = statusUpdates
+        let handedOverPresses = OSAllocatedUnfairLock(initialState: 0)
+        self.handedOverPresses = handedOverPresses
         self.forwarders = [
             Task {
                 for await command in commandStream {
@@ -186,7 +204,11 @@ package final class MonitoringPipeline {
                     case .resumesHeld(let held): await arbiter.holdResumes(held)
                     case .keptMuteShown(let shown): await arbiter.setKeptMuteShown(shown)
                     case .outputDisconnected: await arbiter.handleOutputDisconnected()
-                    case .outputGoneTakenBack(let handedOver): await arbiter.handleOutputGoneTakenBack(handedOver: handedOver)
+                    case .outputGoneTakenBack(let handedOver):
+                        await arbiter.handleOutputGoneTakenBack(handedOver: handedOver)
+                        // Its end, once what the arbiter told of it has gone
+                        // before (R3-3, R8-2 of the 1.4.12 fixes' review).
+                        if handedOver { statusUpdates.yield(.outputGonePressHandled) }
                     case .tapsAllowed(let allowed): await arbiter.setTapsAllowed(allowed)
                     case .retryResume: await arbiter.retryResume()
                     case .retryPause: await arbiter.retryPause()
@@ -196,8 +218,11 @@ package final class MonitoringPipeline {
                 }
             },
             Task { @MainActor in
-                for await update in statusStream {
-                    onStatusUpdate(update)
+                for await event in statusStream {
+                    switch event {
+                    case .update(let update): onStatusUpdate(update)
+                    case .outputGonePressHandled: handedOverPresses.withLock { $0 -= 1 }
+                    }
                 }
             },
         ]
@@ -253,8 +278,15 @@ package final class MonitoringPipeline {
     /// pressed and answered again here, as one taken back during that check
     /// (R4, R4-1, R5-1, R6-1 of the 1.4.12 fixes' review).
     package func outputGoneWhileHandedOver() {
-        arbiterCommands.yield(.outputGoneTakenBack(handedOver: true))
+        guard case .enqueued = arbiterCommands.yield(.outputGoneTakenBack(handedOver: true)) else { return }
+        handedOverPresses.withLock { $0 += 1 }
     }
+
+    /// A press `outputGoneWhileHandedOver` queued is under way, its end not
+    /// told yet, behind what its arbiter told of it: the pause it holds
+    /// isn't handed over at a quit meanwhile, as one whose check the arbiter
+    /// told of (`PauseHold.outputGone`; R3-3, R8-2 of the 1.4.12 fixes' review).
+    package var outputGonePressUnderWay: Bool { handedOverPresses.withLock { $0 > 0 } }
 
     package func stop() {
         stop(handingOver: false)

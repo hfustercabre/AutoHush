@@ -26,6 +26,8 @@ protocol HeldMonitoring: AnyObject {
     func setKeptMuteShown(_ shown: Bool)
     /// See `MonitoringPipeline.outputGoneWhileHandedOver`.
     func outputGoneWhileHandedOver()
+    /// See `MonitoringPipeline.outputGonePressUnderWay`.
+    var outputGonePressUnderWay: Bool { get }
 }
 
 /// The monitoring of players AutoHush held paused when the user chose
@@ -66,6 +68,13 @@ final class HeldPauses {
         /// parked as another object of its app took its place (`Parked.releasing`),
         /// then kept again (`choose`).
         var releasesPlayer = false
+        /// Kept again while a press of its pause as the output went away
+        /// waits for an earlier take-back's start to hand that pause on to
+        /// it (`Parked.outputGoneSeen`): its resumes stay held till then,
+        /// then go as this says, the session's setting (`afterHandOver`),
+        /// and its pause isn't handed over at a quit meanwhile (R8-1, R8-2
+        /// of the 1.4.12 fixes' review).
+        var resumesAfterPress: Bool?
 
         var bundleID: String { player.bundleID }
     }
@@ -99,11 +108,13 @@ final class HeldPauses {
         var ended = false
         /// It told of a real pause pressed as the output went away while a
         /// start was taking it, after that start read how it held its pause
-        /// (`PauseHold.outputGone`), or a later take-back's monitoring, kept
-        /// again, was given back such a press (`giveBackOutputGone`): that
-        /// start's monitoring presses it again (`handOver`), or, a later
-        /// take-back of its player begun, that one's (`takeOutputGoneSeen`;
-        /// R4, R3-1, R4-1, R5-1, R6-1 of the 1.4.12 fixes' review).
+        /// (`PauseHold.outputGone`: one in that read, told again as its mute
+        /// or call changes, isn't; R6-3), or a later take-back's monitoring,
+        /// kept again, was given back such a press (`giveBackOutputGone`):
+        /// that start's monitoring presses it again (`handOver`), or, a later
+        /// take-back of its player begun, that one's (`takeOutputGoneSeen`),
+        /// unless the parked one's pause ends first (`endParkedPause`; R4,
+        /// R3-1, R4-1, R5-1, R6-1, R6-3, R7-3 of the 1.4.12 fixes' review).
         var outputGoneSeen = false
 
         init(_ monitoring: any HeldMonitoring, token: UUID, player: any MusicPlayer, pauseHold: PauseHold,
@@ -160,11 +171,13 @@ final class HeldPauses {
     /// monitoring to press it again: one stopped as it handed over had
     /// pressed it after its own take-back read its hold, or a take-back
     /// took such a press (`TakeBack.outputGoneTaken`) and its start began
-    /// anew (`restartsTakeBack`) or its new monitoring took nothing over
-    /// (`handOver`). A later take-back's monitoring presses it
-    /// (`takeOutputGoneSeen`), or the parked one, kept again (`choose`),
-    /// while a take-back is under way or pending (`pruneOutputGoneCarried`;
-    /// R4-1, R5-1, R6-1 of the 1.4.12 fixes' review).
+    /// anew (`restartsTakeBack`) or gave up as its player was chosen again
+    /// (`choose`), or its new monitoring took nothing over (`handOver`). A
+    /// later take-back's monitoring presses it (`takeOutputGoneSeen`), or
+    /// the parked one, kept again (`choose`), while a take-back is under way
+    /// or pending (`pruneOutputGoneCarried`) and that pause isn't over
+    /// (`endParkedPause`; R4-1, R5-1, R6-1, R6-2, R7-3 of the 1.4.12 fixes'
+    /// review).
     private var outputGoneCarried: Set<String> = []
     /// The settings given last, which a parked one, kept again (`choose`),
     /// takes: they reach only the kept ones (R1 of the R5 fix's review).
@@ -182,11 +195,38 @@ final class HeldPauses {
     var bundleIDs: [String] { held.filter { !$0.isEnding }.map(\.bundleID) }
     /// Those handed over at a quit: not those whose real pause is pressed
     /// as the output went away, its answer not in (`PauseHold.outputGone`;
-    /// R-2 of 1.4.12's review).
+    /// R-2 of 1.4.12's review), nor those a press of, as the output went
+    /// away, is awaited for or under way, its end not told
+    /// (`outputGonePressUnderWay`, `Held.resumesAfterPress`; R8-2 of its
+    /// fixes' review).
     var handedOverBundleIDs: [String] { handedOver.map(\.bundleID) }
     /// Of those, the ones a call came into (`PauseHold.call`).
     var handedOverAfterCalls: [String] { handedOver.filter(\.pauseHold.call).map(\.bundleID) }
-    private var handedOver: [Held] { held.filter { !$0.isEnding && !$0.pauseHold.outputGone } }
+    private var handedOver: [Held] {
+        held.filter {
+            !$0.isEnding && !$0.pauseHold.outputGone && $0.resumesAfterPress == nil
+                && !$0.monitoring.outputGonePressUnderWay && !outputGonePressUnderWay(for: $0.bundleID)
+        }
+    }
+
+    /// A real pause of `bundleID`'s pressed as the output went away after
+    /// its take-back read its hold, or given back for an earlier take-back's
+    /// start (`Parked.outputGoneSeen`): that start presses it again in the
+    /// monitoring it made, as it hands over (`handOver`; R3-3, R8-1 of the
+    /// 1.4.12 fixes' review).
+    private func outputGonePressAwaited(for bundleID: String) -> Bool {
+        handingOver.values.contains { $0.player.bundleID == bundleID && $0.outputGoneSeen }
+    }
+
+    /// Whether `bundleID`'s pause has such a press awaited, or one under way
+    /// in what it was taken back from, or one queued there whose end isn't
+    /// told: not handed over at a quit then (R3-3, R8-2 of the 1.4.12
+    /// fixes' review).
+    func outputGonePressUnderWay(for bundleID: String) -> Bool {
+        outputGonePressAwaited(for: bundleID) || allParked.contains {
+            $0.player.bundleID == bundleID && ($0.pauseHold.outputGone || $0.monitoring.outputGonePressUnderWay)
+        }
+    }
 
     /// The user chooses `chosen` while `current` (its updates come with
     /// `token`) monitors `leaving`, holding its player paused when
@@ -232,11 +272,23 @@ final class HeldPauses {
             // Given back before its resumes are let go (`keepAgain`): pressed
             // at once, its arbiter presses it before it can resume (R7-1 of
             // the 1.4.12 fixes' review); left to an earlier take-back's
-            // `handOver`, only once that start has handed over (R8-1).
-            if latest[back.player.bundleID].map({ $0.id == id && $0.outputGoneTaken }) == true {
+            // `handOver`, its resumes held till that start has handed over
+            // (`afterHandOver`; R8-1). Its own player chosen, it's parked
+            // again at once below: carried to that take-back, whose
+            // monitoring presses it once, its resumes never let go till then
+            // (R6-2).
+            let outputGoneTaken = latest[back.player.bundleID].map({ $0.id == id && $0.outputGoneTaken }) == true
+            let carried = outputGoneTaken && back.player.bundleID == bundleID
+            if carried {
+                outputGoneCarried.insert(bundleID)
+            } else if outputGoneTaken {
                 giveBackOutputGone(to: back)
             }
-            keepAgain(back, resumesHeld: resumesHeld)
+            // Its own player chosen, it's parked again at once below: its
+            // kept mute isn't told it has nothing to show it with, which
+            // would lift it as it stands (A3 of the 1.4.12 fixes' review,
+            // round 2).
+            keepAgain(back, resumesHeld: resumesHeld || carried, parkedAgain: back.player.bundleID == bundleID)
             if !leftRunning, let current, let leaving, PlayerSession.isSame(back.player, leaving) {
                 current.stop(handingOver: true)
                 leftRunning = true
@@ -291,11 +343,20 @@ final class HeldPauses {
     }
 
     /// A parked one, whose take-back no start finished, holds its player's
-    /// pause again as before it was parked, with the settings it missed.
-    private func keepAgain(_ back: Parked, resumesHeld: Bool) {
-        back.monitoring.holdResumes(resumesHeld)
+    /// pause again as before it was parked, with the settings it missed; a
+    /// press of its pause as the output went away awaited from an earlier
+    /// take-back's start (`Parked.outputGoneSeen`: given back to it, or
+    /// seen after its own take-back read its hold), its resumes held until
+    /// that start has handed over (`Held.resumesAfterPress`,
+    /// `afterHandOver`; R8-1 of the 1.4.12 fixes' review).
+    private func keepAgain(_ back: Parked, resumesHeld: Bool, parkedAgain: Bool = false) {
+        let awaitsPress = outputGonePressAwaited(for: back.player.bundleID)
+        back.monitoring.holdResumes(resumesHeld || awaitsPress)
         keep(back.monitoring, token: back.token, player: back.player, awaitingTakeOver: back.awaitingTakeOver,
-             pauseHold: back.pauseHold, releasesPlayer: back.releasing != nil)
+             pauseHold: back.pauseHold, releasesPlayer: back.releasing != nil, parkedAgain: parkedAgain)
+        if awaitsPress, let index = held.firstIndex(where: { $0.monitoring === back.monitoring }) {
+            held[index].resumesAfterPress = resumesHeld
+        }
         if let autoPauseEnabled { back.monitoring.setAutoPauseEnabled(autoPauseEnabled) }
         if let ignoredSources { back.monitoring.setIgnoredSources(ignoredSources) }
         if let configuration { back.monitoring.setConfiguration(Self.own(configuration, for: back.player.bundleID)) }
@@ -387,11 +448,13 @@ final class HeldPauses {
     /// when the new one, having taken it over, presses its pause again as
     /// the output went away: the parked one began to after its take-back
     /// read its hold, or was given such a press for it (`choose`'s
-    /// `giveBackOutputGone`), or, this the latest take-back of its player,
-    /// one an earlier take-back's hands over or one stopped did
-    /// (`Parked.outputGoneSeen`, `takeOutputGoneSeen`; R4, R3-1, R4-1,
-    /// R5-1, R6-1 of the 1.4.12 fixes' review). Not taken over, such a press is carried to
-    /// the player's next take-back, if one is under way or pending.
+    /// `giveBackOutputGone`), or one queued to it is still under way, lost
+    /// as it stops (`HeldMonitoring.outputGonePressUnderWay`; R3-3), or,
+    /// this the latest take-back of its player, one an earlier take-back's
+    /// hands over or one stopped did (`Parked.outputGoneSeen`,
+    /// `takeOutputGoneSeen`; R4, R3-1, R4-1, R5-1, R6-1, R3-3 of the 1.4.12
+    /// fixes' review). Not taken over, such a press is carried to the
+    /// player's next take-back, if one is under way or pending.
     @discardableResult
     func handOver(_ takeBack: TakeBack, tookOver: Bool, to player: any MusicPlayer) -> Bool {
         defer { pruneOutputGoneCarried() }
@@ -399,7 +462,7 @@ final class HeldPauses {
         if let latest { latestTakeBack[latest] = nil }
         guard let parked = handingOver.removeValue(forKey: takeBack.id) else { return false }
         let handsOver = tookOver && PlayerSession.isSame(parked.player, player)
-        var outputGoneSeen = parked.outputGoneSeen
+        var outputGoneSeen = parked.outputGoneSeen || parked.monitoring.outputGonePressUnderWay
         if tookOver, let latest, takeOutputGoneSeen(of: latest) { outputGoneSeen = true }
         // The latest of its player: those taken before it, whose starts'
         // new monitoring was this one, stopped as it hands the pause on,
@@ -451,6 +514,22 @@ final class HeldPauses {
         stopParked(parked)
     }
 
+    /// The parked one's pause is over before a start took it (played, the
+    /// user's; it found none to take over): nothing is taken back. A press
+    /// carried for that take-back, or seen by a monitoring an earlier start
+    /// of its player still hands over, was that pause's, and goes with it:
+    /// a later pause of the player, taken back or kept again before that
+    /// start hands over, isn't pressed as the output went away, ending as
+    /// the user's (R7-3 of the 1.4.12 fixes' review).
+    private func endParkedPause() {
+        guard let bundleID = parked?.player.bundleID else { return }
+        pendingTakeBack = nil
+        endParked()
+        outputGoneCarried.remove(bundleID)
+        for (id, back) in handingOver where back.player.bundleID == bundleID { handingOver[id]?.outputGoneSeen = false }
+        pruneOutputGoneCarried()
+    }
+
     /// What's left of `hold` once what held it stops (`pendingHold`).
     private static func left(_ hold: PauseHold) -> PauseHold {
         PauseHold(call: hold.call, outputGone: hold.outputGone)
@@ -487,13 +566,15 @@ final class HeldPauses {
     /// none plays (not heard over them), since the menu shows only the
     /// chosen player's.
     func keep(_ monitoring: any HeldMonitoring, token: UUID, player: any MusicPlayer, awaitingTakeOver: Bool = false,
-              pauseHold: PauseHold = PauseHold(), releasesPlayer: Bool = false) {
+              pauseHold: PauseHold = PauseHold(), releasesPlayer: Bool = false, parkedAgain: Bool = false) {
         let bundleID = player.bundleID
         for replaced in held where replaced.bundleID == bundleID { stopHeld(replaced) }
         held.removeAll { $0.bundleID == bundleID }
         held.append(Held(token: token, player: player, monitoring: monitoring, awaitingTakeOver: awaitingTakeOver,
                          pauseHold: pauseHold, releasesPlayer: releasesPlayer))
-        monitoring.setKeptMuteShown(false)
+        // Not chosen, a kept mute has nothing to show it with; one parked
+        // again at once for its player chosen keeps what it had (`choose`).
+        if !parkedAgain { monitoring.setKeptMuteShown(false) }
     }
 
     /// A kept one stops for good: its player object let go of too, when it's
@@ -525,9 +606,7 @@ final class HeldPauses {
             return
         }
         if parked?.token == token {
-            pendingTakeBack = nil
-            endParked()
-            pruneOutputGoneCarried()
+            endParkedPause()
             return
         }
         guard let index = held.firstIndex(where: { $0.token == token }) else { return }
@@ -588,9 +667,7 @@ final class HeldPauses {
         case .pauseHold(let hold):
             parked?.pauseHold = hold
         case .holdsPause(false):
-            pendingTakeBack = nil
-            endParked()
-            pruneOutputGoneCarried()
+            endParkedPause()
         case .learnedAssertions:
             return false
         default:
@@ -616,8 +693,12 @@ final class HeldPauses {
         }
         switch update {
         case .pauseHold(let hold):
+            // A press its take-back's read didn't have: begun since, or since
+            // one it told of was answered. One in that read, told again as its
+            // mute or call changes (its end, a call), isn't (R6-3 of the
+            // 1.4.12 fixes' review).
+            if hold.outputGone, !back.pauseHold.outputGone { back.outputGoneSeen = true }
             back.pauseHold = hold
-            if hold.outputGone { back.outputGoneSeen = true }
         // Paused again since (another app started; dropped, it found one
         // after all): it holds a pause again (R-1 of the fix's diff review).
         case .holdsPause(let holds): back.ended = !holds
@@ -680,8 +761,30 @@ final class HeldPauses {
     }
     /// Held, each keeps its player paused, as the chosen player's
     /// monitoring does (`PlayerSession.holdResumes`). A parked one's stay
-    /// held until it stops.
-    func holdResumes(_ held: Bool) { self.held.forEach { $0.monitoring.holdResumes(held) } }
+    /// held until it stops; one waiting for a press given back to it, until
+    /// that comes, then as set last (`afterHandOver`).
+    func holdResumes(_ held: Bool) {
+        for index in self.held.indices {
+            if self.held[index].resumesAfterPress != nil {
+                self.held[index].resumesAfterPress = held
+            } else {
+                self.held[index].monitoring.holdResumes(held)
+            }
+        }
+    }
+
+    /// A start of `bundleID`'s has handed its pause over (`handOver`), and
+    /// the press with it, if any: one kept again waiting for a press given
+    /// back to it (`Held.resumesAfterPress`) has it now, or none comes, once
+    /// no take-back of its player is left handing over: its resumes go as
+    /// set, behind that press (R8-1 of the 1.4.12 fixes' review).
+    func afterHandOver(of bundleID: String) {
+        guard !handingOver.values.contains(where: { $0.player.bundleID == bundleID }),
+              let index = held.firstIndex(where: { $0.bundleID == bundleID }),
+              let resumes = held[index].resumesAfterPress else { return }
+        held[index].resumesAfterPress = nil
+        held[index].monitoring.holdResumes(resumes)
+    }
 
     /// The parked ones too, their mutes lifted, as before they were parked.
     func stopAll() {

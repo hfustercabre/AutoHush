@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // PlaybackArbiter: resuming it, and when.
 extension PlaybackArbiter {
@@ -158,7 +159,6 @@ extension PlaybackArbiter {
     /// (`MonitoringPipeline`), and a pause kept for another reason isn't
     /// begun during one (`resumeIfStillPending`).
     private func realPauseRefused(mute generation: Int, outputGone: Bool) async -> Bool? {
-        let pressed = clock()
         let judged = outputGone && mute.whileQuiet
         let begunBefore = outputGoneChecksBegun
         if outputGone {
@@ -166,10 +166,24 @@ extension PlaybackArbiter {
             outputGoneChecksBegun += 1
             publishPauseHold() // a take-back presses it again (R-1 of 1.4.12's review)
         }
-        defer { if outputGone, let check = outputGoneChecks.firstIndex(of: generation) { outputGoneChecks.remove(at: check) } }
-        let refusal = await pauseForReal(uncovered: false)
+        defer {
+            if outputGone {
+                if let check = outputGoneChecks.firstIndex(of: generation) { outputGoneChecks.remove(at: check) }
+                lastOutputGoneCheck = (generation, clock()) // its end (R2-2 of 1.4.12's review)
+            }
+        }
+        // As the output went away, pressed once no other monitoring of the
+        // player presses it so, in a task its monitoring's stop doesn't cut
+        // short, and timed from that press (`OutputGonePresses`, R5 of the
+        // 1.4.12 fixes' review).
+        let pressed: OutputGonePresses.Pressed = if outputGone {
+            await outputGonePresses.press(player.bundleID) { [self, clock] in (clock(), await self.pauseForReal(uncovered: false)) }
+        } else {
+            (clock(), await pauseForReal(uncovered: false))
+        }
+        let refusal = pressed.refusal
         if !outputGone, outputGoneChecksBegun != begunBefore { return nil } // refused or not (C2-R-1)
-        let since = pressed.addingTimeInterval(Self.outputMoveAllowance)
+        let since = pressed.at.addingTimeInterval(Self.outputMoveAllowance)
         // Silent or not measured sooner is the move's own gap (an output off
         // for a look, the app beside it untapped), not a verdict.
         let judgedFrom = since.addingTimeInterval(AudioMonitor.playerSilenceWindow)
@@ -303,20 +317,37 @@ extension PlaybackArbiter {
         pendingResumeTask = nil
         pendingResumeWait = nil
         pendingResumeID = nil
+        // From its pause's end it reads paused until its play takes: the
+        // output going away meanwhile is this resume's to answer
+        // (`handleOutputDisconnected`; R-3 of 1.4.12's review), a held
+        // player's too, its Auto-Pause turned off only once this has begun
+        // (`HeldPauses.end`, told this pause's end). Not one Auto-Pause off
+        // brings: Pause on disconnect follows Auto-Pause (F1 of the R-3
+        // fix's review, A1 of its round 2).
+        let outputGone = OSAllocatedUnfairLock(initialState: false)
+        if autoPauseEnabled { resumesOutputGone[id] = outputGone }
         pause.end()
         // Muted through the pause, or in place of it (found paused before a
         // look turned the mute into a pause): heard as it plays and fades in.
         await liftPauseMute()
         do {
-            try await fader.playAndFadeIn()
-            playerState = .playing
-            logger.info("[arbiter] \(self.player.name, privacy: .public) resumed, because \(self.autoPauseEnabled ? "no other app plays" : "Auto-Pause is off", privacy: .public)")
-            confirmResumeLater()
+            let played = try await fader.playAndFadeIn(unless: { outputGone.withLock { $0 } })
+            if outputGone.withLock({ $0 }) {
+                await stayPausedAsOutputWent(played: played)
+            } else {
+                playerState = .playing
+                logger.info("[arbiter] \(self.player.name, privacy: .public) resumed, because \(self.autoPauseEnabled ? "no other app plays" : "Auto-Pause is off", privacy: .public)")
+                confirmResumeLater()
+            }
         } catch {
             logger.error("[arbiter] resume failed: \(error)")
-            // Still ours to resume, unless something called it off meanwhile.
-            if retriesLeft > 0, !isShutDown, !isAsleep, pendingResumeID == nil,
-               activeSources.isEmpty || !autoPauseEnabled {
+            if outputGone.withLock({ $0 }) {
+                // Not played as the output went away: neither tried again
+                // nor said to have failed, it stays paused, the user's (R-3).
+                await stayPausedAsOutputWent(played: false)
+            } else if retriesLeft > 0, !isShutDown, !isAsleep, pendingResumeID == nil,
+                      activeSources.isEmpty || !autoPauseEnabled {
+                // Still ours to resume, unless something called it off meanwhile.
                 pause.hold()
                 scheduleResume(after: Self.resumeRetryDelay, retriesLeft: retriesLeft - 1)
             } else {
@@ -327,7 +358,30 @@ extension PlaybackArbiter {
             }
         }
         publishPlaybackState()
+        resumesOutputGone[id] = nil
         if resumeTask == resuming { resumeTask = nil } // unless a newer resume started meanwhile
+    }
+
+    /// The output went away during the resume (`resumesOutputGone`): the
+    /// music stays paused, the user's from then on, as a pause of ours does
+    /// then (`keepPaused`): its play not pressed, or, `played`, paused at
+    /// once, as music playing then is (`handleOutputDisconnected`), never
+    /// played on through the next output (R-3 of 1.4.12's review).
+    private func stayPausedAsOutputWent(played: Bool) async {
+        if played {
+            do {
+                try await fader.pauseNow()
+            } catch {
+                logger.error("[arbiter] pausing \(self.player.name, privacy: .public) as the output went away failed: \(error)")
+                playerState = .playing // it plays on, shown so
+                return
+            }
+            playerState = .paused
+        }
+        logger.info("[arbiter] the output went away during the resume: \(self.player.name, privacy: .public) stays paused")
+        // A mute of its own its play would have lifted goes once it's paused
+        // for real, as with a pause kept then (`keepPaused`).
+        if let muting = player as? any MutingMusicPlayer { await muting.forgetPause() }
     }
 
     /// A player whose state is read by polling (`stateReportDelay`) reports

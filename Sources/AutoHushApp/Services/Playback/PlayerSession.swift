@@ -204,13 +204,19 @@ final class PlayerSession {
     /// through readers of its own, from `readers`; tests stand in for them.
     /// All share `volumeLeveler`, the app's one: a pause held as another
     /// player is chosen and the new one's, resuming for the same quiet, lower
-    /// the Mac's volume once (`ResumeLeveling`: once per pause).
+    /// the Mac's volume once (`ResumeLeveling`: once per pause), and one
+    /// `OutputGonePresses`, so a player's real pause pressed as the output
+    /// went away is pressed by one of them at a time.
     static func pipelines(
         hostedApp: @escaping @Sendable (pid_t) -> AudioSource?,
         volumeLeveler: any ResumeLeveling? = nil,
         readers: @escaping @MainActor () -> MonitoringPipeline.Readers = { MonitoringPipeline.Readers() }
     ) -> MakeMonitoring {
-        { player, setup, onUpdate in
+        // One for all of them: a player's real pause pressed as the output
+        // went away is pressed by one monitoring at a time (R5 of the 1.4.12
+        // fixes' review).
+        let outputGonePresses = OutputGonePresses()
+        return { player, setup, onUpdate in
             MonitoringPipeline(
                 player: player,
                 hostedApp: hostedApp,
@@ -221,6 +227,7 @@ final class PlayerSession {
                 detectionMethod: setup.settings.detection,
                 learnedAssertions: setup.learnedAssertions,
                 volumeLeveler: volumeLeveler,
+                outputGonePresses: outputGonePresses,
                 readers: readers(),
                 onStatusUpdate: onUpdate
             )

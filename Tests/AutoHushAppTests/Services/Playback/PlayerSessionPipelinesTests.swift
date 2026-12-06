@@ -64,4 +64,17 @@ struct PlayerSessionPipelinesTests {
         #expect(await player.playCallCount == 0)
         await monitoring.stopAndRestoreVolume()
     }
+
+    @Test("the session's monitorings share one turn at a player's real pause pressed as the output went away, so one taken back during such a press presses it again only once the one it was taken from has ended its own (R5 of the 1.4.12 fixes' review)")
+    func outputGonePressesShared() {
+        let make = PlayerSession.pipelines(hostedApp: { _ in nil }, readers: { .standIns() })
+        let player = MockMusicPlayer()
+        let settings = MonitoringSettings(autoPause: true, ignored: [], timings: .defaults, detection: .audioLevels)
+        let earlier = make(player, Self.setup(settings), { _ in }), taking = make(player, Self.setup(settings), { _ in })
+        let shared = (earlier as? MonitoringPipeline)?.arbiter.outputGonePresses
+        #expect(shared != nil)
+        #expect(shared === (taking as? MonitoringPipeline)?.arbiter.outputGonePresses)
+        earlier.stop()
+        taking.stop()
+    }
 }

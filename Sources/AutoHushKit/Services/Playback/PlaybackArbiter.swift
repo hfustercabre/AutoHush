@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Decides when to pause and resume the media player. Rule: pause when any
 /// foreign source starts; resume when ALL foreign sources have stopped (each
@@ -159,6 +160,21 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// whose press one began during, is left to that check's verdict, even
     /// one over by the time that press returns (R6-1).
     var outputGoneChecksBegun = 0
+    /// This arbiter's last output-gone check (`realPauseRefused`): the mute
+    /// it was for, by its `generation`, and when it ended, whatever its
+    /// answer (`outputGoneCheckJustEnded`; R2-2 of 1.4.12's review).
+    var lastOutputGoneCheck: (generation: Int, ended: Date)?
+    /// The last output-gone check, of the mute that stands now, ended less
+    /// than `CoreAudioOutputDisconnectWatcher.sameDisconnect` ago: the output
+    /// going away now is that same disconnect, as one watcher takes it, its
+    /// answer standing. Across a hand-over two monitorings' watchers may each
+    /// report it, and a take-back's replay presses it again; commands run one
+    /// at a time, so the second comes right after that check ends (R2-2 of
+    /// 1.4.12's review).
+    var outputGoneCheckJustEnded: Bool {
+        guard let lastOutputGoneCheck, lastOutputGoneCheck.generation == mute.generation else { return false }
+        return clock().timeIntervalSince(lastOutputGoneCheck.ended) < CoreAudioOutputDisconnectWatcher.sameDisconnect
+    }
     /// The lifting of the last mute, under way (`publishPlaybackState`).
     var muteLift: Task<Void, Never>?
     /// Whether the user pressed a key or clicked in the player, while it was
@@ -171,6 +187,11 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// mode. Read live, so a mute whose tap was being made as it turned on
     /// is lifted too (`muteInsteadOfPause`).
     let tapsAllowed: @Sendable () -> Bool
+    /// Its player's real pause pressed as the output went away waits for
+    /// another monitoring's press of it under way (`OutputGonePresses`: the
+    /// session's, which every monitoring shares; R5 of the 1.4.12 fixes'
+    /// review). Nonisolated, so tests see which one it has.
+    nonisolated let outputGonePresses: OutputGonePresses
     var autoPauseEnabled: Bool
     var activeSources: Set<String> = []
     /// The apps playing with their microphone on (calls).
@@ -182,6 +203,12 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// The resume under way: the player plays and fades back in
     /// (`waitForResume`).
     var resumeTask: Task<Void, Never>?
+    /// The resumes under way, by their `id`, each from its pause's end
+    /// until its fade-in ends (`resumeNow`): set as the output goes away
+    /// meanwhile (`handleOutputDisconnected`), read by the fade-in without
+    /// waiting on the arbiter, so its play isn't pressed, or the music is
+    /// paused at once once it was (R-3 of 1.4.12's review).
+    var resumesOutputGone: [UUID: OSAllocatedUnfairLock<Bool>] = [:]
     /// A pause waiting for apps tracked while auto-pause was off to be
     /// measured again (see `setAutoPauseEnabled`).
     var pendingPauseTask: Task<Void, Never>?
@@ -281,7 +308,8 @@ actor PlaybackArbiter: PlaybackArbiting {
         appsNotMeasuredYet: @escaping @Sendable () async -> Set<String> = { [] },
         inputToPlayer: @escaping @Sendable (Date) -> Bool = { _ in true },
         playerMute: (any PlayerMuting)? = nil,
-        tapsAllowed: @escaping @Sendable () -> Bool = { true }
+        tapsAllowed: @escaping @Sendable () -> Bool = { true },
+        outputGonePresses: OutputGonePresses = OutputGonePresses()
     ) {
         self.player = player
         self.fader = VolumeFader(
@@ -306,6 +334,7 @@ actor PlaybackArbiter: PlaybackArbiting {
         self.inputToPlayer = inputToPlayer
         self.playerMute = playerMute
         self.tapsAllowed = tapsAllowed
+        self.outputGonePresses = outputGonePresses
     }
 
     /// Stops all future actions, including an already scheduled resume.

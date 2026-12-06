@@ -117,6 +117,9 @@ extension PlayerSession {
             if heldPauses.handOver(takeBack, tookOver: tookOver && runsOn, to: player) {
                 monitoring.outputGoneWhileHandedOver()
             }
+            // Behind that press: one kept again waiting for it lets its
+            // resumes go (R8-1 of the 1.4.12 fixes' review).
+            heldPauses.afterHandOver(of: player.bundleID)
         }
         guard generation == startGeneration else { return }
         failedStarts = 0
