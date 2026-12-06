@@ -39,4 +39,16 @@ struct OutputLossTests {
         #expect(loss.update(output: speakers, current: speakers, devices: [speakers, headphones], now: start) == nil)
         #expect(loss.update(output: speakers, current: speakers, devices: [speakers], now: start + 1) == nil)
     }
+    @Test("the clock set back after the next output was announced (a time sync): the old output leaving long before is a new change, not that one's, so not a disconnect (F3 of the race fixes' review)")
+    func clockSetBack() {
+        var loss = OutputLoss()
+        #expect(loss.update(output: headphones, current: speakers, devices: [headphones, speakers], now: start) == nil)
+        #expect(loss.update(output: speakers, current: speakers, devices: [speakers], now: start - 60) == nil)
+    }
+
+    @Test("a sign within 2 s of the last one, either way, is the same disconnect; further, it's another (F3 of the race fixes' review)",
+          arguments: [(0.5, true), (1.9, true), (-1.9, true), (2.0, false), (-2.0, false), (-60, false)])
+    func sameDisconnectWindow(elapsed: TimeInterval, same: Bool) {
+        #expect(CoreAudioOutputDisconnectWatcher.isSameDisconnect(elapsed) == same)
+    }
 }

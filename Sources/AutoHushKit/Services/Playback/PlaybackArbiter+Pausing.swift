@@ -306,6 +306,10 @@ extension PlaybackArbiter {
     private func mayBeStartingAppsPause(checkedAt checked: Date) -> Bool {
         guard !pausedByUs, let start = latestStart, let stopped = stoppedPlayingAt,
               checked.timeIntervalSince(start.counted) <= Self.startCheckWindow else { return false }
+        // AutoHush's own pause as the output went away stands: any stop
+        // since is that pause, the player taken as playing since none
+        // (F2 of the race fixes' review, 4 of its fix's review).
+        guard pausedAsOutputWentAt == nil else { return false }
         let earliest = stopped.addingTimeInterval(-player.stateReportDelay)
         return earliest.timeIntervalSince(start.heard) >= -Self.hearingDelay
             && stopped.timeIntervalSince(start.heard) <= Self.startPauseWindow

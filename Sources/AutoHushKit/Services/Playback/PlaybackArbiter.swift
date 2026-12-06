@@ -71,6 +71,45 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// The latest app to start playing: when it was first heard, and when it
     /// counted as playing.
     var latestStart: (heard: Date, counted: Date)?
+    /// When AutoHush last paused the music at once as the output went away
+    /// (`pauseAtOnceAsOutputWent`, `pauseAsOutputWent`), until it's seen
+    /// playing again: a stop from then on is that pause, the user's, never
+    /// a starting app's to take over and resume on the next output, whether
+    /// the app counted before the press or just after (F2 of the race
+    /// fixes' review). Set only while that pause stands: none once the
+    /// press failed, was refused or didn't take (1 of the fix's review), nor
+    /// once it's seen playing: read so with no such pause under way
+    /// (`pausingAsOutputWent`), or resumed. A report that it plays isn't
+    /// enough: one can be stale, posted just before the "Paused" (D1 of its
+    /// round 2). Not timed against a stop, which a wall clock set back
+    /// would defeat (4).
+    var pausedAsOutputWentAt: Date?
+    /// Presses as the output went away asked for (`OutputGonePresses`),
+    /// from before their turn (R5-1 of the F2 fix's round 5) to their end.
+    var pressesAsOutputWent = 0
+    /// How many of them paused the music: a read of the player as playing
+    /// across that may be from before it took (R6-1 of the F2 fix's round 6;
+    /// only those that took, R7-2 of its round 7).
+    var pausesAsOutputWentTaken = 0
+    /// A report that the player plays, or a start seen otherwise, came while
+    /// AutoHush was pausing it as the output went away (`pausingAsOutputWent`),
+    /// and was left to that pause: checked again once that pausing ends with
+    /// nothing pressed, as a start while apps play (`endPausingAsOutputWent`;
+    /// R6-3, R7-1, R7-3 of the F2 fix's rounds 6 and 7, RA-1 of round 10).
+    var playingReportedWhilePausing = false
+    /// A read of the player again while that mark stands, waiting
+    /// (`readAgainWhilePausedAsOutputWent`): one at a time (L1-c of the F2
+    /// fix's round 9).
+    var readingAgainAsOutputWent = false
+    /// AutoHush pausing the music as the output went away: a press asked
+    /// for, or a resume stopping for it (`resumesOutputGone`), whose pause
+    /// at once is still to come (R5-1). A read of the player as playing
+    /// meanwhile may come before that pause takes, and doesn't end it
+    /// (`pausedAsOutputWentAt`); a report that it plays is from before it
+    /// (`handlePlayerStateChange`).
+    var pausingAsOutputWent: Bool {
+        pressesAsOutputWent > 0 || resumesOutputGone.values.contains { $0.gone.withLock { $0 } }
+    }
     let clock: @Sendable () -> Date
     var isShutDown = false
     /// Stopped handing its pause over (`shutdown(handingOver:)`): a page's
@@ -178,7 +217,9 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// 1.4.12's review).
     var outputGoneCheckJustEnded: Bool {
         guard let lastOutputGoneCheck, lastOutputGoneCheck.generation == mute.generation else { return false }
-        return clock().timeIntervalSince(lastOutputGoneCheck.ended) < CoreAudioOutputDisconnectWatcher.sameDisconnect
+        // Either way of it: a wall clock set back after the check (a time
+        // sync) stretches it no longer (F3 of the race fixes' review).
+        return CoreAudioOutputDisconnectWatcher.isSameDisconnect(clock().timeIntervalSince(lastOutputGoneCheck.ended))
     }
     /// The lifting of the last mute, under way (`publishPlaybackState`).
     var muteLift: Task<Void, Never>?
@@ -213,7 +254,10 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// meanwhile (`handleOutputDisconnected`), read by the fade-in without
     /// waiting on the arbiter, so its play isn't pressed, or the music is
     /// paused at once once it was (R-3 of 1.4.12's review).
-    var resumesOutputGone: [UUID: OSAllocatedUnfairLock<Bool>] = [:]
+    /// `withAutoPause`: begun with Auto-Pause on. One Auto-Pause off
+    /// brings is set only once Auto-Pause is on again by then (N3-1 of the
+    /// race fixes' review).
+    var resumesOutputGone: [UUID: (gone: OSAllocatedUnfairLock<Bool>, withAutoPause: Bool)] = [:]
     /// A pause waiting for apps tracked while auto-pause was off to be
     /// measured again (see `setAutoPauseEnabled`).
     var pendingPauseTask: Task<Void, Never>?
@@ -275,6 +319,10 @@ actor PlaybackArbiter: PlaybackArbiting {
     static let playInputWindow: TimeInterval = 3
     /// How long after a resume a polled player is asked again (`confirmResumeLater`).
     static let resumeConfirmDelay: TimeInterval = 3
+    /// How many times the player is read again, `resumeConfirmDelay` apart,
+    /// while it doesn't answer, to end a pause as the output went away
+    /// (`readAgainWhilePausedAsOutputWent`; L1-b of the F2 fix's round 9).
+    static let readAgainTries = 3
     /// Once auto-pause is back on, the pause for apps already playing waits
     /// their stop grace plus this: a couple of the monitor's ticks.
     static let remeasureMargin: TimeInterval = 0.5

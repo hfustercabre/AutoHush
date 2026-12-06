@@ -330,21 +330,25 @@ extension PlaybackArbiter {
         // output going away meanwhile is this resume's to answer
         // (`handleOutputDisconnected`; R-3 of 1.4.12's review), a held
         // player's too, its Auto-Pause turned off only once this has begun
-        // (`HeldPauses.end`, told this pause's end). Not one Auto-Pause off
-        // brings: Pause on disconnect follows Auto-Pause (F1 of the R-3
-        // fix's review, A1 of its round 2).
+        // (`HeldPauses.end`, told this pause's end). One Auto-Pause off
+        // brings only once Auto-Pause is on again: Pause on disconnect
+        // follows Auto-Pause (F1 of the R-3 fix's review, A1 of its round 2,
+        // N3-1 of the race fixes' review).
         let outputGone = OSAllocatedUnfairLock(initialState: false)
-        if autoPauseEnabled { resumesOutputGone[id] = outputGone }
+        resumesOutputGone[id] = (outputGone, autoPauseEnabled)
         pause.end()
         // Muted through the pause, or in place of it (found paused before a
         // look turned the mute into a pause): heard as it plays and fades in.
         await liftPauseMute()
+        var pressedAsOutputWent = false
         do {
             let played = try await fader.playAndFadeIn(unless: { outputGone.withLock { $0 } })
             if outputGone.withLock({ $0 }) {
+                pressedAsOutputWent = played
                 await stayPausedAsOutputWent(played: played)
             } else {
                 playerState = .playing
+                pausedAsOutputWentAt = nil // played again: that pause is over
                 logger.info("[arbiter] \(self.player.name, privacy: .public) resumed, because \(self.autoPauseEnabled ? "no other app plays" : "Auto-Pause is off", privacy: .public)")
                 confirmResumeLater()
             }
@@ -369,6 +373,10 @@ extension PlaybackArbiter {
         publishPlaybackState()
         resumesOutputGone[id] = nil
         if resumeTask == resuming { resumeTask = nil } // unless a newer resume started meanwhile
+        // Its stop for the output going away over: a report that the player
+        // plays meanwhile is checked again if it pressed nothing (R7-3 of the
+        // F2 fix's round 7).
+        if outputGone.withLock({ $0 }) { await endPausingAsOutputWent(pressedNothing: !pressedAsOutputWent) }
     }
 
     /// The output went away during the resume (`resumesOutputGone`): the
@@ -377,10 +385,9 @@ extension PlaybackArbiter {
     /// once, as music playing then is (`handleOutputDisconnected`), never
     /// played on through the next output (R-3 of 1.4.12's review).
     private func stayPausedAsOutputWent(played: Bool) async {
+        latestStart = nil // no app's doing, to be taken over and resumed (F2 of the race fixes' review)
         if played {
-            do {
-                try await fader.pauseNow()
-            } catch {
+            if case .failure(let error) = await pauseAtOnceAsOutputWent(ifPlaying: false) {
                 logger.error("[arbiter] pausing \(self.player.name, privacy: .public) as the output went away failed: \(error)")
                 playerState = .playing // it plays on, shown so
                 return

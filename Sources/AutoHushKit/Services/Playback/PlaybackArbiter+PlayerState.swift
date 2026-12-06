@@ -29,7 +29,34 @@ extension PlaybackArbiter {
             return
         }
         guard pausedByUs, state != .paused else {
-            let was = playerState
+            let was = playerState // before the check below reads it again (R3-1 of the F2 fix's round 3)
+            // Just after AutoHush's pause as the output went away, a
+            // "Playing" may be stale, posted just before the "Paused":
+            // checked with the player, ignored while it's still paused, so
+            // that pause stays AutoHush's (D1 of the F2 fix's round 2). While
+            // that pause is still to come or pressed (`pausingAsOutputWent`),
+            // a report read playing, or with no answer, is from before it: no
+            // start to pause (or take over) on top of it, the press's end
+            // says how it stands (R4-1, R5-1, R5-2 of its rounds 4 and 5).
+            if state == .playing, pausedAsOutputWentAt != nil || pausingAsOutputWent {
+                let pausing = pausingAsOutputWent
+                // Checked again if nothing's pressed (R6-3), noted before the
+                // read, as that pausing may end during it (R7-1).
+                if pausing { playingReportedWhilePausing = true }
+                let live = await livePlayerState()
+                guard !isShutDown else { return }
+                if pausing || pausingAsOutputWent {
+                    // Its end, during the read, has checked it already.
+                    if pausingAsOutputWent { playingReportedWhilePausing = true }
+                    publishPlaybackState()
+                    return
+                }
+                if live == .paused || live == .stopped || live == .notRunning {
+                    publishPlaybackState()
+                    return
+                }
+                if live == .unknown { readAgainWhilePausedAsOutputWent() } // the report stands, unchecked (L1)
+            }
             playerState = state
             publishPlaybackState()
             if state == .playing, was != .playing, !pausedByUs { await playerStartedDuringApps() }
@@ -115,12 +142,54 @@ extension PlaybackArbiter {
     }
 
     func livePlayerState() async -> PlayerState {
+        let pausing = pausingAsOutputWent, taken = pausesAsOutputWentTaken
         let state = await player.playerState()
+        // Read playing across a pause as the output went away taking: it may
+        // be from before it, and the press's end has said how it stands
+        // (R6-1, R7-2 of the F2 fix's rounds 6 and 7).
+        if state == .playing, pausesAsOutputWentTaken != taken { return playerState }
         if state != .unknown {
             noteStoppedPlaying(state)
             playerState = state
+            // Seen playing, with no pause as the output went away under way
+            // as it was read (which the read may come before): that pause is over.
+            if state == .playing, !pausing, !pausingAsOutputWent { pausedAsOutputWentAt = nil }
         }
         return state
+    }
+
+    /// The music taken as playing while AutoHush's pause as the output went
+    /// away is marked (`pausedAsOutputWentAt`), but not read so (no answer,
+    /// or only heard): read again a moment later, so a real play ends that
+    /// mark, as only an answered read may (a report or a sound can be from
+    /// before that pause). Else a starting app's pause would never be taken
+    /// over, the music not back after it (L1 of the F2 fix's round 8).
+    /// One read at a time (L1-c of the F2 fix's round 9); with no answer,
+    /// read again, `triesLeft` times in all (L1-b).
+    func readAgainWhilePausedAsOutputWent(triesLeft: Int = PlaybackArbiter.readAgainTries) {
+        guard pausedAsOutputWentAt != nil, !readingAgainAsOutputWent else { return }
+        readingAgainAsOutputWent = true
+        let wait = debounceScheduler.scheduleDebounce(after: Self.resumeConfirmDelay)
+        Task { [weak self] in
+            _ = await wait.value
+            await self?.confirmPlayingAfterPauseAsOutputWent(triesLeft: triesLeft)
+        }
+    }
+
+    private func confirmPlayingAfterPauseAsOutputWent(triesLeft: Int) async {
+        readingAgainAsOutputWent = false
+        guard !isShutDown, pausedAsOutputWentAt != nil else { return }
+        let was = playerState
+        let state = await livePlayerState() // playing, with no such pause under way: the mark ends
+        guard !isShutDown else { return } // stopped meanwhile (L1-d)
+        publishPlaybackState()
+        if state == .unknown, triesLeft > 1 {
+            readAgainWhilePausedAsOutputWent(triesLeft: triesLeft - 1)
+        } else if state == .playing, playerState == .playing, was != .playing, !pausedByUs {
+            // The first to see it start: a start while apps play, as its
+            // report, coming after, finds it playing already (L1-a).
+            await playerStartedDuringApps()
+        }
     }
 
     /// Notes when the player stops playing here (`stoppedPlayingAt`), from a

@@ -791,6 +791,25 @@ extension PlaybackArbiterTests {
         #expect(await arbiter.mute.outlastsApps)
     }
 
+    @Test("the clock set back after an output-gone check's end (a time sync): a sign of the output going away more than 2 s before it is a new disconnect, pressed again; within 2 s it still isn't (F3 of the race fixes' review)")
+    func newDisconnectAfterClockSetBack() async {
+        let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressFailed))
+        let clock = ManualClock(), mute = FakeMute(), scheduler = ManualDebounceScheduler()
+        let arbiter = refusingMutedArbiter(player, clock: clock, mute: mute, scheduler: scheduler)
+        #expect(await arbiter.takeOverPause(pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
+        await disconnectThroughHold(arbiter, scheduler: scheduler) // refused: its pause kept
+        #expect(await player.pauseCallCount == 1)
+
+        clock.advance(by: -1)
+        await expectNotPressedAgain({ await arbiter.handleOutputDisconnected() }, scheduler: scheduler)
+        #expect(await player.pauseCallCount == 1)
+
+        clock.advance(by: -60)
+        await disconnectThroughHold(arbiter, scheduler: scheduler) // pressed, refused again: held
+        #expect(await player.pauseCallCount == 2)
+        #expect(await arbiter.mute.outlastsApps)
+    }
+
     @Test("a sign of the output going away within 2 s of an output-gone check's end, for another mute (Unmute, then a new app's refused pause muting it again): pressed (R2-2 of 1.4.12's review)")
     func disconnectOfAnotherMuteWithinWindowPressed() async {
         let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressFailed))

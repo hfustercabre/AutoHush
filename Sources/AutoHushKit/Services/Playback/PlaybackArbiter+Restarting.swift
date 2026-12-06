@@ -80,6 +80,7 @@ extension PlaybackArbiter {
         logger.info("[arbiter] \(self.player.name, privacy: .public) is heard again, played by the user: theirs, it won’t be resumed")
         pause.end(leftToUser: true) // a mute standing for it is lifted as it's published
         playerState = .playing
+        pausedAsOutputWentAt = nil // heard playing: a pause as the output went away is over
         publishPlaybackState()
     }
 
@@ -93,14 +94,15 @@ extension PlaybackArbiter {
     /// when Auto-Pause comes back on: it's paused once their stop grace is
     /// over only if one still plays, heard (the user, 2026-11-02).
     func playerStartedDuringApps() async {
-        guard mayPauseStartedPlayer else { return }
+        guard mayPauseStartedPlayer, !leftToPauseAsOutputWent() else { return }
         if !playsSilently, let appsPlayingSince, userPlayedJustNow(after: appsPlayingSince) {
             pause.leaveToUser()
+            readAgainWhilePausedAsOutputWent() // taken as playing, maybe not read so (L1)
             logger.info("[arbiter] \(self.player.name, privacy: .public) was started by the user while other apps play — left playing")
             return
         }
         let notMeasured = await appsNotMeasuredYet()
-        guard mayPauseStartedPlayer else { return } // things may have changed meanwhile
+        guard mayPauseStartedPlayer, !leftToPauseAsOutputWent() else { return } // things may have changed meanwhile
         if activeSources.isSubset(of: notMeasured) {
             logger.info("[arbiter] \(self.player.name, privacy: .public) plays while apps not measured yet do — pausing if they’re heard")
             schedulePause(after: configuration.sourceStopGrace + Self.remeasureMargin)
@@ -116,6 +118,19 @@ extension PlaybackArbiter {
     private var mayPauseStartedPlayer: Bool {
         !isShutDown && !pausedByUs && !pause.leftToUser && pauseFailure == nil && pauseTask == nil && !isFadingOut
             && autoPauseEnabled && !isAsleep && !activeSources.isEmpty
+    }
+
+    /// While AutoHush's pause as the output went away is still to come or
+    /// pressed (`pausingAsOutputWent`), a start (read again, heard, or on
+    /// this Mac now) is left to it: no pause of AutoHush's on top of it,
+    /// which, once its apps stopped, would play the music on the next
+    /// output. Noted, so that pausing's end checks the player again when
+    /// nothing was pressed (`endPausingAsOutputWent`; RA-1 of the F2 fix's
+    /// round 10).
+    private func leftToPauseAsOutputWent() -> Bool {
+        guard pausingAsOutputWent else { return false }
+        playingReportedWhilePausing = true
+        return true
     }
 
     /// Keeps what the player's sound said during the pause, for the resume:

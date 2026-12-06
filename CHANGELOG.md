@@ -5,6 +5,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Pause on disconnect** keeps the music paused in a few more rare
+  cases: another app starting just as the output goes away, Auto-Pause
+  turned off and on again as the music resumes, or the Mac’s clock set
+  back.
+
 ## [1.4.12] — 2026-12-06
 
 ### Changed

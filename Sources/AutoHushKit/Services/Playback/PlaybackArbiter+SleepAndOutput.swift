@@ -22,9 +22,11 @@ extension PlaybackArbiter {
         // review). Also once Auto-Pause is off since it began: a held
         // player's monitoring stops pausing as its resume starts
         // (`HeldPauses.end`; F1 of the R-3 fix's review). A resume Auto-Pause
-        // off brings isn't one of them (`resumeNow`).
-        for gone in resumesOutputGone.values { gone.withLock { $0 = true } }
+        // off brings is one only once Auto-Pause is on again (`resumeNow`;
+        // N3-1 of the race fixes' review).
+        for resume in resumesOutputGone.values where resume.withAutoPause { resume.gone.withLock { $0 = true } }
         guard autoPauseEnabled else { return }
+        for resume in resumesOutputGone.values where !resume.withAutoPause { resume.gone.withLock { $0 = true } }
         // A resume still pending is called off: it would unmute a player
         // whose real pause is refused, and play it on the next output (K1-3).
         if pausedByUs {
@@ -51,18 +53,83 @@ extension PlaybackArbiter {
         // press it again: the pause is left to it.
         guard resumesOutputGone.isEmpty else { return }
         guard playsLocally else { return }
-        let state = await livePlayerState()
-        guard !isShutDown, autoPauseEnabled, state == .playing else { return }
-        do {
-            try await fader.pauseNow()
-        } catch {
+        switch await pauseAtOnceAsOutputWent(ifPlaying: true) {
+        case .success(false): return
+        case .success(true): break
+        case .failure(let error):
             logger.error("[arbiter] pausing \(self.player.name, privacy: .public) as the output went away failed: \(error)")
             return
         }
         playerState = .paused
-        latestStart = nil // no app's doing, to be taken over and resumed
         logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) paused at once, and stays paused")
         publishPlaybackState()
+    }
+
+    /// The music paused at once as the output went away, by a monitoring
+    /// at a time (`OutputGonePresses`): another one pressing the player so,
+    /// a toggle pressed twice would play it on the next output (I1 of the
+    /// race fixes' review). `ifPlaying`: read again once it's this one's
+    /// turn, and pressed only while it plays, Auto-Pause on. Marked
+    /// AutoHush's own before it's pressed (`pausedAsOutputWentAt`, F2).
+    /// `true` once pressed, `false` when it wasn't.
+    func pauseAtOnceAsOutputWent(ifPlaying: Bool) async -> Result<Bool, any Error> {
+        pressesAsOutputWent += 1 // from before its turn (R5-1 of the F2 fix's round 5)
+        let pressed = await outputGonePresses.run(player.bundleID) { [self] in await self.pressPauseAtOnce(ifPlaying: ifPlaying) }
+        switch pressed {
+        case .success(true): await endPressAsOutputWent(took: true, pressedNothing: false)
+        case .success(false): await endPressAsOutputWent(took: false, pressedNothing: true)
+        case .failure: await endPressAsOutputWent(took: false, pressedNothing: false)
+        }
+        return pressed
+    }
+
+    /// A press as the output went away has ended: `took`, the music paused
+    /// (`pausesAsOutputWentTaken`); `pressedNothing`, not pressed at all
+    /// (not playing in its turn, or Auto-Pause off).
+    func endPressAsOutputWent(took: Bool, pressedNothing: Bool) async {
+        pressesAsOutputWent -= 1
+        if took { pausesAsOutputWentTaken += 1 }
+        await endPausingAsOutputWent(pressedNothing: pressedNothing)
+    }
+
+    /// A press as the output went away, or a resume stopping for it, has
+    /// ended. Once AutoHush no longer pauses so (`pausingAsOutputWent`), a
+    /// report meanwhile that the player plays, taken as from before that
+    /// pause, or a start seen otherwise (RA-1 of round 10), is checked again
+    /// when nothing was pressed: playing, it's a start while apps play (R6-3,
+    /// R7-3 of the F2 fix's rounds 6 and 7).
+    /// Pressed, the press's end says how it stands.
+    func endPausingAsOutputWent(pressedNothing: Bool) async {
+        guard !pausingAsOutputWent, playingReportedWhilePausing else { return }
+        playingReportedWhilePausing = false
+        guard pressedNothing, !isShutDown, !pausedByUs else { return }
+        guard await livePlayerState() == .playing, !isShutDown, !pausedByUs else { return }
+        publishPlaybackState()
+        await playerStartedDuringApps()
+    }
+
+    private func pressPauseAtOnce(ifPlaying: Bool) async -> Result<Bool, any Error> {
+        if ifPlaying {
+            let state = await livePlayerState()
+            guard !isShutDown, autoPauseEnabled, state == .playing else {
+                // Read playing in its turn, no other press on it, and not
+                // pressed (Auto-Pause off): a pause as the output went away
+                // before is over (L1 of the F2 fix's round 8).
+                if state == .playing { pausedAsOutputWentAt = nil }
+                return .success(false)
+            }
+        }
+        // No app's doing, to be taken over and resumed: an app that counted
+        // before the press (`latestStart`) or stops it after (F2).
+        latestStart = nil
+        pausedAsOutputWentAt = clock()
+        do {
+            try await fader.pauseNow()
+        } catch {
+            pausedAsOutputWentAt = nil // it plays on (1 of the fix's review)
+            return .failure(error)
+        }
+        return .success(true)
     }
 
     /// A pause taken back while its real pause was pressed as the output

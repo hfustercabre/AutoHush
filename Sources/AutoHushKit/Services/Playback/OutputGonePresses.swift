@@ -1,11 +1,14 @@
 import Foundation
 
-/// A player's real pause pressed as the output went away
-/// (`PlaybackArbiter.realPauseRefused`), by one monitoring at a time: all of
-/// a session's share one (`PlayerSession.pipelines`). Taken back during such
-/// a press, the pause is pressed again by the monitoring that took it over
-/// (`handleOutputGoneTakenBack`) while the one it was taken from, stopped,
-/// may still be pressing: a stop ends no press, and two toggles (the
+/// A player pressed as the output went away, by one monitoring at a time:
+/// all of a session's share one (`PlayerSession.pipelines`). Every such
+/// press takes its turn: a muted pause's real pause (`realPauseRefused`),
+/// the pause at once of music playing then or of a resume's
+/// (`pauseAtOnceAsOutputWent`), a muted pause tried once more uncovered
+/// (`pauseAsOutputWent`; I1 of the race fixes' review). Taken back during
+/// such a press, the pause is pressed again by the monitoring that took it
+/// over (`handleOutputGoneTakenBack`) while the one it was taken from,
+/// stopped, may still be pressing: a stop ends no press, and two toggles (the
 /// Play/Pause key, the Now Playing panel, a script that only toggles) both
 /// reading it as playing would play it on the next output, the second
 /// check taking the first toggle for its own. So a press waits for the one
@@ -19,7 +22,7 @@ package actor OutputGonePresses {
 
     /// Each player's latest press, under way or waiting, by its bundle ID,
     /// until it ends: the next one waits for it.
-    private var latest: [String: Task<Pressed, Never>] = [:]
+    private var latest: [String: Task<Void, Never>] = [:]
     /// How many presses it was asked for: tests see one waiting its turn.
     private(set) var asked = 0
 
@@ -27,15 +30,26 @@ package actor OutputGonePresses {
 
     /// `press`, of the player `bundleID`, once its press before has ended.
     func press(_ bundleID: String, _ press: @escaping @Sendable () async -> Pressed) async -> Pressed {
+        await run(bundleID, press)
+    }
+
+    /// `body`, a press of the player `bundleID` as the output went away
+    /// (its state read again inside, when it's pressed only if playing),
+    /// once its press before has ended, whatever it returns: the pause at
+    /// once of music playing then, or a resume's, and a muted pause tried
+    /// once more uncovered take their turn too, so no two monitorings toggle
+    /// it at once (I1 of the race fixes' review).
+    func run<T: Sendable>(_ bundleID: String, _ body: @escaping @Sendable () async -> T) async -> T {
         asked += 1
         let before = latest[bundleID]
-        let pressing = Task {
+        let running = Task {
             _ = await before?.value
-            return await press()
+            return await body()
         }
-        latest[bundleID] = pressing
-        let pressed = await pressing.value
-        if latest[bundleID] == pressing { latest[bundleID] = nil }
-        return pressed
+        let ended = Task { _ = await running.value }
+        latest[bundleID] = ended
+        let result = await running.value
+        if latest[bundleID] == ended { latest[bundleID] = nil }
+        return result
     }
 }

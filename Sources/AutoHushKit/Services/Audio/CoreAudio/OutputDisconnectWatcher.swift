@@ -27,6 +27,10 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
 
     /// Signs closer together than this are one disconnect.
     static let sameDisconnect: TimeInterval = 2
+    /// `elapsed` since an earlier sign is within `sameDisconnect` of it,
+    /// either way: a wall clock set back (a time sync) doesn't stretch the
+    /// window until it catches up (F3 of the race fixes' review).
+    static func isSameDisconnect(_ elapsed: TimeInterval) -> Bool { abs(elapsed) < sameDisconnect }
 
     private let queue = DispatchQueue(label: "com.autohush.AutoHush.output-disconnects")
     private let logger = AutoHushLogger(category: "OutputDisconnects")
@@ -113,7 +117,7 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
 
     private func disconnected(because reason: String) {
         let now = Date()
-        if let lastDisconnect, now.timeIntervalSince(lastDisconnect) < Self.sameDisconnect { return }
+        if let lastDisconnect, Self.isSameDisconnect(now.timeIntervalSince(lastDisconnect)) { return }
         lastDisconnect = now
         logger.info("[outputs] the output in use went away: \(reason, privacy: .public)")
         onDisconnect?()
@@ -141,7 +145,7 @@ struct OutputLoss {
     /// `output`: the one followed until now; `current`: the one in use now.
     /// Why the output in use went away, or `nil` when it didn't.
     mutating func update(output: AudioObjectID?, current: AudioObjectID?, devices: [AudioObjectID], now: Date) -> String? {
-        if let left, now.timeIntervalSince(left.at) >= CoreAudioOutputDisconnectWatcher.sameDisconnect { self.left = nil }
+        if let left, !CoreAudioOutputDisconnectWatcher.isSameDisconnect(now.timeIntervalSince(left.at)) { self.left = nil }
         if let output, !devices.contains(output) {
             left = nil
             return "it left the devices"

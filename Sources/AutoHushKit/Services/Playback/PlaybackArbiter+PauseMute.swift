@@ -227,11 +227,16 @@ extension PlaybackArbiter {
     /// review; muted, as one not muted, S-3 of the 2026-12-02 check).
     /// Refused, it plays on, shown as before. Either way the failure is
     /// returned: `nil` once paused.
+    /// Pressed and read by a monitoring at a time (`OutputGonePresses`; I1
+    /// of the race fixes' review), marked AutoHush's own pause
+    /// (`pausedAsOutputWentAt`, F2).
     @discardableResult
     func pauseAsOutputWent() async -> MusicPlayerError? {
-        if let refused = await pauseForReal(uncovered: true) { return refused }
-        if await player.playerState() == .playing {
-            playerState = .playing
+        pressesAsOutputWent += 1 // from before its turn (R5-1 of the F2 fix's round 5)
+        let pressed = await outputGonePresses.run(player.bundleID) { [self] in await self.pressPauseAsOutputWent() }
+        await endPressAsOutputWent(took: pressed.refused == nil && pressed.state != .playing, pressedNothing: false)
+        if let refused = pressed.refused { return refused }
+        if pressed.state == .playing {
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public)’s pause by another way didn’t take, and it plays on")
             return .playerCommandFailed(.pressIgnored)
         } else {
@@ -239,6 +244,23 @@ extension PlaybackArbiter {
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) paused by another way, and stays paused")
             return nil
         }
+    }
+
+    /// `pauseAsOutputWent`'s press, in its turn: marked AutoHush's own
+    /// (`pausedAsOutputWentAt`), unmarked in that same turn when it plays on,
+    /// so no other press's mark is taken away (D3 of the fix's round 2).
+    private func pressPauseAsOutputWent() async -> (refused: MusicPlayerError?, state: PlayerState) {
+        pausedAsOutputWentAt = clock()
+        if let refused = await pauseForReal(uncovered: true) {
+            pausedAsOutputWentAt = nil // it plays on (1 of the fix's review)
+            return (refused, .unknown)
+        }
+        let state = await player.playerState()
+        if state == .playing {
+            pausedAsOutputWentAt = nil
+            playerState = .playing
+        }
+        return (nil, state)
     }
 
     /// Muted in place of the pause, paused for real before its mute is
