@@ -156,6 +156,7 @@ extension PlaybackArbiterTests {
         #expect(published.state == .pausedByMonitor)
         #expect(holds.value.last == PauseHold(mute: .tap(whileQuiet: true), kept: true)) // Muted, with Unmute
         #expect(await player.playCallCount == 0)
+        #expect(await arbiter.pausedAsOutputWentAt == nil) // heard: no pause of AutoHush's as the output went (D4)
 
         // The verdict given, the watch looks at it again: silent at last, it's unmuted.
         hearing.now = .silent

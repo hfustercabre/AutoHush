@@ -93,11 +93,31 @@ extension PlaybackArbiter {
     /// yet (nothing was while the music was idle), are measured first, as
     /// when Auto-Pause comes back on: it's paused once their stop grace is
     /// over only if one still plays, heard (the user, 2026-11-02).
-    func playerStartedDuringApps() async {
+    /// `startedWithin`: when it started, if known only roughly (a start left
+    /// to a pause as the output went away, seen first then; or read again,
+    /// some time since it was taken as playing): the user's input judged
+    /// for that span, not just now (RB-3, RA-3 of the F2 fix's round 10).
+    func playerStartedDuringApps(startedWithin: ClosedRange<Date>? = nil, notBefore: Date? = nil) async {
         guard mayPauseStartedPlayer, !leftToPauseAsOutputWent() else { return }
-        if !playsSilently, let appsPlayingSince, userPlayedJustNow(after: appsPlayingSince) {
+        // No input from before AutoHush's pause as the output went away: the
+        // press read it playing, so that input was for the start it paused
+        // (R5-1 of the F2 fix's round 15). `notBefore`: that pause's mark as
+        // it stood before the read that saw this start, which may end it
+        // (R6-1, R7-2, R8-3 of rounds 16 to 18), or one a later press that
+        // failed took back (`pauseFloorTakenBack`, R8-1). A time after now
+        // (a clock set back since) says nothing: left out, the window alone
+        // judges (R6-2, R7-1).
+        let now = clock()
+        // That floor after now stands for no moment any more (input is timed
+        // back from now): dropped, so it doesn't count again once the clock
+        // passes it (R19-3 of round 19).
+        if let taken = pauseFloorTakenBack, taken > now { pauseFloorTakenBack = nil }
+        let floor = [appsPlayingSince, pausedAsOutputWentAt, notBefore, pauseFloorTakenBack]
+            .compactMap { $0 }.filter { $0 <= now }.max()
+        if !playsSilently, appsPlayingSince != nil,
+           userPlayedJustNow(after: floor ?? .distantPast, startedWithin: startedWithin) {
             pause.leaveToUser()
-            readAgainWhilePausedAsOutputWent() // taken as playing, maybe not read so (L1)
+            readAgainWhilePausedAsOutputWent(since: startedWithin?.lowerBound) // taken as playing, maybe not read so (L1)
             logger.info("[arbiter] \(self.player.name, privacy: .public) was started by the user while other apps play — left playing")
             return
         }
@@ -122,15 +142,27 @@ extension PlaybackArbiter {
 
     /// While AutoHush's pause as the output went away is still to come or
     /// pressed (`pausingAsOutputWent`), a start (read again, heard, or on
-    /// this Mac now) is left to it: no pause of AutoHush's on top of it,
-    /// which, once its apps stopped, would play the music on the next
-    /// output. Noted, so that pausing's end checks the player again when
-    /// nothing was pressed (`endPausingAsOutputWent`; RA-1 of the F2 fix's
-    /// round 10).
-    private func leftToPauseAsOutputWent() -> Bool {
+    /// this Mac now) is left to it, as an app's pause is (`startPause`): no
+    /// pause of AutoHush's on top of it, which, once its apps stopped, would
+    /// play the music on the next output. Noted, so that pausing's end
+    /// checks the player again when it didn't pause the music
+    /// (`endPausingAsOutputWent`; RA-1, RB-1 of the F2 fix's round 10).
+    func leftToPauseAsOutputWent() -> Bool {
         guard pausingAsOutputWent else { return false }
-        playingReportedWhilePausing = true
+        notePlayingWhilePausing()
         return true
+    }
+
+    /// A start left to AutoHush's pausing as the output went away
+    /// (`playingReportedWhilePausing`), noted at `date` (when its report
+    /// came; now by default), the span from the first such to the latest.
+    func notePlayingWhilePausing(at date: Date? = nil) {
+        let now = clock(), at = min(date ?? now, now)
+        guard let noted = playingReportedWhilePausing else {
+            playingReportedWhilePausing = at...at
+            return
+        }
+        playingReportedWhilePausing = min(noted.lowerBound, at)...max(noted.upperBound, at)
     }
 
     /// Keeps what the player's sound said during the pause, for the resume:
@@ -210,9 +242,16 @@ extension PlaybackArbiter {
     }
 
     /// Whether the user played the player just now: a key or click in it
-    /// after `date` and within `playInputWindow`, so an input long before
-    /// the player starts again isn't taken for its play.
-    func userPlayedJustNow(after date: Date) -> Bool {
-        inputToPlayer(max(date, clock().addingTimeInterval(-Self.playInputWindow)))
+    /// after `date`, from `playInputWindow` before it started to when it was
+    /// seen to (`startedWithin`; just now by default), so an input long
+    /// before the player starts again isn't taken for its play, nor one
+    /// after it was seen to start (#5 of the F2 fix's round 11). Only each
+    /// kind of input's latest is known: one after that span hides one in it.
+    func userPlayedJustNow(after date: Date, startedWithin: ClosedRange<Date>? = nil) -> Bool {
+        // A span after now (the clock set back since it was noted) is
+        // taken as now (R8-2 of the F2 fix's round 18).
+        let now = clock(), started = startedWithin.map { min($0.lowerBound, now)...min($0.upperBound, now) } ?? now...now
+        guard inputToPlayer(max(date, started.lowerBound.addingTimeInterval(-Self.playInputWindow))) else { return false }
+        return started.upperBound >= now || !inputToPlayer(started.upperBound)
     }
 }

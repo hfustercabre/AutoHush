@@ -916,15 +916,23 @@ extension PlaybackArbiterTests {
     }
 
     /// Paused, an app playing, Pause on disconnect on, no input to the
-    /// player unless `userInput`.
-    private func pausedWhileViewerPlays(_ player: MockMusicPlayer, userInput: Bool = false,
+    /// player unless at `inputAt`. The tests using it hand the arbiter a
+    /// report during `handleOutputDisconnected`'s press, which the app's
+    /// pipeline queues behind it (`MonitoringPipelineTests`); they stand
+    /// for a start reaching the arbiter during that press from outside the
+    /// pipeline's commands (the player heard, a read again of its own, an
+    /// app starting), which, unless something else stops a pause then (a
+    /// pause under way or held), takes the same first step: noted, left to
+    /// the press's end (R3-3, R4-3, R5-3 of the F2 fix's rounds 13 to 15).
+    private func pausedWhileViewerPlays(_ player: MockMusicPlayer, inputAt: Locked<Date?> = Locked(nil),
                                         published: LastPublished = LastPublished()) async -> PlaybackArbiter {
         await player.setVolumeLevel(60)
         var configuration = AppConfiguration.testing
         configuration.pausesOnOutputDisconnect = true
         let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
                                       onStatusUpdate: statuses(playback: { published.set($0) }),
-                                      hearsPlayer: { _ in .heard }, inputToPlayer: { _ in userInput })
+                                      hearsPlayer: { _ in .heard },
+                                      inputToPlayer: { since in inputAt.value.map { $0 > since } ?? false })
         await arbiter.sourceChanged("org.example.viewer", playing: true)
         await arbiter.waitForPause()
         #expect(await player.pauseCallCount == 0) // nothing to pause
@@ -1140,9 +1148,11 @@ extension PlaybackArbiterTests {
     @Test("paused, an app playing, the output going away: the user starts the player as AutoHush's pause at once reads it, neither that read nor its report's answering: nothing pressed, that start is the user's, left playing and shown so (the F2 fix's mutation run)")
     func userStartWhilePausingNothingPressedShownPlaying() async {
         let player = MockMusicPlayer(state: .paused), published = LastPublished()
-        let arbiter = await pausedWhileViewerPlays(player, userInput: true, published: published)
+        let inputAt = Locked<Date?>(nil)
+        let arbiter = await pausedWhileViewerPlays(player, inputAt: inputAt, published: published)
         await player.setBeforeStateAnswer { // the press's read
             await player.setBeforeStateAnswer(nil)
+            inputAt.value = Date() // their click
             await player.overrideState(.playing) // the user starts it
             await player.setUnansweredStateQueries(1) // its report's read isn't answered
             await arbiter.handlePlayerStateChange(.playing)

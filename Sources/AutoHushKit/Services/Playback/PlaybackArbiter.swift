@@ -83,7 +83,18 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// enough: one can be stale, posted just before the "Paused" (D1 of its
     /// round 2). Not timed against a stop, which a wall clock set back
     /// would defeat (4).
-    var pausedAsOutputWentAt: Date?
+    var pausedAsOutputWentAt: Date? {
+        didSet { if pausedAsOutputWentAt != nil { pauseAsOutputWentMarks += 1 } }
+    }
+    /// How many times that mark was set: a read again serves the mark it
+    /// was asked for (`readingAgainAsOutputWent`; RA-2 of the F2 fix's
+    /// round 10).
+    var pauseAsOutputWentMarks = 0
+    /// A mark of an earlier pause as the output went away that a later
+    /// press took back when it failed or didn't take: no longer AutoHush's
+    /// pause, still no input from before it counted for a start after it
+    /// (`playerStartedDuringApps`; R8-1 of the F2 fix's round 18).
+    var pauseFloorTakenBack: Date?
     /// Presses as the output went away asked for (`OutputGonePresses`),
     /// from before their turn (R5-1 of the F2 fix's round 5) to their end.
     var pressesAsOutputWent = 0
@@ -91,16 +102,28 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// across that may be from before it took (R6-1 of the F2 fix's round 6;
     /// only those that took, R7-2 of its round 7).
     var pausesAsOutputWentTaken = 0
-    /// A report that the player plays, or a start seen otherwise, came while
-    /// AutoHush was pausing it as the output went away (`pausingAsOutputWent`),
-    /// and was left to that pause: checked again once that pausing ends with
-    /// nothing pressed, as a start while apps play (`endPausingAsOutputWent`;
-    /// R6-3, R7-1, R7-3 of the F2 fix's rounds 6 and 7, RA-1 of round 10).
-    var playingReportedWhilePausing = false
-    /// A read of the player again while that mark stands, waiting
-    /// (`readAgainWhilePausedAsOutputWent`): one at a time (L1-c of the F2
-    /// fix's round 9).
-    var readingAgainAsOutputWent = false
+    /// When reports that the player plays, or starts seen otherwise, came
+    /// while AutoHush was pausing it as the output went away
+    /// (`pausingAsOutputWent`), left to that pause, the first to the
+    /// latest: checked again once that pausing ends without pausing the
+    /// music, as a start while apps play, the user's input judged for that
+    /// span (`endPausingAsOutputWent`; R6-3, R7-1, R7-3 of the F2 fix's
+    /// rounds 6 and 7, RA-1, RB-2, RB-3 of rounds 10 and 11, N2 of 12).
+    var playingReportedWhilePausing: ClosedRange<Date>?
+    /// An app's pause (`startPause`) came while AutoHush was pausing the
+    /// music as the output went away, left to it: started once that pausing
+    /// ends without pausing the music, the player still playing, as it
+    /// would have been, not judged as a start (#4 of the round-11 review).
+    var pauseLeftWhilePausing = false
+    /// The mark (`pauseAsOutputWentMarks`) `keepPaused`'s real pause as the
+    /// output went away set, until that pause is judged
+    /// (`realPauseRefused`; #6 of the round-11 review).
+    var realPauseMark: Int?
+    /// The mark (`pauseAsOutputWentMarks`) a read of the player again is
+    /// waiting for (`readAgainWhilePausedAsOutputWent`): one at a time for
+    /// a mark (L1-c of the F2 fix's round 9); a newer mark's read takes
+    /// its place, with every try (RA-2 of round 10).
+    var readingAgainAsOutputWent: Int?
     /// AutoHush pausing the music as the output went away: a press asked
     /// for, or a resume stopping for it (`resumesOutputGone`), whose pause
     /// at once is still to come (R5-1). A read of the player as playing
@@ -323,6 +346,10 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// while it doesn't answer, to end a pause as the output went away
     /// (`readAgainWhilePausedAsOutputWent`; L1-b of the F2 fix's round 9).
     static let readAgainTries = 3
+    /// A player's report handled at least this long after it came waited
+    /// (behind a press as the output went away): a start it tells of is
+    /// judged by the user's input before it came (N1 of the F2 fix's round 12).
+    static let reportWaitCounted: TimeInterval = 0.5
     /// Once auto-pause is back on, the pause for apps already playing waits
     /// their stop grace plus this: a couple of the monitor's ticks.
     static let remeasureMargin: TimeInterval = 0.5

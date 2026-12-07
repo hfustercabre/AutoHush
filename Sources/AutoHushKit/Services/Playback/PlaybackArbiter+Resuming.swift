@@ -179,16 +179,23 @@ extension PlaybackArbiter {
             if outputGone {
                 if let check = outputGoneChecks.firstIndex(of: generation) { outputGoneChecks.remove(at: check) }
                 lastOutputGoneCheck = (generation, clock()) // its end (R2-2 of 1.4.12's review)
+                realPauseMark = nil
             }
         }
         // As the output went away, pressed once no other monitoring of the
         // player presses it so, in a task its monitoring's stop doesn't cut
         // short, and timed from that press (`OutputGonePresses`, R5 of the
         // 1.4.12 fixes' review).
-        let pressed: OutputGonePresses.Pressed = if outputGone {
-            await outputGonePresses.press(player.bundleID) { [self, clock] in (clock(), await self.pauseForReal(uncovered: false)) }
+        let pressed: OutputGonePresses.Pressed
+        if outputGone {
+            // Counted as such a press, from before its turn, so a read of
+            // the player playing meanwhile (a read again, a look) doesn't
+            // end its mark (`pausingAsOutputWent`; R1 of D4's review).
+            pressesAsOutputWent += 1
+            pressed = await outputGonePresses.press(player.bundleID) { [self] in await self.pressRealPauseAsOutputWent() }
+            await endPressAsOutputWent(took: pressed.refusal == nil)
         } else {
-            (clock(), await pauseForReal(uncovered: false))
+            pressed = (clock(), await pauseForReal(uncovered: false))
         }
         let refusal = pressed.refusal
         if !outputGone, outputGoneChecksBegun != begunBefore { return nil } // refused or not (C2-R-1)
@@ -221,6 +228,9 @@ extension PlaybackArbiter {
             if hearing == .silent || hearing == .unknown, early > 0 { hearing = .measuring(remaining: early) }
             switch hearing {
             case .heard:
+                // It plays on: its mark goes, unless a newer press's stands
+                // (D4; told apart by number, not time, #6).
+                if realPauseMark == pauseAsOutputWentMarks { pausedAsOutputWentAt = nil }
                 return true
             case .silent, .unknown:
                 return false
@@ -236,6 +246,22 @@ extension PlaybackArbiter {
                 guard mute.generation == generation, !isShutDown else { return nil }
             }
         }
+    }
+
+    /// `realPauseRefused`'s real pause as the output went away, in its turn:
+    /// marked AutoHush's own (`pausedAsOutputWentAt`), so an app starting
+    /// just then doesn't take it over and resume it on the next output;
+    /// unmarked in that same turn when it's refused, before a later press
+    /// marks it (D4 of the race fixes' review; D3, 1 of its fix's). A mark
+    /// from before goes too: the muted player played meanwhile, so that
+    /// pause was over already (#6 of the round-11 review).
+    private func pressRealPauseAsOutputWent() async -> OutputGonePresses.Pressed {
+        let at = clock()
+        pausedAsOutputWentAt = at
+        realPauseMark = pauseAsOutputWentMarks
+        let refusal = await pauseForReal(uncovered: false)
+        if refusal != nil { pausedAsOutputWentAt = nil }
+        return (at, refusal)
     }
 
     /// How many times a quiet mute's real pause is looked at while its sound
@@ -340,12 +366,11 @@ extension PlaybackArbiter {
         // Muted through the pause, or in place of it (found paused before a
         // look turned the mute into a pause): heard as it plays and fades in.
         await liftPauseMute()
-        var pressedAsOutputWent = false
+        var pausedAsOutputWent = false
         do {
             let played = try await fader.playAndFadeIn(unless: { outputGone.withLock { $0 } })
             if outputGone.withLock({ $0 }) {
-                pressedAsOutputWent = played
-                await stayPausedAsOutputWent(played: played)
+                pausedAsOutputWent = await stayPausedAsOutputWent(played: played)
             } else {
                 playerState = .playing
                 pausedAsOutputWentAt = nil // played again: that pause is over
@@ -357,7 +382,7 @@ extension PlaybackArbiter {
             if outputGone.withLock({ $0 }) {
                 // Not played as the output went away: neither tried again
                 // nor said to have failed, it stays paused, the user's (R-3).
-                await stayPausedAsOutputWent(played: false)
+                _ = await stayPausedAsOutputWent(played: false)
             } else if retriesLeft > 0, !isShutDown, !isAsleep, pendingResumeID == nil,
                       activeSources.isEmpty || !autoPauseEnabled {
                 // Still ours to resume, unless something called it off meanwhile.
@@ -374,9 +399,9 @@ extension PlaybackArbiter {
         resumesOutputGone[id] = nil
         if resumeTask == resuming { resumeTask = nil } // unless a newer resume started meanwhile
         // Its stop for the output going away over: a report that the player
-        // plays meanwhile is checked again if it pressed nothing (R7-3 of the
-        // F2 fix's round 7).
-        if outputGone.withLock({ $0 }) { await endPausingAsOutputWent(pressedNothing: !pressedAsOutputWent) }
+        // plays meanwhile is checked again unless it paused the music (R7-3
+        // of the F2 fix's round 7; a press that failed too, RB-2 of round 10).
+        if outputGone.withLock({ $0 }) { await endPausingAsOutputWent(paused: pausedAsOutputWent) }
     }
 
     /// The output went away during the resume (`resumesOutputGone`): the
@@ -384,13 +409,14 @@ extension PlaybackArbiter {
     /// then (`keepPaused`): its play not pressed, or, `played`, paused at
     /// once, as music playing then is (`handleOutputDisconnected`), never
     /// played on through the next output (R-3 of 1.4.12's review).
-    private func stayPausedAsOutputWent(played: Bool) async {
+    /// `true` once that pause at once took the music down.
+    private func stayPausedAsOutputWent(played: Bool) async -> Bool {
         latestStart = nil // no app's doing, to be taken over and resumed (F2 of the race fixes' review)
         if played {
             if case .failure(let error) = await pauseAtOnceAsOutputWent(ifPlaying: false) {
                 logger.error("[arbiter] pausing \(self.player.name, privacy: .public) as the output went away failed: \(error)")
                 playerState = .playing // it plays on, shown so
-                return
+                return false
             }
             playerState = .paused
         }
@@ -398,6 +424,7 @@ extension PlaybackArbiter {
         // A mute of its own its play would have lifted goes once it's paused
         // for real, as with a pause kept then (`keepPaused`).
         if let muting = player as? any MutingMusicPlayer { await muting.forgetPause() }
+        return played
     }
 
     /// A player whose state is read by polling (`stateReportDelay`) reports

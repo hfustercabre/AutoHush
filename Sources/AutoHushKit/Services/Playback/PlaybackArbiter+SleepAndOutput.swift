@@ -54,7 +54,17 @@ extension PlaybackArbiter {
         guard resumesOutputGone.isEmpty else { return }
         guard playsLocally else { return }
         switch await pauseAtOnceAsOutputWent(ifPlaying: true) {
-        case .success(false): return
+        case .success(false):
+            // A pause of AutoHush's held meanwhile, begun before the press
+            // waited its turn (`startPause` waits for it since): the press
+            // found it paused, so it's this disconnect's, the user's, never
+            // resumed on the next output (RB-1 of the F2 fix's round 10).
+            guard pausedByUs, !isShutDown, !isAsleep else { return }
+            cancelPendingResume()
+            pause.forgetCall()
+            logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public), paused meanwhile, stays paused")
+            await keepPaused(outputGone: true)
+            return
         case .success(true): break
         case .failure(let error):
             logger.error("[arbiter] pausing \(self.player.name, privacy: .public) as the output went away failed: \(error)")
@@ -75,37 +85,44 @@ extension PlaybackArbiter {
     func pauseAtOnceAsOutputWent(ifPlaying: Bool) async -> Result<Bool, any Error> {
         pressesAsOutputWent += 1 // from before its turn (R5-1 of the F2 fix's round 5)
         let pressed = await outputGonePresses.run(player.bundleID) { [self] in await self.pressPauseAtOnce(ifPlaying: ifPlaying) }
-        switch pressed {
-        case .success(true): await endPressAsOutputWent(took: true, pressedNothing: false)
-        case .success(false): await endPressAsOutputWent(took: false, pressedNothing: true)
-        case .failure: await endPressAsOutputWent(took: false, pressedNothing: false)
-        }
+        if case .success(true) = pressed { await endPressAsOutputWent(took: true) } else { await endPressAsOutputWent(took: false) }
         return pressed
     }
 
     /// A press as the output went away has ended: `took`, the music paused
-    /// (`pausesAsOutputWentTaken`); `pressedNothing`, not pressed at all
-    /// (not playing in its turn, or Auto-Pause off).
-    func endPressAsOutputWent(took: Bool, pressedNothing: Bool) async {
+    /// (`pausesAsOutputWentTaken`); not, it wasn't pressed (not playing in
+    /// its turn, or Auto-Pause off), or the press failed or didn't take.
+    func endPressAsOutputWent(took: Bool) async {
         pressesAsOutputWent -= 1
         if took { pausesAsOutputWentTaken += 1 }
-        await endPausingAsOutputWent(pressedNothing: pressedNothing)
+        await endPausingAsOutputWent(paused: took)
     }
 
     /// A press as the output went away, or a resume stopping for it, has
     /// ended. Once AutoHush no longer pauses so (`pausingAsOutputWent`), a
     /// report meanwhile that the player plays, taken as from before that
-    /// pause, or a start seen otherwise (RA-1 of round 10), is checked again
-    /// when nothing was pressed: playing, it's a start while apps play (R6-3,
-    /// R7-3 of the F2 fix's rounds 6 and 7).
-    /// Pressed, the press's end says how it stands.
-    func endPausingAsOutputWent(pressedNothing: Bool) async {
-        guard !pausingAsOutputWent, playingReportedWhilePausing else { return }
-        playingReportedWhilePausing = false
-        guard pressedNothing, !isShutDown, !pausedByUs else { return }
+    /// pause, a start seen otherwise, or an app's pause left to it (RA-1,
+    /// RB-1 of round 10), is checked again unless the music was `paused`:
+    /// nothing pressed, or a press that failed (RB-2), and still playing, an
+    /// app's pause is begun, as at its start, a start noted too (#4 of round
+    /// 11, N3 of 12); else a start is one while apps play, the user's input
+    /// judged for when it was noted (RB-3; #5, N2; R6-3, R7-3 of the F2
+    /// fix's rounds 6 and 7).
+    /// Paused, it's the user's, as the press's end says.
+    func endPausingAsOutputWent(paused: Bool) async {
+        guard !pausingAsOutputWent else { return }
+        let noted = playingReportedWhilePausing, pauseLeft = pauseLeftWhilePausing
+        playingReportedWhilePausing = nil
+        pauseLeftWhilePausing = false
+        guard noted != nil || pauseLeft, !paused, !isShutDown, !pausedByUs else { return }
+        let markedAt = pausedAsOutputWentAt // before the read, which may end it (R6-1 of round 16)
         guard await livePlayerState() == .playing, !isShutDown, !pausedByUs else { return }
         publishPlaybackState()
-        await playerStartedDuringApps()
+        if pauseLeft {
+            if autoPauseEnabled, !isAsleep, !activeSources.isEmpty { startPause() }
+        } else if let noted {
+            await playerStartedDuringApps(startedWithin: noted, notBefore: markedAt)
+        }
     }
 
     private func pressPauseAtOnce(ifPlaying: Bool) async -> Result<Bool, any Error> {
@@ -122,14 +139,26 @@ extension PlaybackArbiter {
         // No app's doing, to be taken over and resumed: an app that counted
         // before the press (`latestStart`) or stops it after (F2).
         latestStart = nil
+        let before = pausedAsOutputWentAt
         pausedAsOutputWentAt = clock()
         do {
             try await fader.pauseNow()
         } catch {
-            pausedAsOutputWentAt = nil // it plays on (1 of the fix's review)
+            takeBackPauseMark(before) // it plays on (1 of the fix's review)
             return .failure(error)
         }
         return .success(true)
+    }
+
+    /// A press as the output went away failed or didn't take: its mark
+    /// goes, the music plays on; the mark it replaced, if any, stays the
+    /// floor for judging a start (`pauseFloorTakenBack`; R8-1 of the F2
+    /// fix's round 18), in place of an older one: marks are set one after
+    /// another, so it's the newest, though a clock set back since may date
+    /// the older after it (R19-2 of round 19).
+    func takeBackPauseMark(_ before: Date?) {
+        pausedAsOutputWentAt = nil
+        if let before { pauseFloorTakenBack = before }
     }
 
     /// A pause taken back while its real pause was pressed as the output

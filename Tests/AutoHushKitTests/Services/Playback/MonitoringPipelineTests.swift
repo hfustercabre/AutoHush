@@ -25,12 +25,14 @@ struct MonitoringPipelineTests {
         /// `stopGrace`: how long a playing app must be quiet to count as stopped.
         @MainActor
         /// `playerMute`: mutes the player in place of a pause, as the app's
-        /// readers do by default (it can't mute the stand-in player).
+        /// readers do by default (it can't mute the stand-in player);
+        /// `inputAt`: the user's latest input to the player, every start
+        /// the user's while `nil`.
         init(player: any MusicPlayer, detectionMethod: DetectionMethod = .audioLevels,
              stopGrace: TimeInterval = TimingSettings.defaults.stopGrace, pausesOnOutputDisconnect: Bool = false,
              playerMute: @escaping @Sendable (String, @escaping @Sendable () -> Bool) -> (any PlayerMuting)? = {
                  ProcessPlayerMute(bundleID: $0, tapsAllowed: $1)
-             }) {
+             }, inputAt: Locked<Date?>? = nil) {
             var configuration = AppConfiguration.testTicksOnly
             configuration.sourceStopGrace = stopGrace
             configuration.pausesOnOutputDisconnect = pausesOnOutputDisconnect
@@ -48,7 +50,10 @@ struct MonitoringPipelineTests {
                 ignoredSourceIDs: [],
                 detectionMethod: detectionMethod,
                 learnedAssertions: [:],
-                readers: .standIns(processes: processes, levelMeter: meter, outputDisconnects: outputs, playerMute: playerMute),
+                readers: .standIns(processes: processes, levelMeter: meter, outputDisconnects: outputs, playerMute: playerMute,
+                                   playerInput: { _ in
+                                       { since in inputAt.map { $0.value.map { $0 >= since } ?? false } ?? true }
+                                   }),
                 onStatusUpdate: { updates.all.append($0) }
             )
         }
@@ -72,6 +77,32 @@ struct MonitoringPipelineTests {
         await TestWait.until { await player.pauseCallCount == 1 }
         setup.pipeline.stop()
         #expect(!setup.outputs.isWatching)
+    }
+
+    @Test("with Pause on disconnect, paused, an app playing, the output going away: the player starts by itself as AutoHush's pause at once reads it, its report waiting behind that press, the user clicking in it only after that report: the report's time reaches the arbiter, so that start isn't taken for the click after it, and is paused for the app (N1 of the F2 fix's round 12)")
+    func reportWaitingBehindPressKeepsItsTime() async throws {
+        let player = MockMusicPlayer(state: .paused), inputAt = Locked<Date?>(nil), answers = ManualSleep()
+        let setup = Setup(player: player, pausesOnOutputDisconnect: true, inputAt: inputAt)
+        await setup.pipeline.start()
+        await setup.otherAppPlays()
+        await TestWait.until { setup.updates.activeSources.last?.map(\.id) == ["org.example.viewer"] }
+        #expect(await player.pauseCallCount == 0) // nothing to pause
+        await player.setBeforeStateAnswer { // the press's read: held, then answering nothing
+            await player.setBeforeStateAnswer(nil)
+            await answers.sleep(.zero)
+            await player.setUnansweredStateQueries(1)
+        }
+        setup.outputs.disconnect()
+        await TestWait.until { answers.sleeping == 1 }
+        await player.userSets(.playing) // it starts: its report queued behind the press
+        try await Task.sleep(for: .milliseconds(300))
+        inputAt.value = Date() // the user's click, after that report
+        try await Task.sleep(for: .milliseconds(300))
+        answers.step()
+        await TestWait.until { await player.pauseCallCount == 1 }
+        await setup.pipeline.settled()
+        #expect(await setup.pipeline.arbiter.pausedByUs)
+        setup.pipeline.stop()
     }
 
     @Test("once started, another app playing pauses the player, and the menu and Diagnostics hear of it; ignored, the music comes back")

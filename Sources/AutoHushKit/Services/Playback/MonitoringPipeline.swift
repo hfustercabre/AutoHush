@@ -14,7 +14,10 @@ import os
 package final class MonitoringPipeline {
     /// What the app tells the arbiter.
     private enum ArbiterCommand: Sendable {
-        case playerState(PlayerState)
+        /// With when it came: it may wait behind a press that takes
+        /// seconds, and a start is judged by the user's input before it
+        /// (N1 of the F2 fix's round 12).
+        case playerState(PlayerState, at: Date)
         case autoPause(Bool)
         case configuration(AppConfiguration)
         /// With its number (see `PlaybackArbiter.setAsleep`).
@@ -183,7 +186,7 @@ package final class MonitoringPipeline {
         self.playerReports = playerReports
         self.playerObserver = player.makeStateObserver { [weak monitor] state in
             playerReports.withLock { $0 += 1 }
-            arbiterCommands.yield(.playerState(state))
+            arbiterCommands.yield(.playerState(state, at: Date()))
             monitor?.setPlayerPlaying(state == .playing)
         }
         self.arbiter = arbiter
@@ -197,7 +200,7 @@ package final class MonitoringPipeline {
             Task {
                 for await command in commandStream {
                     switch command {
-                    case .playerState(let state): await arbiter.handlePlayerStateChange(state)
+                    case .playerState(let state, let at): await arbiter.handlePlayerStateChange(state, reportedAt: at)
                     case .autoPause(let enabled):  await arbiter.setAutoPauseEnabled(enabled)
                     case .configuration(let configuration): await arbiter.setConfiguration(configuration)
                     case .asleep(let asleep, let change): await arbiter.setAsleep(asleep, change: change)

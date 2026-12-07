@@ -16,7 +16,12 @@ extension PlaybackArbiter {
             // With auto-pause off, music we paused comes back regardless.
             if autoPauseEnabled { cancelPendingResume() }
             cancelPendingPause() // this app pauses the music now
-            if activeSources.isEmpty { appsPlayingSince = clock() }
+            if activeSources.isEmpty {
+                appsPlayingSince = clock()
+                // An older pause's floor is behind it, unless a clock set
+                // back dates it later (R20-1 of the F2 fix's round 20).
+                pauseFloorTakenBack = nil
+            }
             pause.takeBackFromUser() // a new app: the player is paused for it, as any
             activeSources.insert(sourceID)
             logActiveSources(after: "\(sourceID) started playing")

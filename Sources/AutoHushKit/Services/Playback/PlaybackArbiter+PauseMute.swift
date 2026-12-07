@@ -234,7 +234,7 @@ extension PlaybackArbiter {
     func pauseAsOutputWent() async -> MusicPlayerError? {
         pressesAsOutputWent += 1 // from before its turn (R5-1 of the F2 fix's round 5)
         let pressed = await outputGonePresses.run(player.bundleID) { [self] in await self.pressPauseAsOutputWent() }
-        await endPressAsOutputWent(took: pressed.refused == nil && pressed.state != .playing, pressedNothing: false)
+        await endPressAsOutputWent(took: pressed.refused == nil && pressed.state != .playing)
         if let refused = pressed.refused { return refused }
         if pressed.state == .playing {
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public)’s pause by another way didn’t take, and it plays on")
@@ -248,16 +248,18 @@ extension PlaybackArbiter {
 
     /// `pauseAsOutputWent`'s press, in its turn: marked AutoHush's own
     /// (`pausedAsOutputWentAt`), unmarked in that same turn when it plays on,
-    /// so no other press's mark is taken away (D3 of the fix's round 2).
+    /// before a later press marks it (D3 of the fix's round 2); a mark from
+    /// before goes too, its pause over as the music played (#6 of round 11).
     private func pressPauseAsOutputWent() async -> (refused: MusicPlayerError?, state: PlayerState) {
+        let before = pausedAsOutputWentAt
         pausedAsOutputWentAt = clock()
         if let refused = await pauseForReal(uncovered: true) {
-            pausedAsOutputWentAt = nil // it plays on (1 of the fix's review)
+            takeBackPauseMark(before) // it plays on (1 of the fix's review)
             return (refused, .unknown)
         }
         let state = await player.playerState()
         if state == .playing {
-            pausedAsOutputWentAt = nil
+            takeBackPauseMark(before)
             playerState = .playing
         }
         return (nil, state)

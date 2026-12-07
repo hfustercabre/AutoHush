@@ -7,7 +7,8 @@ import AutoHushKit
 
 extension MonitoringPipeline.Readers {
     /// Stand-ins for all the pipeline reads from macOS, Audio Recording
-    /// allowed and every start of the player the user's.
+    /// allowed and every start of the player the user's unless
+    /// `playerInput` says otherwise.
     package static func standIns(
         processes: MockAudioProcessSnapshotProvider = MockAudioProcessSnapshotProvider(),
         levelMeter: MockLevelMeter = MockLevelMeter(),
@@ -15,10 +16,11 @@ extension MonitoringPipeline.Readers {
         outputDisconnects: MockOutputDisconnects = MockOutputDisconnects(),
         playerMute: @escaping @Sendable (String, @escaping @Sendable () -> Bool) -> (any PlayerMuting)? = {
             ProcessPlayerMute(bundleID: $0, tapsAllowed: $1)
-        }
+        },
+        playerInput: @escaping @Sendable (String) -> @Sendable (Date) -> Bool = { _ in { _ in true } }
     ) -> Self {
         Self(processes: processes, levelMeter: levelMeter, audioCapturePermission: MockAudioCapturePermission(.granted),
              powerAssertions: powerAssertions, outputDisconnects: outputDisconnects, playerMute: playerMute,
-             playerInput: { _ in { _ in true } })
+             playerInput: playerInput)
     }
 }

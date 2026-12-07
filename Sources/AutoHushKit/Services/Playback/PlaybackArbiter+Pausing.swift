@@ -3,10 +3,22 @@ import Foundation
 // PlaybackArbiter: pausing the music, and when.
 extension PlaybackArbiter {
     /// Pauses the music in a task of its own, unless a pause is already
-    /// under way: that one sees the new sources too.
+    /// under way: that one sees the new sources too (asked again at its
+    /// end). Not while AutoHush pauses it as the output went away
+    /// (`pausingAsOutputWent`): a pause of its own first would leave
+    /// that press nothing to pause, and be resumed on the next output once
+    /// the apps stop; checked again once that press ends without pausing
+    /// it (RB-1 of the F2 fix's round 10). One under way already stops
+    /// before its fade-out (`pauseMusicIfNeeded`, R3-2 of round 13), or, held
+    /// by then, is kept as the output went away should that press find it
+    /// paused (`handleOutputDisconnected`).
     func startPause() {
         guard pauseTask == nil else {
             pauseAskedAgain = true
+            return
+        }
+        guard !pausingAsOutputWent else {
+            pauseLeftWhilePausing = true
             return
         }
         pauseTask = Task {
@@ -91,7 +103,7 @@ extension PlaybackArbiter {
     /// and pauses, never set back up over the app first (S2).
     private func pauseMusicIfNeeded(heardAlready: Bool = false) async {
         guard autoPauseEnabled, !isAsleep else { return }
-        let checked = clock()
+        let checked = clock(), taken = pausesAsOutputWentTaken
         pause.begin(lowerings: volumeLeveler?.lowerings ?? 0)
         guard playsLocally else {
             // A player paused here closes its output a few seconds later,
@@ -143,6 +155,16 @@ extension PlaybackArbiter {
         }
         playsSilently = false
         guard !isShutDown, autoPauseEnabled, !isFadingOut, !activeSources.isEmpty else { return }
+        // AutoHush pausing it as the output went away, or paused so, since
+        // it was read: no fade-out and pause of its own on top, which would
+        // be resumed on the next output once the apps stop; one still to
+        // come is checked again at its end (R3-2 of the F2 fix's round 13),
+        // one taken at this pause's end, a start meanwhile left to it (R4-2
+        // of round 14).
+        guard !pausingAsOutputWent, pausesAsOutputWentTaken == taken else {
+            if pausingAsOutputWent { pauseLeftWhilePausing = true } else { pauseAskedAgain = true }
+            return
+        }
         isFadingOut = true
         noteCalls()
         let paused: Bool
