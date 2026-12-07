@@ -108,6 +108,9 @@ final class AudioMonitor: @unchecked Sendable {
     let sourceIdentifier: any AudioSourceIdentifying?
     let onAssertionsLearned: @Sendable (String, AnnouncedAssertions) -> Void
     let clock: @Sendable () -> Date
+    /// Seconds on a clock a wall-clock step doesn't move (`Uptime`): the
+    /// player's hearing is timed on it (`playerHearing`; C2-REF-3).
+    let uptime: @Sendable () -> TimeInterval
     let onActiveSourcesChange: @Sendable ([AudioSource]) -> Void
     let onDetectionModeChange: @Sendable (DetectionMode) -> Void
     let logger = AutoHushLogger(category: "AudioMonitor")
@@ -185,9 +188,9 @@ final class AudioMonitor: @unchecked Sendable {
     /// Since when the player's processes have been measured alongside
     /// another app, when last, and when it was last heard there
     /// (`playerHearing`).
-    var playerMeasuredSince: Date?
-    var playerMeasuredAt: Date?
-    var playerHeardAt: Date?
+    var playerMeasuredSince: TimeInterval?
+    var playerMeasuredAt: TimeInterval?
+    var playerHeardAt: TimeInterval?
     /// The player measured this long with nothing heard is silent; heard
     /// within it, it's heard (`playerHearing`). Short, since a quiet moment
     /// taken for silence costs little: the arbiter hears of the player's
@@ -209,6 +212,7 @@ final class AudioMonitor: @unchecked Sendable {
         audioLevelsNeeded: Bool = true,
         audioLevelsReleaseDelay: TimeInterval = 2,
         clock: @escaping @Sendable () -> Date = { Date() },
+        uptime: (@Sendable () -> TimeInterval)? = nil,
         onActiveSourcesChange: @escaping @Sendable ([AudioSource]) -> Void = { _ in },
         onDetectionModeChange: @escaping @Sendable (DetectionMode) -> Void = { _ in }
     ) {
@@ -224,6 +228,9 @@ final class AudioMonitor: @unchecked Sendable {
         self.audioLevelsNeeded = audioLevelsNeeded
         self.audioLevelsReleaseDelay = audioLevelsReleaseDelay
         self.clock = clock
+        // Unless given (the app gives `Uptime.now`): `clock`'s, so a test
+        // moving only that one moves both.
+        self.uptime = uptime ?? { clock().timeIntervalSinceReferenceDate }
         self.onActiveSourcesChange = onActiveSourcesChange
         self.onDetectionModeChange = onDetectionModeChange
         self.tracker = SourceActivityTracker(configuration: configuration)

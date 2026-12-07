@@ -19,6 +19,13 @@ extension AXUIElement {
         AXUIElementCreateApplication(pid).waiting(timeout)
     }
 
+    /// The process that vends it (`ElementOwner`); `nil` when that can't
+    /// be read. Read from the element itself, without asking its app.
+    package var ownerPID: pid_t? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(self, &pid) == .success ? pid : nil
+    }
+
     /// Sets how long a read of this element waits for its app to answer, in
     /// seconds; the element itself.
     @discardableResult

@@ -93,7 +93,7 @@ extension PlaybackArbiter {
         // may have muted it again since, a pause of its own (F-4). One muted
         // while it said it doesn't play is judged by its sound as the output
         // went away (`realPauseRefused`; C-2 of 1.4.4's review).
-        let muted = mute.generation
+        let muted = mute.generation, heldPause = pause.generation
         // An output-gone check's end is told with its answer (the mute kept,
         // the pause ended), or here when there's none: told before it, a
         // take-back in between would take it as neither (R-1 of 1.4.12's
@@ -108,7 +108,9 @@ extension PlaybackArbiter {
         // a mute the press made (R-4 of 1.4.12's review, the user: "Add the
         // guard anyway"). Not before its stop runs: a press answered
         // between the new monitoring's take-over and this stop still
-        // forgets it (G-1 of its review, left).
+        // forgets it, kept as is (G-1 of its review, the user, 2026-12-07):
+        // a page's mute is lifted only once the page is paused or silent,
+        // so nothing is heard, and it ends as the new monitoring would.
         guard !shutDownHandingOver else { return }
         if refused, mutedInstead {
             guard mute.generation == muted else { return }
@@ -127,9 +129,16 @@ extension PlaybackArbiter {
             if restartWatch == nil, tapsAllowed() { watchRestart(after: Self.silentRecheckInterval) }
             return
         }
+        // A newer pause began while its real pause was pressed (the menu's
+        // Unmute, then a new app's pause): that one stands, not ended here
+        // (C2-REF-2).
+        guard pause.generation == heldPause else { return }
         // Ending as the output went away: told as a check still under way
         // until its end is (R1 of the 1.4.12 fixes' review).
         if outputGone { outputGoneEndings += 1 }
+        // Muted while it said it doesn't play, its pause taken: shown as
+        // paused, not as the playing it was heard as (N-1).
+        if mutedInstead, mute.whileQuiet, mute.generation == muted { playerState = .paused }
         pause.end()
         // A mute standing in for the pause: the player is paused for real
         // and the mute lifted, as when the Mac slept (`forgetPause`).
@@ -174,6 +183,9 @@ extension PlaybackArbiter {
             outputGoneChecks.append(generation)
             outputGoneChecksBegun += 1
             publishPauseHold() // a take-back presses it again (R-1 of 1.4.12's review)
+            // Shown as paused, with the mute's Unmute, from the check's start,
+            // not only once it ends (C2-INT-1).
+            if outputGoneCheckUnderWay { publishPlaybackState() }
         }
         defer {
             if outputGone {
@@ -195,23 +207,25 @@ extension PlaybackArbiter {
             pressed = await outputGonePresses.press(player.bundleID) { [self] in await self.pressRealPauseAsOutputWent() }
             await endPressAsOutputWent(took: pressed.refusal == nil)
         } else {
-            pressed = (clock(), await pauseForReal(uncovered: false))
+            let (at, up) = (clock(), uptime())
+            pressed = (at, up, await pauseForReal(uncovered: false))
         }
-        let refusal = pressed.refusal
+        let refusal = pressed.refusal, answered = uptime()
         if !outputGone, outputGoneChecksBegun != begunBefore { return nil } // refused or not (C2-R-1)
-        let since = pressed.at.addingTimeInterval(Self.outputMoveAllowance)
+        // Timed on `uptime`, which a wall-clock step (a time sync) doesn't
+        // move: the hold and the check last as long whatever the Mac's
+        // clock does meanwhile (R13-I1, C2-REF-3).
+        let since = pressed.up + Self.outputMoveAllowance
         // Silent or not measured sooner is the move's own gap (an output off
         // for a look, the app beside it untapped), not a verdict.
-        let judgedFrom = since.addingTimeInterval(AudioMonitor.playerSilenceWindow)
+        let judgedFrom = since + AudioMonitor.playerSilenceWindow
         if refusal != nil {
             // Refused: held as long all the same, quiet or not, so the watch's
             // look doesn't read the move's gap as its pause and unmute it as
-            // it plays on (C2-REF-1, R10-I1); never longer, though a wall
-            // clock set back during the press (a time sync) would stretch it,
-            // and every command with it (R11-1).
+            // it plays on (C2-REF-1, R10-I1); never longer (R11-1).
             guard outputGone else { return true }
             let longest = Self.outputMoveAllowance + AudioMonitor.playerSilenceWindow
-            let gap = min(judgedFrom.timeIntervalSince(clock()), longest)
+            let gap = min(judgedFrom - uptime(), longest)
             if gap > 0 {
                 // Ended during the press: nothing left to hold (R11-2).
                 guard mute.generation == generation, !isShutDown else { return nil }
@@ -221,11 +235,19 @@ extension PlaybackArbiter {
             return true
         }
         guard judged, mute.whileQuiet, mutedInstead, mute.generation == generation else { return false }
-        var looksLeft = Self.quietPauseLooks
+        // A slow press played on until it answered: its sound up to then,
+        // and a tail after, isn't a refusal (C2-REF-4).
+        let heardFrom = max(since, answered + Self.pauseTail)
+        var looksLeft = Self.quietPauseLooks, earlyLookFree = true
         while true {
-            var hearing = await hearsPlayer(since)
-            let early = judgedFrom.timeIntervalSince(clock())
-            if hearing == .silent || hearing == .unknown, early > 0 { hearing = .measuring(remaining: early) }
+            var hearing = await hearsPlayer(wallTime(ofUptime: heardFrom))
+            let early = judgedFrom - uptime()
+            if hearing == .silent || hearing == .unknown, early > 0 {
+                hearing = .measuring(remaining: early)
+                // The move's gap waited out once without using a look: a gap
+                // longer than the allowance would use them all (R7-I1).
+                if earlyLookFree { earlyLookFree = false; looksLeft += 1 }
+            }
             switch hearing {
             case .heard:
                 // It plays on: its mark goes, unless a newer press's stands
@@ -239,9 +261,9 @@ extension PlaybackArbiter {
                 // Never measured long enough: as one that took (silent so
                 // far, since then).
                 guard looksLeft > 0 else { return false }
-                // As long as the monitor says, not capped: a tick's lag, or a
-                // wall clock set back, makes it longer than the hold, and the
-                // looks would run out before it's heard (R12-1; C2-REF-3 left).
+                // As long as the monitor says, not capped: a tick's lag
+                // makes it longer than the hold, and the looks would run out
+                // before it's heard (R12-1).
                 _ = await debounceScheduler.scheduleDebounce(after: remaining).value
                 guard mute.generation == generation, !isShutDown else { return nil }
             }
@@ -256,12 +278,18 @@ extension PlaybackArbiter {
     /// from before goes too: the muted player played meanwhile, so that
     /// pause was over already (#6 of the round-11 review).
     private func pressRealPauseAsOutputWent() async -> OutputGonePresses.Pressed {
-        let at = clock()
+        let at = clock(), up = uptime()
         pausedAsOutputWentAt = at
         realPauseMark = pauseAsOutputWentMarks
         let refusal = await pauseForReal(uncovered: false)
         if refusal != nil { pausedAsOutputWentAt = nil }
-        return (at, refusal)
+        return (at, up, refusal)
+    }
+
+    /// The wall-clock time `uptime` read `up` at, as the wall clock reads
+    /// now: what the monitor is asked with (`hearsPlayer`).
+    private func wallTime(ofUptime up: TimeInterval) -> Date {
+        clock().addingTimeInterval(up - uptime())
     }
 
     /// How many times a quiet mute's real pause is looked at while its sound
@@ -397,6 +425,7 @@ extension PlaybackArbiter {
         }
         publishPlaybackState()
         resumesOutputGone[id] = nil
+        publishPauseHold() // its stop as the output went away over (R-3's residual)
         if resumeTask == resuming { resumeTask = nil } // unless a newer resume started meanwhile
         // Its stop for the output going away over: a report that the player
         // plays meanwhile is checked again unless it paused the music (R7-3

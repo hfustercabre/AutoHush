@@ -24,12 +24,17 @@ extension PlaybackArbiter {
         // (`HeldPauses.end`; F1 of the R-3 fix's review). A resume Auto-Pause
         // off brings is one only once Auto-Pause is on again (`resumeNow`;
         // N3-1 of the race fixes' review).
-        for resume in resumesOutputGone.values where resume.withAutoPause { resume.gone.withLock { $0 = true } }
+        // Told at once, so a quit or take-back during it leaves it paused
+        // (R-3's residual).
+        for resume in resumesOutputGone.values where resume.withAutoPause || autoPauseEnabled {
+            resume.gone.withLock { $0 = true }
+        }
+        publishPauseHold()
         guard autoPauseEnabled else { return }
-        for resume in resumesOutputGone.values where !resume.withAutoPause { resume.gone.withLock { $0 = true } }
         // A resume still pending is called off: it would unmute a player
         // whose real pause is refused, and play it on the next output (K1-3).
         if pausedByUs {
+            outputGoneWhileHeld += 1 // a restart mute under way isn't held again (A4)
             cancelPendingResume()
             pause.forgetCall()
             guard !outputGoneCheckJustEnded else {

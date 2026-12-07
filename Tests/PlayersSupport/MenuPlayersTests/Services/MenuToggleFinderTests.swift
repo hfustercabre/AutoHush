@@ -122,4 +122,14 @@ struct MenuToggleFinderTests {
         #expect(finder.toggle(pid: 3, isPlayPause: Self.words.contains) == nil)
         #expect(tree.calls.first == .menuBar(3))
     }
+
+    @Test("a Play/Pause item another process vends (a remote view) is never read or pressed (X-2 of 1.4.12's review)")
+    func otherProcessItemNotPressed() {
+        let (finder, tree, toggle) = finder()
+        tree.setOwner(99, of: toggle)
+        #expect(read(finder) == nil)
+        #expect(!finder.pressToggle(pid: 7))
+        #expect(!tree.calls.contains(.press(toggle)))
+        #expect(!tree.calls.contains(.title(toggle)))
+    }
 }

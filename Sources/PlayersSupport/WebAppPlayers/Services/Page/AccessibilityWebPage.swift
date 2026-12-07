@@ -60,8 +60,15 @@ package struct AccessibilityWebPage: WebPage {
     /// Accessibility's search for buttons), or a Flutter window's items that
     /// can be pressed, each read waiting `timeout`. Player Check finds a
     /// page's buttons with this, so a check keeps only a page way AutoHush
-    /// can press.
+    /// can press. Only those the window's own process vends: one another
+    /// process hands out is never pressed (`ElementOwner`; X-2 of 1.4.12's
+    /// review).
     package static func pageElements(in window: AXUIElement, access: PageAccess) -> [AXUIElement] {
+        ElementOwner.keep(allPageElements(in: window, access: access), ownedBy: window.ownerPID, pid: \.ownerPID)
+    }
+
+    /// `pageElements(in:access:)`, whichever process vends them.
+    private static func allPageElements(in window: AXUIElement, access: PageAccess) -> [AXUIElement] {
         if access.pageIsWindow { return pressableItems(in: window) }
         let search: [String: Any] = [
             "AXSearchKey": "AXButtonSearchKey", "AXResultsLimit": 2000, "AXDirection": "AXDirectionNext",

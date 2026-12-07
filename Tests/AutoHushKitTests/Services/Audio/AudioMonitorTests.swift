@@ -63,6 +63,7 @@ struct AudioMonitorTests {
                 audioLevelsNeeded: levelsNeeded,
                 audioLevelsReleaseDelay: releaseDelay,
                 clock: { [clock] in clock.now },
+                uptime: { [clock] in clock.uptime },
                 onActiveSourcesChange: { [activeSources] in activeSources.append($0) },
                 onDetectionModeChange: { [modes] in modes.append($0) }
             )

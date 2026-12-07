@@ -99,6 +99,31 @@ extension PlaybackArbiter {
     /// for that span, not just now (RB-3, RA-3 of the F2 fix's round 10).
     func playerStartedDuringApps(startedWithin: ClosedRange<Date>? = nil, notBefore: Date? = nil) async {
         guard mayPauseStartedPlayer, !leftToPauseAsOutputWent() else { return }
+        if userStartedIt(startedWithin: startedWithin, notBefore: notBefore) {
+            pause.leaveToUser()
+            readAgainWhilePausedAsOutputWent(since: startedWithin?.lowerBound) // taken as playing, maybe not read so (L1)
+            logger.info("[arbiter] \(self.player.name, privacy: .public) was started by the user while other apps play — left playing")
+            return
+        }
+        let notMeasured = await appsNotMeasuredYet()
+        guard mayPauseStartedPlayer, !leftToPauseAsOutputWent() else { return } // things may have changed meanwhile
+        if activeSources.isSubset(of: notMeasured) {
+            logger.info("[arbiter] \(self.player.name, privacy: .public) plays while apps not measured yet do — pausing if they’re heard")
+            schedulePause(after: configuration.sourceStopGrace + Self.remeasureMargin)
+            pauseForJudgedStart = true
+            return
+        }
+        logger.info("[arbiter] \(self.player.name, privacy: .public) plays while other apps do — pausing")
+        cancelPendingPause()
+        pauseForJudgedStart = true
+        startPause()
+    }
+
+    /// Whether the user started the player while apps play: input to it
+    /// just before (`userPlayedJustNow`), from no earlier than the apps'
+    /// start and AutoHush's pauses as the output went away
+    /// (`playerStartedDuringApps`; R5-2: also as a pause reads it).
+    func userStartedIt(startedWithin: ClosedRange<Date>? = nil, notBefore: Date? = nil) -> Bool {
         // No input from before AutoHush's pause as the output went away: the
         // press read it playing, so that input was for the start it paused
         // (R5-1 of the F2 fix's round 15). `notBefore`: that pause's mark as
@@ -114,23 +139,8 @@ extension PlaybackArbiter {
         if let taken = pauseFloorTakenBack, taken > now { pauseFloorTakenBack = nil }
         let floor = [appsPlayingSince, pausedAsOutputWentAt, notBefore, pauseFloorTakenBack]
             .compactMap { $0 }.filter { $0 <= now }.max()
-        if !playsSilently, appsPlayingSince != nil,
-           userPlayedJustNow(after: floor ?? .distantPast, startedWithin: startedWithin) {
-            pause.leaveToUser()
-            readAgainWhilePausedAsOutputWent(since: startedWithin?.lowerBound) // taken as playing, maybe not read so (L1)
-            logger.info("[arbiter] \(self.player.name, privacy: .public) was started by the user while other apps play — left playing")
-            return
-        }
-        let notMeasured = await appsNotMeasuredYet()
-        guard mayPauseStartedPlayer, !leftToPauseAsOutputWent() else { return } // things may have changed meanwhile
-        if activeSources.isSubset(of: notMeasured) {
-            logger.info("[arbiter] \(self.player.name, privacy: .public) plays while apps not measured yet do — pausing if they’re heard")
-            schedulePause(after: configuration.sourceStopGrace + Self.remeasureMargin)
-            return
-        }
-        logger.info("[arbiter] \(self.player.name, privacy: .public) plays while other apps do — pausing")
-        cancelPendingPause()
-        startPause()
+        return !playsSilently && appsPlayingSince != nil
+            && userPlayedJustNow(after: floor ?? .distantPast, startedWithin: startedWithin)
     }
 
     /// Nothing stops a pause of the player that started while apps play: no

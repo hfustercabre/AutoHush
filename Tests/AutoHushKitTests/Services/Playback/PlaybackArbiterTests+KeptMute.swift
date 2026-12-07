@@ -180,19 +180,20 @@ extension PlaybackArbiterTests {
         #expect(published.state != .pausedByMonitor)
     }
 
-    @Test("muted, the output going away, its real pause refused while the Mac's clock steps back (a time sync): held no longer than its sound takes to reach the next output, not as long as the step (R11-1)")
-    func disconnectHoldIgnoresClockStepBack() async {
+    @Test("muted, the output going away, its real pause refused while the Mac's clock steps back or forward (a time sync): held as long as its sound takes to reach the next output, neither as long as the step (R11-1) nor cut short by it (R13-I1)",
+          arguments: [-60.0, 60.0])
+    func disconnectHoldIgnoresClockStep(step: TimeInterval) async {
         let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
         let scheduler = ManualDebounceScheduler(), firstPress = Locked(true)
         var configuration = AppConfiguration.testing
         configuration.pausesOnOutputDisconnect = true
         let arbiter = await mutedForAnotherApp(player, clock: clock, mute: mute, published: published,
-                                               configuration: configuration, scheduler: scheduler)
+                                               configuration: configuration, scheduler: scheduler, steadyUptime: true)
         await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
         await player.setBeforePause {
             guard firstPress.value else { return }
             firstPress.value = false
-            clock.advance(by: -60) // the wall clock set back during the press
+            clock.setWallClock(by: step) // the wall clock stepped during the press
         }
         await disconnectThroughHold(arbiter, scheduler: scheduler) // the whole hold at most
         await arbiter.waitUntilIdle()

@@ -35,6 +35,10 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
         guard let item = Self.menuItem(), let rows = Self.open(item) else { return nil }
         defer { Self.close(item) }
         guard let chosen = pick(rows.map(\.row)), let button = rows.first(where: { $0.row == chosen })?.button else { return false }
+        // Only Control Center's own: one another process vends is never
+        // pressed (`ElementOwner`; X-2 of 1.4.12's review).
+        let center = NSRunningApplication.running("com.apple.controlcenter")?.processIdentifier
+        guard !ElementOwner.keep([button], ownedBy: center, pid: \.ownerPID).isEmpty else { return false }
         return AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
     }
 

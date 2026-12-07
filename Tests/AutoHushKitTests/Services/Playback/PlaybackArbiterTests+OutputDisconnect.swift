@@ -416,6 +416,35 @@ extension PlaybackArbiterTests {
         #expect(await player.playCallCount == 1)
     }
 
+    @Test("the output going away during a resume: told as a pause held as the output went away until that resume ends, so a monitoring taking the player back meanwhile leaves it paused, the user's, not resumed on the next output (R-3's residual)")
+    func disconnectDuringResumeTellsOutputGone() async {
+        let player = MockMusicPlayer(state: .playing)
+        await player.setVolumeLevel(60)
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let holds = Locked<[PauseHold]>([]), told = Locked<PauseHold?>(nil)
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
+                                      fadeSleep: { _ in }, onStatusUpdate: pauseHoldChanges(mute: { holds.append($0) }))
+        await pausedForViewer(arbiter)
+        await player.setBeforePlay {
+            await player.setBeforePlay(nil)
+            await arbiter.handleOutputDisconnected()
+            told.value = holds.value.last
+        }
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await TestWait.until { await player.playCallCount == 1 }
+        await arbiter.waitForResume()
+        #expect(told.value?.outputGone == true) // told as it stopped
+        #expect(holds.value.last?.outputGone == false) // over with it
+        let taking = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
+                                     fadeSleep: { _ in })
+        #expect(await taking.takeOverPause(pauseHold: told.value ?? PauseHold()))
+        await taking.handleOutputGoneTakenBack()
+        await taking.waitUntilIdle()
+        #expect(await !taking.pausedByUs) // the user's
+        #expect(await player.playCallCount == 1)
+    }
+
     @Test("the output going away as a resume reads the volume, before its play: play isn't pressed, the user's volume set back, the music stays paused, the user's (R-3 of 1.4.12's review)")
     func disconnectBeforeResumePlay() async {
         let player = MockMusicPlayer(state: .playing)
@@ -823,7 +852,7 @@ extension PlaybackArbiterTests {
             guard waitingForAnotherPress else { return }
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
-                return (Date(), nil)
+                return (Date(), 0, nil)
             }
         }
         if waitingForAnotherPress { await TestWait.until { await presses.asked == 1 } }
@@ -1049,7 +1078,7 @@ extension PlaybackArbiterTests {
         let other = Task { // the other monitoring's press, held
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
-                return (Date(), nil)
+                return (Date(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -1177,7 +1206,7 @@ extension PlaybackArbiterTests {
         let other = Task { // the other monitoring's press, held
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
-                return (Date(), nil)
+                return (Date(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -1217,7 +1246,7 @@ extension PlaybackArbiterTests {
         let other = Task { // the other monitoring's press, held
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
-                return (Date(), nil)
+                return (Date(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -1284,7 +1313,7 @@ extension PlaybackArbiterTests {
             await presses.press(player.bundleID) {
                 await gate.wait()
                 await player.overrideState(.paused)
-                return (Date(), nil)
+                return (Date(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == 1 }

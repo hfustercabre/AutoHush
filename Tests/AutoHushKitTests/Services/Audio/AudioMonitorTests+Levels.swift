@@ -46,6 +46,18 @@ extension AudioMonitorTests {
         #expect(await h.monitor.playerHearing() == .unknown) // AntiDot mode measures no levels
     }
 
+    @Test("the Mac's clock set back after the player was measured (a time sync): a moment given on that clock as it reads now counts the same sound as before the step (C2-REF-3)")
+    func playerHearingAcrossClockStep() async {
+        let h = Harness(permission: MockAudioCapturePermission(.granted))
+        h.start()
+        h.step([Self.process(1, "org.mozilla.firefox"), Self.process(2, TestPlayer.bundleID)], peaks: [1: 0.2, 2: 0.3])
+        let heard = h.clock.now
+        h.step(after: 0.5, peaks: [1: 0.2, 2: 0])
+        #expect(await h.monitor.playerHearing(since: heard.addingTimeInterval(0.25)) == .measuring(remaining: 0.25))
+        h.clock.setWallClock(by: -60)
+        #expect(await h.monitor.playerHearing(since: heard.addingTimeInterval(-60 + 0.25)) == .measuring(remaining: 0.25))
+    }
+
     // MARK: - Audio level detection
 
     @Test("a non-zero sample verifies level detection")

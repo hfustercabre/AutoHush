@@ -429,6 +429,13 @@ final class HeldPauses {
             return false
         }
         if back.ended {
+            // Its pause over before this start: a press carried for it, or
+            // seen by an earlier start's monitoring, was that pause's, and
+            // goes with it, as in `endParkedPause` (R7-3's path).
+            outputGoneCarried.remove(bundleID)
+            for (id, earlier) in handingOver where earlier.player.bundleID == bundleID {
+                handingOver[id]?.outputGoneSeen = false
+            }
             stopParked(back)
             return false
         }
@@ -474,7 +481,10 @@ final class HeldPauses {
             }
         }
         stopParked(parked, handingOver: handsOver)
-        if !tookOver, outputGoneSeen || takeBack.outputGoneTaken { outputGoneCarried.insert(parked.player.bundleID) }
+        // Not carried from a pause over already (R7-3's sibling).
+        if !tookOver, !parked.ended, outputGoneSeen || takeBack.outputGoneTaken {
+            outputGoneCarried.insert(parked.player.bundleID)
+        }
         return tookOver && outputGoneSeen && !takeBack.pauseHold.outputGone
     }
 

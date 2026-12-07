@@ -1125,4 +1125,29 @@ struct HeldPausesTests {
         _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true)
         #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone == false)
     }
+
+    @Test("a take-back that took a press as the output went away, its pause over before its start ends (played, the user's; found none to take over), that start begun anew or ending without taking it over: the press goes with that pause, a later pause of the player, taken back before an earlier start hands over, isn't pressed as the output went away (R7-3's path and its sibling in handOver)",
+          arguments: [true, false], [true, false])
+    func outputGoneGoesWithTakenBackPauseOver(restarted: Bool, dropped: Bool) throws {
+        let held = HeldPauses()
+        let old = FakeMonitoring(), oldToken = UUID()
+        held.keep(old, token: oldToken, player: viewer)
+        _ = held.choose(viewer, leaving: streamer, current: nil, token: UUID(), holdsPause: false)
+        _ = try #require(held.takesBack("org.example.viewer")) // its start still hands over
+        let taking = FakeMonitoring(), takingToken = UUID()
+        _ = held.choose(viewer, leaving: viewer, current: taking, token: takingToken, holdsPause: true) // parked
+        _ = held.takes(Self.pressed, from: oldToken) // seen
+        let takeBack = try #require(held.takesBack("org.example.viewer"))
+        #expect(takeBack.pauseHold.outputGone) // taken
+        if dropped { held.drop(takingToken) } else { _ = held.takes(.holdsPause(false), from: takingToken) }
+        if restarted {
+            #expect(!held.restartsTakeBack(viewer)) // its pause over: stopped
+        } else {
+            #expect(!held.handOver(takeBack, tookOver: false, to: viewer))
+        }
+        #expect(taking.stops == 1)
+        // A later pause of the player, its next start's monitoring's, taken back as it's chosen again.
+        _ = held.choose(viewer, leaving: viewer, current: FakeMonitoring(), token: UUID(), holdsPause: true)
+        #expect(try #require(held.takesBack("org.example.viewer")).pauseHold.outputGone == false)
+    }
 }

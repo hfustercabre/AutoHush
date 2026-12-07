@@ -20,10 +20,14 @@ extension AudioMonitor {
         guard !playerProcesses.isEmpty else { return .silent }
         // As of the latest look: what was measured, however long ago it ran.
         guard let playerMeasuredSince, let playerMeasuredAt else { return .unknown }
-        let from = max(playerMeasuredSince, since ?? .distantPast)
+        // Timed on `uptime`: `since`, a wall-clock time, is read as that
+        // clock reads now, so a step of it since the sound was measured
+        // doesn't shift what counts (C2-REF-3).
+        let sinceUp = since.map { uptime() - clock().timeIntervalSince($0) }
+        let from = max(playerMeasuredSince, sinceUp ?? -.infinity)
         if let playerHeardAt, playerHeardAt >= from,
-           playerMeasuredAt.timeIntervalSince(playerHeardAt) < Self.playerSilenceWindow { return .heard }
-        let measured = playerMeasuredAt.timeIntervalSince(from)
+           playerMeasuredAt - playerHeardAt < Self.playerSilenceWindow { return .heard }
+        let measured = playerMeasuredAt - from
         return measured >= Self.playerSilenceWindow ? .silent : .measuring(remaining: Self.playerSilenceWindow - measured)
     }
 
@@ -39,7 +43,7 @@ extension AudioMonitor {
 
     /// Notes since when the player's processes are measured and when it was
     /// last heard (`playerHearing`); forgotten once they aren't measured.
-    func notePlayerHearing(levels: [AudioObjectID: AudioLevel], at now: Date) {
+    func notePlayerHearing(levels: [AudioObjectID: AudioLevel]) {
         let peaks = playerProcesses.compactMap { levels[$0]?.peak }
         guard detectionMode == .audioLevel, !peaks.isEmpty else {
             playerMeasuredSince = nil
@@ -47,11 +51,12 @@ extension AudioMonitor {
             playerHeardAt = nil
             return
         }
-        let wasHeard = playerHeardAt.map { now.timeIntervalSince($0) < Self.playerSilenceWindow } ?? false
-        playerMeasuredSince = playerMeasuredSince ?? now
-        playerMeasuredAt = now
+        let up = uptime()
+        let wasHeard = playerHeardAt.map { up - $0 < Self.playerSilenceWindow } ?? false
+        playerMeasuredSince = playerMeasuredSince ?? up
+        playerMeasuredAt = up
         guard peaks.contains(where: { $0 >= configuration.audibleThreshold }) else { return }
-        playerHeardAt = now
+        playerHeardAt = up
         if !wasHeard { events.yield(.playerHeard) } // heard again: the arbiter looks at once
     }
 }

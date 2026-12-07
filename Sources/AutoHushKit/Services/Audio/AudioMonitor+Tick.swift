@@ -25,7 +25,7 @@ extension AudioMonitor {
         let peaks = measured.mapValues(\.peak)
         updateDetectionMode(peaks: peaks, at: now)
         updateResumeLevel(levels: measured, at: now)
-        notePlayerHearing(levels: measured, at: now)
+        notePlayerHearing(levels: measured)
 
         var audible: Set<String> = []
         var levels: [String: Float] = [:]

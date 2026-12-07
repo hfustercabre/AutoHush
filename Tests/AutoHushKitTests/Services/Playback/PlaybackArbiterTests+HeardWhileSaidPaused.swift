@@ -97,14 +97,16 @@ extension PlaybackArbiterTests {
     func mutedWhileQuietForDisconnect(_ player: MockMusicPlayer, clock: ManualClock, hearing: Hearing, mute: FakeMute,
                                       published: LastPublished, holds: Locked<[PauseHold]>,
                                       scheduler: ManualDebounceScheduler, resumes: Bool = true,
-                                      muting: Bool = false) async -> PlaybackArbiter {
+                                      muting: Bool = false, steadyUptime: Bool = false) async -> PlaybackArbiter {
         var configuration = AppConfiguration.testing
         configuration.pausesOnOutputDisconnect = true
         configuration.resumesPlayback = resumes
         let playback = statuses(playback: { published.set($0) }), told = pauseHoldChanges(mute: { holds.append($0) })
         let controlled: any MusicPlayer = muting ? MockMutingMusicPlayer(player) : player
+        let uptime: (@Sendable () -> TimeInterval)? = steadyUptime ? { @Sendable in clock.uptime } : nil
         let arbiter = PlaybackArbiter(player: controlled, configuration: configuration, debounceScheduler: scheduler,
-                                      clock: { clock.now }, onStatusUpdate: { playback($0); told($0) },
+                                      clock: { clock.now }, uptime: uptime,
+                                      onStatusUpdate: { playback($0); told($0) },
                                       hearsPlayer: { await hearing.answer(since: $0) },
                                       inputToPlayer: { _ in false }, playerMute: mute)
         await arbiter.sourceChanged("org.example.viewer", playing: true)
@@ -248,6 +250,8 @@ extension PlaybackArbiterTests {
         #expect(await player.pauseCallCount == 1)
         #expect(await !arbiter.pausedByUs)
         #expect(holds.value.last == PauseHold())
+        #expect(await arbiter.playerState == .paused) // shown paused, not playing (N-1)
+        #expect(published.state == .musicIdle)
         await arbiter.sourceChanged("org.example.viewer", playing: false)
         await arbiter.waitUntilIdle()
         #expect(await player.playCallCount == 0)
@@ -706,6 +710,8 @@ extension PlaybackArbiterTests {
         #expect(mute.unmuteCount == 1) // still heard, all the same
         #expect(await !arbiter.pausedByUs)
         #expect(await !arbiter.mute.outlastsApps)
+        #expect(await arbiter.playerState == .paused) // shown paused, not playing (N-1)
+        #expect(published.state == .musicIdle)
         #expect(!hearing.since.contains { $0.map(judged.contains) ?? false })
         #expect(await player.playCallCount == 0)
     }

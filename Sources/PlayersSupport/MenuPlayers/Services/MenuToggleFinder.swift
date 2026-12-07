@@ -7,7 +7,7 @@ import AutoHushKit
 /// made 84 (TIDAL) to 100 (Podcasts) a second (kit-players-3, 2026-12-03).
 /// It walks the menu bar again when the remembered item can't be read (the
 /// app replaced it: TIDAL rebuilds its whole menu bar whenever its state
-/// changes), belongs to another process (the app relaunched), or its title
+/// changes), was found for another process (the app relaunched), or its title
 /// is no longer Play or Pause. Pressing always looks the item up afresh.
 ///
 /// `@unchecked Sendable`: `remembered` is read and written only under
@@ -52,9 +52,12 @@ package final class MenuToggleFinder<Tree: MenuTree>: @unchecked Sendable {
     }
 
     /// Looks the item up through the whole menu bar, and remembers it (or
-    /// that none was found).
+    /// that none was found). Only the app's own: one another process vends
+    /// is never read or pressed (`ElementOwner`; X-2 of 1.4.12's review),
+    /// so a remembered item is the app's too.
     private func walk(pid: pid_t) -> Tree.Element? {
-        let toggle = tree.menuBar(of: pid).flatMap { Self.playbackMenu(in: $0, tree: tree)?.toggle }
+        let found = tree.menuBar(of: pid).flatMap { Self.playbackMenu(in: $0, tree: tree)?.toggle }
+        let toggle = ElementOwner.keep(found.map { [$0] } ?? [], ownedBy: pid, pid: tree.pid(of:)).first
         lock.withLock { remembered = toggle.map { (pid, $0) } }
         return toggle
     }

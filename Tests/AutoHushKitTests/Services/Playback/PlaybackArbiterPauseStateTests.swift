@@ -7,6 +7,21 @@ import Testing
 struct PlaybackArbiterPauseStateTests {
     private let date = Date(timeIntervalSince1970: 1_000)
 
+    @Test("a pause begun is a new one, told apart by its generation; held again, a restart's mute say, it stays the same (C2-REF-2)")
+    func generationChangesOnlyAsAPauseBegins() {
+        var pause = PlaybackArbiter.PauseState()
+        let none = pause.generation
+        pause.hold()
+        let first = pause.generation
+        #expect(first != none)
+        pause.hold(at: Date())
+        #expect(pause.generation == first) // held again: the same pause
+        pause.end()
+        #expect(pause.generation == first)
+        pause.hold()
+        #expect(pause.generation != first) // a newer pause
+    }
+
     @Test("holding it takes it back from the user, keeping its mute and call unless told")
     func holdTakesItFromTheUser() {
         var pause = PlaybackArbiter.PauseState()

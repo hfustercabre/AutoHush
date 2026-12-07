@@ -14,9 +14,12 @@ extension PlaybackArbiterTests {
                              inputAsked: Locked<[Date]>? = nil, tapsAllowed: Locked<Bool> = Locked(true),
                              quietAppPlaysAgain: @escaping @Sendable () async -> Bool = { false },
                              scheduler: ManualDebounceScheduler = ManualDebounceScheduler(),
-                             fadeSleep: @escaping VolumeFader.Sleep = { try? await Task.sleep(for: .seconds($0)) }) async -> PlaybackArbiter {
+                             fadeSleep: @escaping VolumeFader.Sleep = { try? await Task.sleep(for: .seconds($0)) },
+                             steadyUptime: Bool = false) async -> PlaybackArbiter {
+        // `steadyUptime`: timed also on the clock a wall-clock step doesn't move.
+        let uptime: (@Sendable () -> TimeInterval)? = steadyUptime ? { @Sendable in clock.uptime } : nil
         let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
-                                      fadeSleep: fadeSleep, clock: { clock.now },
+                                      fadeSleep: fadeSleep, clock: { clock.now }, uptime: uptime,
                                       onStatusUpdate: statuses(playback: { published.set($0) }, mutedInstead: { mutedInstead?.append($0) }),
                                       hearsPlayer: { await hearing.answer(since: $0) }, quietAppPlaysAgain: quietAppPlaysAgain,
                                       inputToPlayer: { inputAsked?.append($0); return userPlayed.value }, playerMute: mute,

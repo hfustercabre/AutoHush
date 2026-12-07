@@ -20,6 +20,8 @@ package protocol MenuTree: Sendable {
     func title(of item: Element) throws(AXReadFailed) -> String?
     /// Whether it's enabled; `nil` when that can't be read.
     func isEnabled(_ item: Element) -> Bool?
+    /// The process that vends it; `nil` when that can't be read.
+    func pid(of element: Element) -> pid_t?
     /// Presses it; `false` when that wasn't possible.
     func press(_ item: Element) -> Bool
 }

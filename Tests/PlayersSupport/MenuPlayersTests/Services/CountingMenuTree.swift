@@ -33,6 +33,8 @@ final class CountingMenuTree: MenuTree, @unchecked Sendable {
     private var nodes: [Int: Node] = [:]
     private var invalid: Set<Int> = []
     private var bars: [pid_t: Int] = [:]
+    /// Each element's process, where it isn't its menu bar's app's.
+    private var owners: [Int: pid_t] = [:]
     private var _calls: [Call] = []
 
     var calls: [Call] { lock.withLock { _calls } }
@@ -62,6 +64,9 @@ final class CountingMenuTree: MenuTree, @unchecked Sendable {
     func removeMenuBar(pid: pid_t) {
         lock.withLock { if let old = bars.removeValue(forKey: pid) { invalidate(old) } }
     }
+
+    /// Makes `element` one that process `pid` vends (a remote view).
+    func setOwner(_ pid: pid_t, of element: Int) { lock.withLock { owners[element] = pid } }
 
     func setTitle(_ title: String, of item: Int) { lock.withLock { nodes[item]?.item?.title = title } }
     func setEnabled(_ enabled: Bool?, of item: Int) { lock.withLock { nodes[item]?.enabled = enabled } }
@@ -103,4 +108,16 @@ final class CountingMenuTree: MenuTree, @unchecked Sendable {
     }
 
     func press(_ item: Int) -> Bool { read(.press(item), item) != nil }
+
+    /// Not logged: read from the element itself, without asking its app.
+    func pid(of element: Int) -> pid_t? {
+        lock.withLock {
+            if let owner = owners[element] { return owner }
+            return bars.first { bar in Self.holds(bar.value, element, in: nodes) }?.key
+        }
+    }
+
+    private static func holds(_ root: Int, _ element: Int, in nodes: [Int: Node]) -> Bool {
+        root == element || (nodes[root]?.children ?? []).contains { holds($0, element, in: nodes) }
+    }
 }

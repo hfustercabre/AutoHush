@@ -29,10 +29,10 @@ extension PlaybackArbiter {
     /// its tap's mute in place of the pause (so while it said it doesn't
     /// play, or kept), a call in it, and its real pause pressed as the
     /// output went away, not answered yet, or ending so, not told yet
-    /// (`outputGoneEndings`).
+    /// (`outputGoneEndings`), or a resume stopping so (`resumeStoppedAsOutputWent`).
     var pauseHold: PauseHold {
         PauseHold(mute: mutedInstead ? .tap(whileQuiet: mute.whileQuiet) : nil, kept: mute.isInsteadKept,
-                  call: pause.call, outputGone: outputGoneCheckUnderWay || outputGoneEndings > 0)
+                  call: pause.call, outputGone: outputGoneCheckUnderWay || outputGoneEndings > 0 || resumeStoppedAsOutputWent)
     }
 
     /// Tells the app how it holds its pause, once any part of it changed.

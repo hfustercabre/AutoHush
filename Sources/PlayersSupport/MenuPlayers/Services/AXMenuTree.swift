@@ -30,6 +30,10 @@ package struct AXMenuTree: MenuTree {
         item.value(kAXEnabledAttribute) as? Bool
     }
 
+    package func pid(of element: AXUIElement) -> pid_t? {
+        element.ownerPID
+    }
+
     package func press(_ item: AXUIElement) -> Bool {
         AXUIElementPerformAction(item, kAXPressAction as CFString) == .success
     }

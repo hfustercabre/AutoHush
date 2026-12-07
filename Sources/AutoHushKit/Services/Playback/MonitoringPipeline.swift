@@ -148,6 +148,7 @@ package final class MonitoringPipeline {
         let arbiter = PlaybackArbiter(
             player: player,
             configuration: configuration,
+            uptime: Uptime.now,
             autoPauseEnabled: autoPauseEnabled,
             resumesHeld: resumesHeld,
             onStatusUpdate: { statusUpdates.yield(.update($0)) },
@@ -176,6 +177,7 @@ package final class MonitoringPipeline {
             onAssertionsLearned: { statusUpdates.yield(.update(.learnedAssertions($0, $1))) },
             detectionMethod: detectionMethod,
             audioLevelsNeeded: false, // until the arbiter knows the player's state
+            uptime: Uptime.now,
             onActiveSourcesChange: { statusUpdates.yield(.update(.activeSources($0))) },
             onDetectionModeChange: { statusUpdates.yield(.update(.detection($0))) }
         )

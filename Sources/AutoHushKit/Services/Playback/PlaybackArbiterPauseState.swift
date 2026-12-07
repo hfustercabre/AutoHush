@@ -27,6 +27,10 @@ extension PlaybackArbiter {
         /// a mute after a wake left their earlier start standing, so the
         /// player starting again by itself played on over the apps.
         private(set) var held = false
+        /// Which pause is held: changed as one begins (`hold` with none
+        /// held), so a step that waited tells the same pause from a newer one
+        /// (`keepPaused`; C2-REF-2).
+        private(set) var generation = 0
         /// The pause held is a mute of the player's own
         /// (`muteIfPlayingAnyway`), lifted by `shutdown`.
         private(set) var heldByMute = false
@@ -108,6 +112,7 @@ extension PlaybackArbiter {
         /// it's a mute of the player's own (unchanged when `nil`); `call`: a
         /// call came in it; `date`: when it took, if AutoHush took it then.
         mutating func hold(byMute: Bool? = nil, call: Bool = false, at date: Date? = nil) {
+            if !held { generation += 1 }
             held = true
             leftToUser = false
             if let byMute { heldByMute = byMute }

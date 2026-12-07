@@ -10,10 +10,12 @@ extension PlaybackArbiterTests {
                             configuration: AppConfiguration = .testing, mutedInstead: Locked<[Bool]>? = nil,
                             quietAppPlaysAgain: @escaping @Sendable () async -> Bool = { false },
                             scheduler: ManualDebounceScheduler,
-                            fadeSleep: @escaping VolumeFader.Sleep = { try? await Task.sleep(for: .seconds($0)) }) async -> PlaybackArbiter {
+                            fadeSleep: @escaping VolumeFader.Sleep = { try? await Task.sleep(for: .seconds($0)) },
+                            steadyUptime: Bool = false) async -> PlaybackArbiter {
         let arbiter = await pausedForAnotherApp(player, clock: clock, userPlayed: userPlayed, hearing: hearing, mute: mute,
                                          published: published, configuration: configuration, mutedInstead: mutedInstead,
-                                         quietAppPlaysAgain: quietAppPlaysAgain, scheduler: scheduler, fadeSleep: fadeSleep)
+                                         quietAppPlaysAgain: quietAppPlaysAgain, scheduler: scheduler, fadeSleep: fadeSleep,
+                                         steadyUptime: steadyUptime)
         await player.setState(.playing) // its pause didn't take
         await firstLook(scheduler, arbiter, clock: clock)
         #expect(mute.muteCount == 1)

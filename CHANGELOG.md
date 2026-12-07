@@ -12,7 +12,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Pause on disconnect** keeps the music paused in a few more rare
   cases: another app starting just as the output goes away, two outputs
   going away within seconds, Auto-Pause turned off and on again as the
-  music resumes, or the Mac’s clock set back.
+  music resumes, the output going away during a resume, or the Mac’s
+  clock set back or forward.
+- With **Pause on disconnect**, a player muted while it said it was
+  paused now shows as paused while AutoHush checks it, and as **Not
+  playing** once its pause took, never as **Playing**.
+- The music started in the player just as AutoHush pauses it for an app
+  stays playing when you started it.
 
 ## [1.4.12] — 2026-12-06
 

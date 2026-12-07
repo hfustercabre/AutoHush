@@ -36,6 +36,7 @@ extension PlaybackArbiter {
     func muteInsteadOfPause(_ why: String, failure: MusicPlayerError, whileQuiet: Bool = false) async -> Bool {
         let began = volumeLeveler?.lowerings ?? 0
         let held = pausedByUs // never the user's while held (`pausedByUs`)
+        let disconnects = outputGoneWhileHeld
         // A mute lifted just before is lifted first, so it can't lift this one.
         await muteLift?.value
         // Muted already, kept through the pause: only a relaunched process to mute.
@@ -49,10 +50,15 @@ extension PlaybackArbiter {
                 await playerMute.unmute()
                 return true
             }
-            if isAsleep || pause.slept || pause.outputGone {
+            // Its held pause became the user's as the output went away while
+            // the tap was made (`keepPaused`: nothing pressed, not muted yet):
+            // paused for real as one playing is, never held again, which the
+            // apps' stop would unmute on the next output (A4).
+            let wentAway = held && !pausedByUs && outputGoneWhileHeld != disconnects
+            if isAsleep || pause.slept || pause.outputGone || wentAway {
                 // Asleep (or slept meanwhile), or the output gone: no pause held, so no mute either
                 // (what's shown changed with them).
-                let outputGone = pause.outputGone
+                let outputGone = pause.outputGone || wentAway
                 pause.forgetOutputGone()
                 mute.end()
                 // The output gone: its pause tried once more uncovered (every

@@ -95,6 +95,14 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// pause, still no input from before it counted for a start after it
     /// (`playerStartedDuringApps`; R8-1 of the F2 fix's round 18).
     var pauseFloorTakenBack: Date?
+    /// Disconnects handled while AutoHush held its pause
+    /// (`handleOutputDisconnected`): a restart mute whose tap was made
+    /// meanwhile isn't held again (`muteInsteadOfPause`; A4).
+    var outputGoneWhileHeld = 0
+    /// The pause to come is for a start already judged not the user's
+    /// (`playerStartedDuringApps`): not judged again as it reads the player
+    /// playing, with less to go on (R5-2).
+    var pauseForJudgedStart = false
     /// Presses as the output went away asked for (`OutputGonePresses`),
     /// from before their turn (R5-1 of the F2 fix's round 5) to their end.
     var pressesAsOutputWent = 0
@@ -130,10 +138,15 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// meanwhile may come before that pause takes, and doesn't end it
     /// (`pausedAsOutputWentAt`); a report that it plays is from before it
     /// (`handlePlayerStateChange`).
-    var pausingAsOutputWent: Bool {
-        pressesAsOutputWent > 0 || resumesOutputGone.values.contains { $0.gone.withLock { $0 } }
-    }
+    var pausingAsOutputWent: Bool { pressesAsOutputWent > 0 || resumeStoppedAsOutputWent }
+    /// A resume under way stopping as the output went away
+    /// (`resumesOutputGone`): told as such a hold, so a quit or take-back
+    /// meanwhile doesn't resume it on the next output (R-3's residual).
+    var resumeStoppedAsOutputWent: Bool { resumesOutputGone.values.contains { $0.gone.withLock { $0 } } }
     let clock: @Sendable () -> Date
+    /// Seconds on a clock a wall-clock step doesn't move (`Uptime`), for the
+    /// output-gone check's spans (`realPauseRefused`; R13-I1, C2-REF-3).
+    let uptime: @Sendable () -> TimeInterval
     var isShutDown = false
     /// Stopped handing its pause over (`shutdown(handingOver:)`): a page's
     /// own mute that held it is the new monitoring's now, which presses
@@ -376,6 +389,7 @@ actor PlaybackArbiter: PlaybackArbiting {
         debounceScheduler: any PlaybackArbiterDebounceScheduling = TaskSleepDebounceScheduler(),
         fadeSleep: @escaping VolumeFader.Sleep = { try? await Task.sleep(for: .seconds($0)) },
         clock: @escaping @Sendable () -> Date = { Date() },
+        uptime: (@Sendable () -> TimeInterval)? = nil,
         autoPauseEnabled: Bool = true,
         resumesHeld: Bool = false,
         onStatusUpdate: @escaping @Sendable (MonitoringStatusUpdate) -> Void = { _ in },
@@ -401,6 +415,9 @@ actor PlaybackArbiter: PlaybackArbiting {
         self.configuration = configuration
         self.debounceScheduler = debounceScheduler
         self.clock = clock
+        // Unless given (the app gives `Uptime.now`): `clock`'s, so a test
+        // moving only that one moves both.
+        self.uptime = uptime ?? { clock().timeIntervalSinceReferenceDate }
         self.autoPauseEnabled = autoPauseEnabled
         self.resumesHeld = resumesHeld
         self.onStatusUpdate = onStatusUpdate

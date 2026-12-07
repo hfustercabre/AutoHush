@@ -30,7 +30,7 @@ extension PlaybackArbiterTests {
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
                 if pauses { await player.overrideState(.paused) }
-                return (Date(), nil)
+                return (Date(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }

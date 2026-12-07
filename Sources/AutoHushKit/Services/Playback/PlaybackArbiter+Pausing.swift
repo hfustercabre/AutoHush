@@ -94,6 +94,7 @@ extension PlaybackArbiter {
         pendingPauseTask = nil
         pendingPauseWait = nil
         pendingPauseID = nil
+        pauseForJudgedStart = false
     }
 
     /// `heardAlready`: a fade-out called off left the music down, and an
@@ -104,6 +105,8 @@ extension PlaybackArbiter {
     private func pauseMusicIfNeeded(heardAlready: Bool = false) async {
         guard autoPauseEnabled, !isAsleep else { return }
         let checked = clock(), taken = pausesAsOutputWentTaken
+        let judgedStart = pauseForJudgedStart // its start judged not the user's already (R5-2)
+        pauseForJudgedStart = false
         pause.begin(lowerings: volumeLeveler?.lowerings ?? 0)
         guard playsLocally else {
             // A player paused here closes its output a few seconds later,
@@ -115,6 +118,7 @@ extension PlaybackArbiter {
             logger.info("[arbiter] \(self.player.name, privacy: .public) isn’t playing on this Mac — not pausing")
             return
         }
+        let wasIdle = [PlayerState.paused, .stopped, .notRunning].contains(playerState) // before the read
         let state = await livePlayerState()
         guard state == .playing else {
             if await muteIfPlayingAnyway(saying: state) { return }
@@ -129,6 +133,16 @@ extension PlaybackArbiter {
         heardWhileQuietSince = nil
         // Things may have changed while the player answered.
         guard !isShutDown, autoPauseEnabled, !isFadingOut, !activeSources.isEmpty else { return }
+        // Not playing as this pause began, playing as it reads it: started
+        // meanwhile, judged as any start while apps play, the user's left
+        // playing (R5-2; `playerStartedDuringApps` waits for a pause under way).
+        // Not during AutoHush's own pause: a restart then is judged as one
+        // (`handleRestart`, silent during the pause first; D1 of its review).
+        if wasIdle, !judgedStart, !pausedByUs, userStartedIt(startedWithin: checked...max(checked, clock())) {
+            pause.leaveToUser()
+            logger.info("[arbiter] \(self.player.name, privacy: .public) was started by the user as its pause read it — left playing")
+            return
+        }
         // Not heard (a muted trailer, a silent preview): nothing to pause.
         // Read from the levels the monitor measures, so nothing waits; asked
         // again every second while apps play, so it's paused once heard.

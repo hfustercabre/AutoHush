@@ -17,8 +17,9 @@ import Foundation
 /// check's waits would end at once, a press only slow to show taken as
 /// ignored and the next way pressed over it (R5 of the 1.4.12 fixes' review).
 package actor OutputGonePresses {
-    /// When a press began, and its refusal: `nil` once paused.
-    typealias Pressed = (at: Date, refusal: MusicPlayerError?)
+    /// When a press began, on the wall clock and on `Uptime`'s, and its
+    /// refusal: `nil` once paused.
+    typealias Pressed = (at: Date, up: TimeInterval, refusal: MusicPlayerError?)
 
     /// Each player's latest press, under way or waiting, by its bundle ID,
     /// until it ends: the next one waits for it.
