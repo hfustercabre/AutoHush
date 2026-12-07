@@ -1,7 +1,7 @@
 # Builds AutoHush with warnings as errors and runs its tests on every push
 # to stg (where dev's changes go together before a release) and to a
 # release/ or hotfix/ branch, then builds AutoHush.app with
-# Scripts/build-app.sh. Nothing runs on dev, on the task branches or on pull
+# Scripts/build-app.sh, and runs the same tests on macOS 15 and 26. Nothing runs on dev, on the task branches or on pull
 # requests: changes are tested before they're merged into dev, and together
 # once they reach stg. It reads the code and nothing else: no secrets, no
 # writing to the repository (only a failed run's crash reports, as the run's
@@ -46,6 +46,16 @@ jobs:
           AUTOHUSH_QUICK_TESTS: "1"
           AUTOHUSH_TEST_WAIT: "90"
         run: swift test
+      - name: Pack the tests for the older macOS versions
+        # The test bundles as built here, with Xcode 27's testing frameworks:
+        # the older runners have no Xcode 27 to build them
+        # (.github/scripts/older-macos-tests.sh).
+        run: bash .github/scripts/older-macos-tests.sh make "$RUNNER_TEMP/older-macos-kit.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: older-macos-kit
+          path: ${{ runner.temp }}/older-macos-kit.tar
+          retention-days: 1
       - name: Keep the crash reports
         # A test process that crashes leaves only "exited with unexpected
         # signal code 6" in the log (run 40352208857, 2026-10-26): macOS's
@@ -109,3 +119,30 @@ jobs:
               print("::error::build-app.sh changed the string catalogs: build on a Mac (Scripts/build-app.sh) and commit them; a text two areas use belongs in Localizable (DEVELOPMENT.md, Translations)")
               sys.exit(1)
           PY
+
+  older-macos:
+    # The same tests on every older major macOS a runner offers (14 is
+    # retired: 14.4, AutoHush's minimum, runs in a local VM before a
+    # release). Built above: these runners have no Xcode 27.
+    name: Test on macOS ${{ matrix.macos }}
+    needs: build-and-test
+    strategy:
+      fail-fast: false
+      matrix:
+        macos: ['15', '26']
+    runs-on: macos-${{ matrix.macos }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: older-macos-kit
+          path: ${{ runner.temp }}
+      - name: Test
+        # As on the Xcode 27 runner: without the slow tests, waits of 90 s.
+        env:
+          AUTOHUSH_QUICK_TESTS: "1"
+          AUTOHUSH_TEST_WAIT: "90"
+        run: bash .github/scripts/older-macos-tests.sh run "$RUNNER_TEMP/older-macos-kit.tar"

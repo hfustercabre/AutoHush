@@ -376,6 +376,8 @@ Defaults that aren't in Settings, such as tick rates, the gap tolerance and the 
 
 Developing AutoHush needs Xcode 27 or later, which runs on macOS 26.6 or later (the package's Swift tools are 6.4); AutoHush itself runs on macOS 14.4 and later. Any warning fails a build (`Package.swift`).
 
+CI (`.github/workflows/build-and-test.yml`, on `stg`, `release/…` and `hotfix/…`) builds and tests on macOS 27, then runs the same test bundles on macOS 15 and 26, which have no Xcode 27 (`.github/scripts/older-macos-tests.sh`). macOS 14.4 has no runner left: it's tested before each release.
+
 ```bash
 swift build      # build every module and the tools
 swift test       # run the tests of every module
