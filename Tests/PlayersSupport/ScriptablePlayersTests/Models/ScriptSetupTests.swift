@@ -211,4 +211,65 @@ struct ScriptSetupTests {
         #expect(front.forKeyword(ScriptablePlayer.Code.keyData)?.int32Value == 1)
         #expect(front.forKeyword(ScriptablePlayer.Code.desiredClass)?.typeCodeValue == fourCharCode("docu"))
     }
+
+    @Test("a code is read as an .sdef writes it: \"0x\" and hex digits, else text in Mac Roman; another length is no code")
+    func codesAsWritten() {
+        #expect(ScriptedAppPlayer.code("0x73706679") == fourCharCode("spfy"))
+        #expect(ScriptedAppPlayer.code("ƒpfy") == 0xC470_6679) // ƒ is 0xC4 in Mac Roman
+        #expect(ScriptedAppPlayer.code("0x12") == fourCharCode("0x12")) // too short for hex: text
+        for notOne in ["spf", "spfyP", "0x737066", "0x7370667G", "日本語x", ""] {
+            #expect(ScriptedAppPlayer.code(notOne) == 0, "\(notOne)")
+        }
+        // A command's 8 bytes, split as bytes: its suite's 4, then its own 4.
+        let hex = ScriptedAppPlayer.makeCommandEvent("0x7370667950617573", processIdentifier: 4242)
+        #expect(hex.eventClass == fourCharCode("spfy") && hex.eventID == fourCharCode("Paus"))
+        let roman = ScriptedAppPlayer.makeCommandEvent("ƒpfyPaus", processIdentifier: 4242)
+        #expect(roman.eventClass == 0xC470_6679 && roman.eventID == fourCharCode("Paus"))
+    }
+
+    @Test("a dictionary whose codes are written in hex or Mac Roman reads as one in plain text: its suite found by bytes, a code of another length left out")
+    func dictionaryCodesAsWritten() throws {
+        // Spotify's, its codes in hex.
+        let hex = try dictionary("""
+            <dictionary><suite name="Spotify Suite" code="0x73706679">
+              <command name="pause" code="0x7370667950617573"/><command name="play" code="0x73706679506C6179"/>
+              <class name="application" code="0x63617070">
+                <property name="player state" code="0x70506C53"/><property name="sound volume" code="0x70566F6C"/>
+              </class>
+              <enumeration name="ePlS" code="0x65506C53">
+                <enumerator name="stopped" code="0x6B505353"/><enumerator name="playing" code="0x6B505350"/>
+                <enumerator name="paused" code="0x6B505370"/>
+              </enumeration>
+            </suite></dictionary>
+            """)
+        #expect(hex.suite == "spfy" && hex.fitsScriptablePlayer)
+        #expect(ScriptSetup(dictionary: hex)
+            == ScriptSetup(commands: .pauseAndPlay(pause: "spfyPaus", play: "spfyPlay"), state: .playerState, hasVolume: true))
+        // QuickTime Player's, its play and pause in hex: still told which document.
+        let documents = try dictionary(quickTime.replacingOccurrences(of: #""MVWRplay""#, with: #""0x4D565752706C6179""#)
+            .replacingOccurrences(of: #""MVWRpaus""#, with: #""0x4D56575270617573""#))
+        #expect(ScriptSetup(dictionary: documents)?.actsOnDocuments == true)
+        #expect(ScriptSetup(dictionary: documents)?.state == .documents(documentClass: "docu", playing: "splg"))
+
+        let roman = try dictionary("""
+            <dictionary><suite name="Jukebox" code="ƒuke">
+              <command name="pause" code="ƒukePaus"/><command name="play" code="ƒukePlay"/><command name="stop" code="ƒukeStp"/>
+            </suite></dictionary>
+            """)
+        #expect(roman.suite == "ƒuke")
+        #expect(roman.commands["ƒukeStp"] == nil) // 7 bytes: no code
+        #expect(ScriptSetup(dictionary: roman)?.commands == .pauseAndPlay(pause: "ƒukePaus", play: "ƒukePlay"))
+        #expect(ScriptedAppPlayer.makeCommandEvent("ƒukePaus", processIdentifier: 4242).eventClass == 0xC475_6B65)
+
+        // A suite whose bytes hold a line break: two bytes, one character.
+        let lineBreak = try dictionary("""
+            <dictionary><suite name="Odd" code="0x610D0A62">
+              <command name="pause" code="0x610D0A6250617573"/><command name="play" code="0x610D0A62506C6179"/>
+            </suite></dictionary>
+            """)
+        #expect(lineBreak.suite == "a\r\nb")
+        #expect(ScriptSetup(dictionary: lineBreak)?.commands == .pauseAndPlay(pause: "a\r\nbPaus", play: "a\r\nbPlay"))
+        let pause = ScriptedAppPlayer.makeCommandEvent("a\r\nbPaus", processIdentifier: 4242)
+        #expect(pause.eventClass == 0x610D_0A62 && pause.eventID == fourCharCode("Paus"))
+    }
 }

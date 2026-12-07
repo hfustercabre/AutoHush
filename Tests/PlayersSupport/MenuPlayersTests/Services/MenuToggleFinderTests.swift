@@ -52,6 +52,25 @@ struct MenuToggleFinderTests {
         #expect(tree.calls == [.title(toggle), .enabled(toggle)])
     }
 
+    @Test("an app that doesn't answer its remembered item's title isn't walked then (it would wait again), the item forgotten: the next read walks, so an item that fails so every time isn't kept for good (diff review of the known small bugs)")
+    func timedOutReadDoesNotWalk() {
+        let (finder, tree, toggle) = finder()
+        _ = read(finder)
+        tree.setAnswering(false, pid: 7)
+        tree.clearCalls()
+        #expect(read(finder) == nil)
+        #expect(tree.calls == [.title(toggle)]) // no walk
+        tree.clearCalls()
+        #expect(read(finder) == nil)
+        #expect(tree.calls.contains(.menuBar(7))) // forgotten: walked
+        #expect(!tree.calls.contains(.title(toggle)))
+        tree.setAnswering(true, pid: 7)
+        #expect(read(finder) == MenuToggle(title: "Pause", isEnabled: true)) // found again
+        tree.clearCalls()
+        #expect(read(finder) == MenuToggle(title: "Pause", isEnabled: true))
+        #expect(tree.calls == [.title(toggle), .enabled(toggle)]) // remembered again
+    }
+
     @Test("a remembered item whose enabled state can't be read is looked up again")
     func unreadableEnabledWalksAgain() {
         let (finder, tree, toggle) = finder()

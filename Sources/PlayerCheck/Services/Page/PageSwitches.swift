@@ -15,7 +15,7 @@ import AutoHushKit
     // Turned on by this tool already (a window brought back from another
     // desktop, `revealPage`): set on again, and still turned off at the end;
     // through `setSwitchOn`, so not once a stop took it (K4b-2 of the 2026-12-02 check).
-    if changes.switchesOn.contains(attribute) { return setSwitchOn(attribute, pid: pid) }
+    if changes.switchesOn.contains(attribute) { return setSwitchOn(attribute, pid: pid) == .taken }
     // VoiceOver's switch is read first (Electron's isn't: off, as far as it
     // knows); nil when it couldn't be read (no answer, or an error): a set
     // is then noted only once taken, so a refused one, or one a stop
@@ -30,9 +30,12 @@ import AutoHushKit
     }
     // Electron's with the page readable already: left on (someone may have it on).
     let leftOn = attribute == manualAccessibility && pageReadable && action == nil
-    guard setSwitchOn(attribute, wasOn: leftOn, unknownBefore: before == nil, pid: pid) else {
+    switch setSwitchOn(attribute, wasOn: leftOn, unknownBefore: before == nil, pid: pid) {
+    case .taken: break
+    case .refused:
         say("  \(switchName(attribute)) (\(attribute)): not taken")
         return false
+    case .stopped: return false // not set, or put back: the check is stopping, nothing refused
     }
     if leftOn { say("  \(switchName(attribute)) on, and left on: VoiceOver or another tool may have it on") }
     return true

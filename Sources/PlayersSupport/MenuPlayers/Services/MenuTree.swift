@@ -15,13 +15,23 @@ package protocol MenuTree: Sendable {
     func shortcutKey(of item: Element) -> Int?
     /// Its shortcut's modifiers (0 is ⌘ alone); `nil` when it doesn't say.
     func shortcutModifiers(of item: Element) -> Int?
-    /// Its title, `nil` without one; thrown when the app didn't answer
-    /// (busy, gone, or the item replaced).
-    func title(of item: Element) throws(AXReadFailed) -> String?
+    /// Its title, `nil` without one; thrown when it can't be read, told
+    /// apart from the app not answering in time.
+    func title(of item: Element) throws(MenuReadFailed) -> String?
     /// Whether it's enabled; `nil` when that can't be read.
     func isEnabled(_ item: Element) -> Bool?
     /// The process that vends it; `nil` when that can't be read.
     func pid(of element: Element) -> pid_t?
     /// Presses it; `false` when that wasn't possible.
     func press(_ item: Element) -> Bool
+}
+
+/// A read of a menu item that failed.
+package enum MenuReadFailed: Error {
+    /// The app didn't answer in time (busy, hung): its menu bar wouldn't
+    /// answer either.
+    case timedOut
+    /// The app answered, but the item can't be read: replaced (TIDAL
+    /// rebuilds its menu bar), or another failure.
+    case unreadable
 }

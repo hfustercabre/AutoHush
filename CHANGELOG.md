@@ -12,13 +12,25 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **Pause on disconnect** keeps the music paused in a few more rare
   cases: another app starting just as the output goes away, two outputs
   going away within seconds, Auto-Pause turned off and on again as the
-  music resumes, the output going away during a resume, or the Mac’s
-  clock set back or forward.
+  music resumes, the output going away during a resume or as AntiDot
+  mode is turned on, or the Mac’s clock set back or forward.
 - With **Pause on disconnect**, a player muted while it said it was
   paused now shows as paused while AutoHush checks it, and as **Not
   playing** once its pause took, never as **Playing**.
 - The music started in the player just as AutoHush pauses it for an app
   stays playing when you started it.
+- A **web app** muted because it refused a pause is paused, when it can
+  be, before AntiDot mode lifts its mute, so it isn’t heard over the
+  other app.
+- **Stopping Add an App’s check** puts the app’s window back even when a
+  step ends just as the stop’s time runs out, and its log no longer says
+  a switch wasn’t taken when the stop turned it off.
+- **Add an App** reads scripting codes written in hex or with accented
+  letters.
+- **Level the volume** no longer logs a lowering that the output’s driver
+  undid at once, as eqMac’s can.
+- The keyboard’s highlight keeps the right order after a row scrolls out
+  and back.
 
 ## [1.4.12] — 2026-12-06
 

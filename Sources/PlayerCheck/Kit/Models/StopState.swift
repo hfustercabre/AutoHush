@@ -17,6 +17,7 @@ package final class StopState: Sendable {
         var inTrial = false, away = false, holding = false
         var requestedAt: Date?
         var deadlineSet = false
+        var puttingBack = false, ending = false
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
@@ -64,6 +65,34 @@ package final class StopState: Sendable {
             return true
         }
     }
+    /// How long the `deadline`, reached while the stop puts back what the
+    /// check changed (`beginPuttingBack`), waits for that still: ended
+    /// meanwhile, the tool left the app's window moved (R6 of the 11-28
+    /// fixes' review). Short, so the tool's own end (the switches, the app
+    /// in front) is done before AutoHush ends a check still running 90 s
+    /// after its Stop.
+    package static let putBackAllowance: TimeInterval = 5
+    /// The stop puts back what the check changed (`stopIfRequested`: the
+    /// window first), then ends the tool.
+    package func beginPuttingBack() { state.withLock { $0.puttingBack = true } }
+    /// While the stop puts back what the check changed, its end not begun:
+    /// the `deadline` waits (`putBackAllowance`).
+    package var isPuttingBack: Bool { state.withLock { $0.puttingBack && !$0.ending } }
+    /// True once, for the first to end the tool (`stopNow`): a second (the
+    /// deadline, a signal, the check at its next step) leaves the end to it,
+    /// so what's put back isn't put back twice at once.
+    package func beginEnding() -> Bool {
+        state.withLock {
+            guard !$0.ending else { return false }
+            $0.ending = true
+            return true
+        }
+    }
+    /// How long a second caller of the tool's end waits for the first to end
+    /// it (`beginEnding`): longer than that end's own put back takes (the
+    /// switches, a set under way 6 s, the app in front 10 s), so it ends
+    /// the tool itself only when the first is stuck.
+    package static let endingAllowance: TimeInterval = 30
     /// The window is back where it was.
     package func windowBack() { state.withLock { $0.away = false } }
     package var isWindowAway: Bool { state.withLock { $0.away } }

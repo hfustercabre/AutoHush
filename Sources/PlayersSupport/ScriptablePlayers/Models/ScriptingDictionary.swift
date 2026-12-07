@@ -25,9 +25,15 @@ package struct ScriptingDictionary: Equatable, Sendable {
 
     /// The app's own suite, which holds both pause and play ("spfy").
     package var suite: String? {
-        let pauses = Set(commands.keys.filter { $0.hasSuffix("Paus") }.map { String($0.prefix(4)) })
-        let plays = Set(commands.keys.filter { $0.hasSuffix("Play") }.map { String($0.prefix(4)) })
-        return pauses.intersection(plays).sorted().first
+        // By bytes: a command's code is its suite's 4, then its own 4.
+        func suites(holding event: String) -> Set<String> {
+            Set(commands.keys.compactMap { code -> String? in
+                guard let bytes = ScriptedAppPlayer.codeBytes(code, count: 8),
+                      bytes.suffix(4).elementsEqual(event.utf8) else { return nil }
+                return String(bytes: bytes.prefix(4), encoding: .macOSRoman)
+            })
+        }
+        return suites(holding: "Paus").intersection(suites(holding: "Play")).sorted().first
     }
     /// A `player state` (pPlS), as Spotify's and Music's.
     package var hasPlayerState: Bool { properties["pPlS"] != nil }
@@ -111,24 +117,34 @@ package struct ScriptingDictionary: Equatable, Sendable {
         return resources.contains { $0.hasSuffix(".sdef") || $0.hasSuffix(".scriptSuite") }
     }
 
+    /// A code as an .sdef writes it, `count` bytes long, as its text in Mac
+    /// Roman ("0x73706679": "spfy"), so it reads the same however it's
+    /// written; `nil` when it isn't one (`ScriptedAppPlayer.codeBytes`).
+    static func code(_ written: String, count: Int = 4) -> String? {
+        ScriptedAppPlayer.codeBytes(written, count: count).flatMap { String(bytes: $0, encoding: .macOSRoman) }
+    }
+
     /// The commands, properties and enumerators of a dictionary's XML; `nil`
-    /// with neither commands nor properties.
+    /// with neither commands nor properties. A code that isn't one is left out.
     static func parse(_ document: XMLDocument) -> ScriptingDictionary? {
         var dictionary = ScriptingDictionary()
-        func attributes(_ xpath: String) -> [(code: String, name: String)] {
+        func attributes(_ xpath: String, count: Int = 4) -> [(code: String, name: String)] {
             ((try? document.nodes(forXPath: xpath)) ?? []).compactMap { node in
-                guard let element = node as? XMLElement, let code = element.attribute(forName: "code")?.stringValue else { return nil }
+                guard let element = node as? XMLElement,
+                      let code = element.attribute(forName: "code")?.stringValue.flatMap({ Self.code($0, count: count) })
+                else { return nil }
                 return (code, element.attribute(forName: "name")?.stringValue ?? "")
             }
         }
-        for (code, name) in attributes("//command") { dictionary.commands[code] = name }
+        for (code, name) in attributes("//command", count: 8) { dictionary.commands[code] = name }
         for (code, name) in attributes("//class[@name='application']/property | //class-extension[@extends='application']/property") {
             dictionary.properties[code] = name
         }
         dictionary.enumerators = Set(attributes("//enumerator").map(\.code))
         // A command whose direct parameter, not optional, is a document.
         for node in (try? document.nodes(forXPath: "//command[direct-parameter]")) ?? [] {
-            guard let command = node as? XMLElement, let code = command.attribute(forName: "code")?.stringValue,
+            guard let command = node as? XMLElement,
+                  let code = command.attribute(forName: "code")?.stringValue.flatMap({ Self.code($0, count: 8) }),
                   let parameter = command.elements(forName: "direct-parameter").first,
                   parameter.attribute(forName: "optional")?.stringValue != "yes" else { continue }
             let types = [parameter.attribute(forName: "type")?.stringValue]

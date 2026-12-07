@@ -20,14 +20,14 @@ func setSwitch(_ attribute: String, _ on: Bool, pid: pid_t) -> Bool {
     return app.value(attribute) as? Bool == on
 }
 
-/// Sets a switch on through `changes` (`Changes.setOn`, `wasOn` and
-/// `unknownBefore` as it takes them); whether it's on. A stop that took
+/// Sets a switch on through `changes` (`Changes.setOnResult`, `wasOn` and
+/// `unknownBefore` as it takes them); on when `.taken`. A stop that took
 /// the switches while it was set, its own put back done before this set
 /// landed, has it put back again here, as the stop puts it back (R6 of the
 /// 2026-12-02 fixes' review).
-func setSwitchOn(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false, pid: pid_t) -> Bool {
-    changes.setOn(attribute, wasOn: wasOn, unknownBefore: unknownBefore, by: { setSwitch(attribute, true, pid: pid) },
-                  off: { _ = putSwitchBack(attribute, pid: pid) })
+func setSwitchOn(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false, pid: pid_t) -> Changes.SetResult {
+    changes.setOnResult(attribute, wasOn: wasOn, unknownBefore: unknownBefore, by: { setSwitch(attribute, true, pid: pid) },
+                        off: { _ = putSwitchBack(attribute, pid: pid) })
 }
 
 /// A switch this tool turned on, back as it was: off, or on for one it
@@ -64,12 +64,20 @@ let stopState = StopState()
 /// Records a stop, from any thread: true when the check stops itself at
 /// its next step (`StopState.request`); then it ends without that step
 /// once `StopState.deadline` has passed, so one that never ends can't hold
-/// the stopped check (K4b-3 of 11-27).
+/// the stopped check (K4b-3 of 11-27). The step ended, and the stop putting
+/// the window back, it waits for that a while (`StopState.putBackAllowance`):
+/// ended meanwhile, it left the window moved (R6 of the 11-28 fixes' review).
 func requestStop() -> Bool {
     guard stopState.request() else { return false }
     if stopState.setsDeadline() {
         DispatchQueue.global().asyncAfter(deadline: .now() + StopState.deadline) {
-            log("(the step under way didn't end within \(Int(StopState.deadline)) s of the stop)")
+            if stopState.isPuttingBack {
+                if !Polling.wait(seconds: StopState.putBackAllowance, every: 0.1, until: { !stopState.isPuttingBack }) {
+                    log("(the window wasn't put back within \(Int(StopState.putBackAllowance)) s more)")
+                }
+            } else {
+                log("(the step under way didn't end within \(Int(StopState.deadline)) s of the stop)")
+            }
             stopNow(CheckExitStatus.stop)
         }
     }
@@ -81,8 +89,14 @@ func requestStop() -> Bool {
 /// thread. The window, when away, is put back first by `stopIfRequested`.
 /// A switch the main thread is setting meanwhile is put back by that
 /// thread once set; the stop waits for it (`switchSetTimeout`; C-3 of
-/// 1.4.9's review: it ended first, leaving the switch on).
+/// 1.4.9's review: it ended first, leaving the switch on). Once: a second
+/// caller waits for the first to end the tool (`StopState.beginEnding`).
 func stopNow(_ code: Int32) -> Never {
+    guard stopState.beginEnding() else {
+        Thread.sleep(forTimeInterval: StopState.endingAllowance)
+        fflush(nil)
+        _exit(code)
+    }
     log("(stopped)")
     inputBlock.end()
     switchesBackOff()
@@ -105,6 +119,8 @@ func stopNow(_ code: Int32) -> Never {
 /// says (L6, 2026-10-31).
 @MainActor func stopIfRequested(_ line: String? = nil) {
     guard stopState.isRequested else { return }
+    // The deadline waits for what follows (`StopState.putBackAllowance`).
+    stopState.beginPuttingBack()
     say("  " + (line ?? "stopped: \(appName) was played again first"))
     // Input free before the window's state is read again for its line, as
     // when a check finishes (the 1.2.9 review: Stop held it a second more).

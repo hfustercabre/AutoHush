@@ -440,6 +440,9 @@ final class KeyHighlight {
         highlighted = nil
         reveal = nil
         wantsFirst = false
+        // A frame told since a control left is newer than the one it left
+        // with: kept for when it registers again (R5 of the 11-28 fixes' review).
+        for (id, frame) in earlyFrames where removedFrames[id] != nil { removedFrames[id] = frame }
         earlyFrames = [:]
         orderOnArrival = nil
     }

@@ -543,6 +543,25 @@ final class SettingsWindowControllerTests {
         #expect(!sut.keys.isLit)
     }
 
+    @Test("text that can only be selected (a value in Diagnostics) taking the keyboard is no field: the keys' highlight stays, and ↓ moves it on (K3b-6)")
+    func selectableTextIsNoField() async throws {
+        let sut = makeController()
+        defer { sut.close() }
+        sut.show(page: .behavior)
+        let window = try #require(sut.window)
+        await TestWait.until { sut.keys.page.rows.count >= 2 } // its controls, as they register
+        #expect(sut.handleKey(125, flags: [], windowNumber: window.windowNumber)) // ↓: a control lit
+        let lit = try #require(sut.keys.page.highlighted)
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 20))
+        text.isEditable = false
+        try #require(window.contentView).addSubview(text)
+        defer { text.removeFromSuperview() }
+        #expect(window.makeFirstResponder(text)) // a click on the value
+        #expect(sut.keys.page.highlighted == lit)
+        #expect(sut.handleKey(125, flags: [], windowNumber: window.windowNumber)) // ↓: the keys', not the text's
+        #expect(sut.keys.page.highlighted != nil && sut.keys.page.highlighted != lit)
+    }
+
     @Test("on Diagnostics, End reaches Show Logs… after every part, however far the form is scrolled (N3)")
     func diagnosticsButtonsLast() async throws {
         let model = makeModel()

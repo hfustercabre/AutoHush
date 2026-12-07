@@ -22,8 +22,15 @@ package struct AXMenuTree: MenuTree {
         item.value(kAXMenuItemCmdModifiersAttribute) as? Int
     }
 
-    package func title(of item: AXUIElement) throws(AXReadFailed) -> String? {
-        try item.readString(kAXTitleAttribute)
+    package func title(of item: AXUIElement) throws(MenuReadFailed) -> String? {
+        var value: CFTypeRef?
+        switch AXUIElementCopyAttributeValue(item, kAXTitleAttribute as CFString, &value) {
+        case .success: return value as? String
+        case .noValue, .attributeUnsupported: return nil
+        // The messaging time-out: the app didn't answer in time.
+        case .cannotComplete: throw MenuReadFailed.timedOut
+        default: throw MenuReadFailed.unreadable
+        }
     }
 
     package func isEnabled(_ item: AXUIElement) -> Bool? {

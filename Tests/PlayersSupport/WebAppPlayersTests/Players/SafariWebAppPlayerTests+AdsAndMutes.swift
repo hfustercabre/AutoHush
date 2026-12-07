@@ -208,6 +208,93 @@ extension SafariWebAppPlayerTests {
         #expect(setup.page.presses.isEmpty)
     }
 
+    @Test("AntiDot mode presses a pause the page refused while it's still muted, then unmutes; refused again, it unmutes anyway")
+    func antiDotPausesRefusedPause() async throws {
+        let ignored = Setup(recipe: Self.learned)
+        ignored.showPage("Pause")
+        ignored.page.onPress = { _, _ in }
+        try await ignored.player.pause() // muted instead
+        #expect(ignored.muter.muted == [4242])
+        let mutedAtPress = Locked<[Bool]>([])
+        ignored.page.onPress = { [muter = ignored.muter] page, number in
+            mutedAtPress.append(muter.isMuted)
+            page.swapWords(of: number)
+        }
+        ignored.player.allowTaps(false)
+        await TestWait.until { !ignored.muter.isMuted }
+        #expect(ignored.page.presses == [1, 1])
+        #expect(mutedAtPress.value == [true]) // never heard playing in between
+        #expect(ignored.page.buttonsByNumber[1]?.label == "Play")
+        #expect(ignored.muter.log == ["mute 4242", "unmute 4242"])
+
+        let failed = Setup(recipe: Self.learned)
+        failed.showPage("Pause")
+        failed.page.pressFails = true
+        try await failed.player.pause() // nothing pressed: muted instead
+        #expect(failed.muter.muted == [4242])
+        failed.page.pressFails = false
+        failed.player.allowTaps(false)
+        await TestWait.until { !failed.muter.isMuted }
+        #expect(failed.page.presses == [1])
+        #expect(failed.page.buttonsByNumber[1]?.label == "Play")
+
+        let refusing = Setup(recipe: Self.learned)
+        refusing.showPage("Pause")
+        refusing.page.onPress = { _, _ in }
+        try await refusing.player.pause()
+        refusing.player.allowTaps(false)
+        await TestWait.until { !refusing.muter.isMuted }
+        #expect(refusing.page.presses == [1, 1])
+        #expect(refusing.page.buttonsByNumber[1]?.label == "Pause")
+    }
+
+    @Test("AntiDot mode presses no ignored pause again while the page is out of sight, its words lagging (a late first press would be undone): it only unmutes; a failed one is still pressed (diff review of the known small bugs)")
+    func antiDotLeavesIgnoredPauseOutOfSight() async throws {
+        let ignored = Setup(recipe: Self.learned)
+        ignored.showPage("Pause")
+        ignored.page.onPress = { _, _ in }
+        try await ignored.player.pause() // muted instead
+        #expect(ignored.muter.muted == [4242])
+        ignored.page.wordsCurrent = false
+        ignored.player.allowTaps(false)
+        await TestWait.until { !ignored.muter.isMuted }
+        #expect(ignored.page.presses == [1]) // the pause's own press alone
+        #expect(ignored.muter.log == ["mute 4242", "unmute 4242"])
+
+        let failed = Setup(recipe: Self.learned)
+        failed.showPage("Pause")
+        failed.page.pressFails = true
+        try await failed.player.pause() // nothing pressed: muted instead
+        failed.page.pressFails = false
+        failed.page.wordsCurrent = false
+        failed.player.allowTaps(false)
+        await TestWait.until { !failed.muter.isMuted }
+        #expect(failed.page.presses == [1])
+    }
+
+    @Test("AntiDot mode lifts an ad's mute pressing nothing, also once the ad is over")
+    func antiDotLeavesAdMute() async throws {
+        let disabled = Setup(recipe: Self.learned)
+        disabled.showPage("Pause")
+        disabled.page.buttonsByNumber[1]?.isEnabled = false
+        try await disabled.player.pause() // muted, nothing pressed
+        #expect(disabled.muter.muted == [4242])
+        disabled.page.buttonsByNumber[1]?.isEnabled = true // the ad is over
+        disabled.player.allowTaps(false)
+        await TestWait.until { !disabled.muter.isMuted }
+        #expect(disabled.page.presses.isEmpty)
+
+        let playsAnyway = Setup(recipe: Self.learned)
+        playsAnyway.showPage("Play")
+        playsAnyway.page.sound = true
+        playsAnyway.probe.audible = true
+        #expect(await playsAnyway.player.muteIfPlayingAnyway())
+        playsAnyway.page.set(1, label: "Pause") // the song starts after the ad
+        playsAnyway.player.allowTaps(false)
+        await TestWait.until { !playsAnyway.muter.isMuted }
+        #expect(playsAnyway.page.presses.isEmpty)
+    }
+
     @Test("stopping monitoring lifts a mute without playing")
     @MainActor
     func stopUnmutes() async throws {

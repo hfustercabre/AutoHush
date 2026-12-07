@@ -29,7 +29,9 @@ struct WindowKeyPress {
         if let editor = window.firstResponder as? NSTextView, editor.hasMarkedText() { return nil }
         let key = HighlightKey(keyCode: keyCode, modifiers: flags)
         self.key = key
-        focus = window.firstResponder is NSText ? .textField // a field's editor
+        // A field's editor; text that can only be selected (a value in
+        // Diagnostics or About) takes nothing typed, so it's no field (K3b-6).
+        focus = (window.firstResponder as? NSText)?.isEditable == true ? .textField
             : fullKeyboardAccess() && !(window.firstResponder is NSWindow) ? .control : .none
         isEscape = keyCode == Self.escapeKeyCode && flags.isDisjoint(with: [.command, .option, .control, .shift])
     }

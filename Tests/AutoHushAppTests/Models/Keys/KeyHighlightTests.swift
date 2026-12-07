@@ -86,6 +86,26 @@ struct KeyHighlightTests {
         #expect(keyboard.controls[other]?.frame == moved)
     }
 
+    @Test("a frame told while a control was gone still wins over the one it left with once the highlight is cleared; with none told, the one it left with stays (R5 of the 11-28 fixes' review, K3b-4)")
+    func frameToldWhileRemovedOutlivesClear() {
+        let keyboard = KeyHighlight()
+        let row = UUID(), other = UUID()
+        let left = CGRect(x: 0, y: 120, width: 300, height: 30)
+        for id in [row, other] {
+            _ = keyboard.light(id) // as its view draws it
+            keyboard.register(id, .init())
+            keyboard.update(id, frame: left)
+            keyboard.remove(id)
+        }
+        let moved = CGRect(x: 0, y: 300, width: 300, height: 30)
+        keyboard.update(row, frame: moved) // told before it registers again
+        keyboard.clear() // the menu opens, or a search takes the keyboard
+        keyboard.register(row, .init()) // SwiftUI tells no frame
+        #expect(keyboard.controls[row]?.frame == moved)
+        keyboard.register(other, .init())
+        #expect(keyboard.controls[other]?.frame == left)
+    }
+
     @Test("each key's arrival asks again to scroll it into view, on the control lit already too; the pointer's never does (K3b-3)")
     func revealAsksAgain() {
         let keyboard = KeyHighlight()

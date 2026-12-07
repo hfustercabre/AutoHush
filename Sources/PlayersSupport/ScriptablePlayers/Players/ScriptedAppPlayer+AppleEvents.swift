@@ -9,16 +9,38 @@ extension ScriptedAppPlayer {
     typealias Code = ScriptablePlayer.Code
 
     /// A code read from a dictionary at run time as a number ("spfy" →
-    /// 0x73706679): `fourCharCode` takes only literals.
+    /// 0x73706679): `fourCharCode` takes only literals. 0 when it isn't
+    /// one (`codeBytes`).
     package static func code(_ text: String) -> OSType {
-        text.utf8.prefix(4).reduce(0) { ($0 << 8) | OSType($1) }
+        number(codeBytes(text) ?? [])
+    }
+
+    /// A dictionary's code as its `count` bytes (4; a command's 8, its
+    /// suite's then its own), as an .sdef writes one: "0x" and their hex
+    /// digits ("0x73706679"), else text in Mac Roman ("spfy"). `nil` when
+    /// it's neither, or another length.
+    static func codeBytes(_ text: String, count: Int = 4) -> [UInt8]? {
+        let digits = text.dropFirst(2)
+        if text.hasPrefix("0x"), digits.count == count * 2, digits.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+           let value = UInt64(digits, radix: 16) {
+            return (0..<count).reversed().map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+        }
+        guard let bytes = text.data(using: .macOSRoman), bytes.count == count else { return nil }
+        return Array(bytes)
+    }
+
+    /// Bytes as a number, the first the highest.
+    private static func number(_ bytes: some Sequence<UInt8>) -> OSType {
+        bytes.reduce(0) { ($0 << 8) | OSType($1) }
     }
 
     /// The command `code` (suite, then command: "spfyPaus"), told which
     /// document to act on when `target` names one.
     package static func makeCommandEvent(_ code: String, to target: NSAppleEventDescriptor? = nil,
                                  processIdentifier pid: pid_t) -> NSAppleEventDescriptor {
-        let event = ScriptablePlayer.makeCommandEvent(suite: Self.code(String(code.prefix(4))), Self.code(String(code.suffix(4))),
+        // Split by bytes, not characters: it may be written in hex.
+        let bytes = codeBytes(code, count: 8) ?? []
+        let event = ScriptablePlayer.makeCommandEvent(suite: number(bytes.prefix(4)), number(bytes.dropFirst(4)),
                                                       processIdentifier: pid)
         if let target { event.setParam(target, forKeyword: Code.directObject) }
         return event

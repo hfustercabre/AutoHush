@@ -257,9 +257,13 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
     /// moves again, was changed since by a volume key, up or down (a set
     /// lands whole, late or not): the reads end there, the set judged on the
     /// read before (`changedSince`; C-5 of 1.4.9's review, the user's
-    /// choice, 2026-12-03, for a key pressed down too). A driver that lowers
-    /// in steps more than a read apart is judged after its first, so it may
-    /// end lower than "Lower by at most", even silent (that choice's cost).
+    /// choice, 2026-12-03, for a key pressed down too). Unless every control
+    /// set is back exactly as it was: its driver put it back (eqMac's did,
+    /// measured 2026-12-03), judged on that read as a set that didn't go
+    /// down; a key pressed to exactly there is judged so too, as it can't be
+    /// told apart. A driver that lowers in steps more than a read apart is
+    /// judged after its first, so it may end lower than "Lower by at most",
+    /// even silent (that choice's cost).
     /// Blocks its caller, the arbiter (on this dB path only, at most once
     /// per pause), for 30–90 ms (`settleWait` between reads) while `lock` is
     /// held (R3 of that review). Under `lock`.
@@ -274,7 +278,14 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
                 guard let was = before[element], let then = last[element], let read = now[element] else { return false }
                 return then < was - 0.001 && abs(read - then) > 0.001
             }
-            if changedSince { return (last, true) }
+            if changedSince {
+                let putBackByDriver = lowering.allSatisfy { element in
+                    guard let was = before[element], let read = now[element] else { return false }
+                    return abs(read - was) <= 0.001
+                }
+                if putBackByDriver { return (now, false) }
+                return (last, true)
+            }
             let agree = now.keys == last.keys && now.allSatisfy { element, value in abs(value - (last[element] ?? value)) <= 0.001 }
             let anyAsBefore = before.contains { element, value in
                 lowering.contains(element) && now[element].map { abs($0 - value) <= 0.001 } == true

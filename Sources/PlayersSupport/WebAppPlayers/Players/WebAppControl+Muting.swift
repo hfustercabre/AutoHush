@@ -49,6 +49,23 @@ extension WebAppControl {
         releaseMute()
     }
 
+    /// AntiDot mode turned on, which keeps no mute: it's lifted at once. One
+    /// standing in for a refused pause gets that pause pressed once first,
+    /// as `pauseOnceItCan` does, so the web app isn't heard over the other
+    /// app; refused again, it's lifted anyway, as AutoHush's own mute is
+    /// then. An ignored one only while its page's words are current: out of
+    /// sight they lag, and a second press could undo the first one, landing
+    /// late (the diff review of the known small bugs, 2026-12-07). One during
+    /// an ad, or for a pause AutoHush no longer holds, is lifted as it is.
+    /// `pid`: the app's now.
+    func releaseMuteWithoutTaps(pid: pid_t?) {
+        if let muted, muted.pid == pid,
+           muted.reason == .pressFailed || muted.reason == .pressIgnored && page.wordsAreCurrent(pid: muted.pid) {
+            pauseOnceItCan(pid: muted.pid)
+        }
+        releaseMute()
+    }
+
     /// Whether the button's words changed from `state` within
     /// `pressConfirmation`; gone, the learned button found again tells.
     func follows(_ button: ButtonHandle, recipe: PlayPauseRecipe, from state: PlayerState, pid: pid_t) -> Bool {

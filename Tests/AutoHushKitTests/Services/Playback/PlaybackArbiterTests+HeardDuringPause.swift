@@ -15,12 +15,19 @@ extension PlaybackArbiterTests {
                              quietAppPlaysAgain: @escaping @Sendable () async -> Bool = { false },
                              scheduler: ManualDebounceScheduler = ManualDebounceScheduler(),
                              fadeSleep: @escaping VolumeFader.Sleep = { try? await Task.sleep(for: .seconds($0)) },
-                             steadyUptime: Bool = false) async -> PlaybackArbiter {
+                             steadyUptime: Bool = false, muting: Bool = false,
+                             holds: Locked<[PauseHold]>? = nil) async -> PlaybackArbiter {
         // `steadyUptime`: timed also on the clock a wall-clock step doesn't move.
+        // `muting`: a player with its own mute, as a web app (`MockMutingMusicPlayer`).
+        // `holds`: every pause hold told, as told.
         let uptime: (@Sendable () -> TimeInterval)? = steadyUptime ? { @Sendable in clock.uptime } : nil
-        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
-                                      fadeSleep: fadeSleep, clock: { clock.now }, uptime: uptime,
-                                      onStatusUpdate: statuses(playback: { published.set($0) }, mutedInstead: { mutedInstead?.append($0) }),
+        let told = statuses(playback: { published.set($0) }, mutedInstead: { mutedInstead?.append($0) })
+        let arbiter = PlaybackArbiter(player: muting ? MockMutingMusicPlayer(player) : player, configuration: configuration,
+                                      debounceScheduler: scheduler, fadeSleep: fadeSleep, clock: { clock.now }, uptime: uptime,
+                                      onStatusUpdate: { update in
+                                          if case .pauseHold(let hold) = update { holds?.append(hold) }
+                                          told(update)
+                                      },
                                       hearsPlayer: { await hearing.answer(since: $0) }, quietAppPlaysAgain: quietAppPlaysAgain,
                                       inputToPlayer: { inputAsked?.append($0); return userPlayed.value }, playerMute: mute,
                                       tapsAllowed: { tapsAllowed.value })

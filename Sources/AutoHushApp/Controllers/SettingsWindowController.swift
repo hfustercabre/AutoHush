@@ -114,9 +114,10 @@ final class SettingsWindowController: PlacedWindowController {
         // click or a key) lets go of the keys' highlight, on either side: the
         // caret is where the keys are now, one focus at a time (the a11y
         // audit's live check, 2026-11-06: the sidebar row stayed outlined).
+        // Text that can only be selected (a value in Diagnostics) is no field (K3b-6).
         responderWatch = window?.observe(\.firstResponder, options: [.new]) { [keys] window, _ in
             MainActor.assumeIsolated {
-                if window.firstResponder is NSText, keys.isLit { keys.clear() }
+                if (window.firstResponder as? NSText)?.isEditable == true, keys.isLit { keys.clear() }
             }
         }
         keys.dropFocus = { [weak window = self.window] in _ = window?.makeFirstResponder(nil) }

@@ -10,8 +10,8 @@ package final class PolledStateObserver: PlayerStateObserving {
     nonisolated static let interval: Duration = .seconds(1)
     /// What a read itself may take on top of the interval: reading a menu
     /// through Accessibility waits up to 0.5 s for the app (once more on the
-    /// one read that finds a remembered item unreadable and walks the menu
-    /// bar: `MenuToggleFinder`).
+    /// one read that finds a remembered item gone and walks the menu bar; an
+    /// app that doesn't answer isn't walked on that read: `MenuToggleFinder`).
     nonisolated static let readAllowance: TimeInterval = 0.5
     /// How late a change can be reported, in seconds: the interval and a
     /// read's time, as the players read this way declare it

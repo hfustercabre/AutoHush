@@ -302,9 +302,10 @@ extension PlaybackArbiter {
     /// AntiDot mode turned on (`allowed` false), which promises no audio taps:
     /// a mute standing for the pause is lifted at once, the player paused
     /// for real first, still AutoHush's pause (the user, 2026-10-25), or,
-    /// a pause kept, the user's.
+    /// a pause kept or the output gone during that press, the user's.
     func setTapsAllowed(_ allowed: Bool) async {
         guard !allowed, !isShutDown, mute.kind != .off else { return }
+        let disconnects = outputGoneWhileHeld, heldPause = pause.generation
         let refused = mutedInstead ? await pauseForReal(uncovered: true) : nil
         guard !isShutDown else { return }
         if let refused {
@@ -326,6 +327,22 @@ extension PlaybackArbiter {
             logger.info("[arbiter] AntiDot mode: \(self.player.name, privacy: .public) paused, its pause kept: unmuted, left paused")
             pause.end()
             publishPlaybackState()
+            return
+        }
+        // The output went away during its press (its mute made by a pause or
+        // a look, not by a command, which waits behind a disconnect): that
+        // disconnect's check keeps nothing once the mute is lifted, so this
+        // pause, taken as the output went, is the user's, never resumed on
+        // the next output, ended as `keepPaused` ends one (A4's way in
+        // `muteInsteadOfPause`).
+        if outputGoneWhileHeld != disconnects, pausedByUs, pause.generation == heldPause {
+            logger.info("[arbiter] AntiDot mode: \(self.player.name, privacy: .public) paused as the output went away: unmuted, the user’s")
+            outputGoneEndings += 1 // told as a check under way until its end is
+            pause.end()
+            if let muting = player as? any MutingMusicPlayer { await muting.forgetPause() }
+            publishPlaybackState()
+            outputGoneEndings -= 1
+            publishPauseHold()
             return
         }
         // Still paused by AutoHush, as shown; the Muted note goes with the mute.

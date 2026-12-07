@@ -32,8 +32,9 @@ final class PlayerCheckRun {
     }
 
     /// The helper ends itself at most `StopState.deadline` (60 s) after a
-    /// stop it held back, then puts things back (about 20 s at most): it's
-    /// killed only once that's long past.
+    /// stop it held back, 5 s more while it puts a window back
+    /// (`StopState.putBackAllowance`), then puts things back (about 20 s at
+    /// most): it's killed only once that's past.
     static let killAfterStop: TimeInterval = 90
 
     /// How it ended, once it has.

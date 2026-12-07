@@ -4,7 +4,8 @@ import Foundation
 
 /// Stands in for apps' menu bars, logging every read and press. Its
 /// elements are numbers; one made invalid (its menu bar rebuilt) fails each
-/// read, as Accessibility does for a replaced element.
+/// read, as Accessibility does for a replaced element; an app that doesn't
+/// answer fails each read of its elements as timed out.
 final class CountingMenuTree: MenuTree, @unchecked Sendable {
     enum Call: Equatable {
         case menuBar(pid_t), children(Int), key(Int), modifiers(Int), title(Int), enabled(Int), press(Int)
@@ -35,6 +36,8 @@ final class CountingMenuTree: MenuTree, @unchecked Sendable {
     private var bars: [pid_t: Int] = [:]
     /// Each element's process, where it isn't its menu bar's app's.
     private var owners: [Int: pid_t] = [:]
+    /// The apps that don't answer (busy, hung).
+    private var silent: Set<pid_t> = []
     private var _calls: [Call] = []
 
     var calls: [Call] { lock.withLock { _calls } }
@@ -65,6 +68,11 @@ final class CountingMenuTree: MenuTree, @unchecked Sendable {
         lock.withLock { if let old = bars.removeValue(forKey: pid) { invalidate(old) } }
     }
 
+    /// Makes the app running as `pid` stop answering, or answer again.
+    func setAnswering(_ answering: Bool, pid: pid_t) {
+        lock.withLock { if answering { silent.remove(pid) } else { silent.insert(pid) } }
+    }
+
     /// Makes `element` one that process `pid` vends (a remote view).
     func setOwner(_ pid: pid_t, of element: Int) { lock.withLock { owners[element] = pid } }
 
@@ -82,18 +90,23 @@ final class CountingMenuTree: MenuTree, @unchecked Sendable {
         nodes[id]?.children.forEach(invalidate)
     }
 
-    /// The node, logging the call; `nil` when it's invalid.
+    /// The node, logging the call; `nil` when it's invalid or its app doesn't answer.
     private func read(_ call: Call, _ id: Int) -> Node? {
         lock.withLock {
             _calls.append(call)
-            return invalid.contains(id) ? nil : nodes[id]
+            return invalid.contains(id) || isSilent(id) ? nil : nodes[id]
         }
+    }
+
+    /// Whether `element`'s app doesn't answer. Called under `lock`.
+    private func isSilent(_ element: Int) -> Bool {
+        bars.contains { silent.contains($0.key) && Self.holds($0.value, element, in: nodes) }
     }
 
     func menuBar(of pid: pid_t) -> Int? {
         lock.withLock {
             _calls.append(.menuBar(pid))
-            return bars[pid]
+            return silent.contains(pid) ? nil : bars[pid]
         }
     }
 
@@ -102,8 +115,11 @@ final class CountingMenuTree: MenuTree, @unchecked Sendable {
     func shortcutModifiers(of item: Int) -> Int? { read(.modifiers(item), item)?.item?.modifiers }
     func isEnabled(_ item: Int) -> Bool? { read(.enabled(item), item)?.enabled }
 
-    func title(of item: Int) throws(AXReadFailed) -> String? {
-        guard let node = read(.title(item), item) else { throw AXReadFailed() }
+    func title(of item: Int) throws(MenuReadFailed) -> String? {
+        guard let node = read(.title(item), item) else {
+            let timedOut = lock.withLock { isSilent(item) }
+            throw timedOut ? MenuReadFailed.timedOut : .unreadable
+        }
         return node.item?.title
     }
 

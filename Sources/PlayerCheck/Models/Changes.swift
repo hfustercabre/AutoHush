@@ -103,6 +103,18 @@ final class Changes: Sendable {
     /// back. Taken, it's this tool's.
     func setOn(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false,
                by set: () -> Bool, off: () -> Void) -> Bool {
+        setOnResult(attribute, wasOn: wasOn, unknownBefore: unknownBefore, by: set, off: off) == .taken
+    }
+    /// What a set on came to (`setOnResult`).
+    enum SetResult: Equatable, Sendable {
+        case taken, refused
+        /// Not set, or put back once set: the stop took the switches. Not a
+        /// refusal, so `turnOn` doesn't say it wasn't taken.
+        case stopped
+    }
+    /// `setOn`, telling a refusal apart from a set the stop prevented or put back.
+    func setOnResult(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false,
+                     by set: () -> Bool, off: () -> Void) -> SetResult {
         let noted: (ours: Bool, refusedBefore: Bool)? = state.withLock { state in
             if wasOn { return (false, false) }
             guard !state.closed else { return nil }
@@ -112,7 +124,7 @@ final class Changes: Sendable {
             state.switches.append(attribute)
             return (true, state.refused.remove(attribute) != nil)
         }
-        guard let (ours, refusedBefore) = noted else { return false }
+        guard let (ours, refusedBefore) = noted else { return .stopped }
         defer { if !wasOn { state.withLock { $0.setting -= 1 } } }
         let taken = set()
         // Refused, it may have taken all the same: put back as one taken;
@@ -135,9 +147,9 @@ final class Changes: Sendable {
         }
         if closed, taken || putBack {
             off()
-            return false
+            return .stopped
         }
-        return taken
+        return taken ? .taken : .refused
     }
     /// Waits, for `timeout` at most, until no set is under way (`setOn`,
     /// `whileSetting`), so a switch that lands after the stop took the

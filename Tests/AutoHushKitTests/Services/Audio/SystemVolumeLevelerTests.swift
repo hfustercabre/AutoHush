@@ -457,6 +457,26 @@ final class SystemVolumeLevelerTests {
         }
     }
 
+    @Test("lowered through its decibels, a set its driver puts back by itself while it's read again (every channel back exactly as it was, as eqMac's did, measured 2026-12-03) is one that didn't go down, not a key's change: put back, counted, not tried again that pause")
+    func decibelsSetPutBackByDriver() {
+        let volume = MockSystemVolume([1: -40, 2: -40], lowest: -96) // 58 %
+        volume.translates = false
+        let start = volume.scalars
+        let putBack = Locked(false)
+        // The first wait between reads finds it back where it was.
+        let leveler = SystemVolumeLeveler(volume: volume, defaults: defaults, sleep: { _ in
+            guard !putBack.value else { return }
+            putBack.value = true
+            volume.scalars = start
+        })
+        leveler.lower(by: -4)
+        #expect(volume.decibels == [1: -40, 2: -40] && leveler.lowerings == 1)
+        // The dB set, then the put-back (to where it is): a key's change gets none.
+        #expect(volume.sets.count == 2 && volume.sets.last == [1: -40, 2: -40])
+        leveler.lower(by: -4) // another resume for the same quiet
+        #expect(volume.sets.count == 2)
+    }
+
     @Test("an output with neither a translation nor a dB reading is left alone")
     func noTranslationNoDecibels() {
         let volume = MockSystemVolume([0: -10], lowest: -64)

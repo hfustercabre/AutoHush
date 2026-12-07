@@ -169,6 +169,38 @@ struct ChangesTests {
         #expect(changes.switchesOn.isEmpty)
     }
 
+    @Test("a set tells a refusal apart from one the stop prevented or put back, so a stopped check doesn't say a switch the app took wasn't taken; refused as the stop came and left as found, it's a refusal; one found on is set as ever")
+    func setResultTellsTheStop() {
+        let changes = Changes()
+        #expect(changes.setOnResult("AXManualAccessibility", by: { true }, off: {}) == .taken)
+        #expect(changes.setOnResult("AXEnhancedUserInterface", by: { false }, off: {}) == .refused)
+        #expect(changes.setOnResult("AXEnhancedUserInterface", wasOn: true, by: { false }, off: {}) == .refused)
+
+        // Taken, then put back: the stop took the switches while it was set.
+        let taken = Changes()
+        var offs = 0
+        let putBack = taken.setOnResult("AXManualAccessibility", by: { _ = taken.takeSwitchesOn(); return true }, off: { offs += 1 })
+        #expect(putBack == .stopped && offs == 1)
+        // Not set at all once the stop took them.
+        var called = false
+        let notSet = taken.setOnResult("AXEnhancedUserInterface", by: { called = true; return true }, off: {})
+        #expect(notSet == .stopped && !called)
+        // Found on: set, as the stop sets it back on too.
+        #expect(taken.setOnResult("AXEnhancedUserInterface", wasOn: true, by: { true }, off: {}) == .taken)
+
+        // Refused, but put back all the same as it may have taken: the stop's.
+        let refused = Changes()
+        offs = 0
+        let refusedPutBack = refused.setOnResult("AXEnhancedUserInterface", by: { _ = refused.takeSwitchesOn(); return false }, off: { offs += 1 })
+        #expect(refusedPutBack == .stopped && offs == 1)
+        // Refused with its state before unread: left as found, still a refusal.
+        let unread = Changes()
+        offs = 0
+        let leftAsFound = unread.setOnResult("AXEnhancedUserInterface", unknownBefore: true,
+                                             by: { _ = unread.takeSwitchesOn(); return false }, off: { offs += 1 })
+        #expect(leftAsFound == .refused && offs == 0)
+    }
+
     @Test("a switch on before (or that may have been) isn't this tool's while it's set: found on once taken, nothing noted when not (K4b-2 of 11-27)")
     func setOnFoundOn() {
         let changes = Changes()

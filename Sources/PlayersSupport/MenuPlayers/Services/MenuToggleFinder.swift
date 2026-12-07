@@ -8,7 +8,13 @@ import AutoHushKit
 /// It walks the menu bar again when the remembered item can't be read (the
 /// app replaced it: TIDAL rebuilds its whole menu bar whenever its state
 /// changes), was found for another process (the app relaunched), or its title
-/// is no longer Play or Pause. Pressing always looks the item up afresh.
+/// is no longer Play or Pause. Not when the app doesn't answer in time: the
+/// walk would wait as long again, holding the player's queue past
+/// `PolledStateObserver.readAllowance`. That read finds nothing and forgets
+/// the item, so the next walks: an item that fails so every time (the error
+/// also stands for other messaging failures) isn't kept for good (the diff
+/// review of the known small bugs, 2026-12-07). Pressing always looks the
+/// item up afresh.
 ///
 /// `@unchecked Sendable`: `remembered` is read and written only under
 /// `lock`, and its tree is `Sendable`. An element is only read and pressed,
@@ -28,21 +34,29 @@ package final class MenuToggleFinder<Tree: MenuTree>: @unchecked Sendable {
     /// can't be found. `isPlayPause` tells whether a title is still Play or
     /// Pause in the app's words.
     package func toggle(pid: pid_t, isPlayPause: (String) -> Bool) -> MenuToggle? {
-        if let toggle = lock.withLock({ remembered?.pid == pid ? remembered?.toggle : nil }),
-           let read = read(remembered: toggle, isPlayPause: isPlayPause) {
-            return read
+        if let toggle = lock.withLock({ remembered?.pid == pid ? remembered?.toggle : nil }) {
+            switch read(remembered: toggle, isPlayPause: isPlayPause) {
+            case .success(let read?): return read
+            case .failure(.timedOut): // no walk now: the app doesn't answer
+                lock.withLock { remembered = nil }
+                return nil
+            default: break
+            }
         }
         guard let toggle = walk(pid: pid) else { return nil }
         return MenuToggle(title: (try? tree.title(of: toggle)) ?? "", isEnabled: tree.isEnabled(toggle))
     }
 
-    /// The remembered item as it reads now; `nil` when its title or whether
-    /// it's enabled can't be read, or its title is no longer Play or Pause.
-    private func read(remembered toggle: Tree.Element, isPlayPause: (String) -> Bool) -> MenuToggle? {
-        guard let title = try? tree.title(of: toggle), isPlayPause(title),
-              let isEnabled = tree.isEnabled(toggle)
-        else { return nil }
-        return MenuToggle(title: title, isEnabled: isEnabled)
+    /// The remembered item as it reads now; `nil` when its title is none or
+    /// no longer Play or Pause, or whether it's enabled can't be read; a
+    /// failure when its title can't be read.
+    private func read(remembered toggle: Tree.Element, isPlayPause: (String) -> Bool) -> Result<MenuToggle?, MenuReadFailed> {
+        Result { () throws(MenuReadFailed) -> MenuToggle? in
+            guard let title = try tree.title(of: toggle), isPlayPause(title),
+                  let isEnabled = tree.isEnabled(toggle)
+            else { return nil }
+            return MenuToggle(title: title, isEnabled: isEnabled)
+        }
     }
 
     /// Presses the Play/Pause item, found afresh; `false` when that wasn't possible.

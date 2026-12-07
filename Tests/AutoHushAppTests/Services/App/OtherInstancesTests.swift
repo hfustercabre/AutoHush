@@ -74,15 +74,22 @@ struct OtherInstancesTests {
         #expect(instances.list().isEmpty)
     }
 
-    // Skipped, not failed, where no Finder runs (the 2026-11-06 full check's T-16).
-    @Test("a process ID taken by another process since isn't a copy still running, so it's never forced to quit",
-          .enabled(if: !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").isEmpty, "no Finder running here"))
-    func reusedProcessID() throws {
+    // Cancelled, not failed, where no Finder runs (the 2026-11-06 full check's
+    // T-16). One read of Finder's list decides that and gives the app checked,
+    // read again a few times 100 ms apart while it's empty: it came back
+    // empty once with Finder running (a gate run, 2026-12-07).
+    @Test("a process ID taken by another process since isn't a copy still running, so it's never forced to quit")
+    func reusedProcessID() async throws {
         let instances = OtherInstances.live(bundleIdentifier: "com.autohush.AutoHush.not-running")
         #expect(!instances.isRunning(getpid())) // running, but not an app
         #expect(!instances.isRunning(99_999))   // no such process
         // An app's: running, but another app.
-        let finder = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first)
+        var finders = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder")
+        for _ in 1..<5 where finders.isEmpty {
+            try await Task.sleep(for: .milliseconds(100))
+            finders = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder")
+        }
+        guard let finder = finders.first else { try Test.cancel("no Finder running here") }
         #expect(!instances.isRunning(finder.processIdentifier))
         #expect(OtherInstances.live(bundleIdentifier: "com.apple.finder").isRunning(finder.processIdentifier))
     }

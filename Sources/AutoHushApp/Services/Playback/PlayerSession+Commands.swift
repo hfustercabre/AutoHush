@@ -115,9 +115,10 @@ extension PlayerSession {
     /// missing permission starts over as at launch: the menu asks for it, and
     /// monitoring starts again by itself once it's given back, taking back a
     /// pause AutoHush held (`holdPause`), however long that took (the user,
-    /// 2026-11-19: "No limit"); a mute holding it is handed over only when
-    /// the permission is back by the start that follows at once, else
-    /// lifted, as before.
+    /// 2026-11-19: "No limit"), unless another player is chosen and starts
+    /// first (it stays paused then, the user's: `HeldPauses.takesBack`); a
+    /// mute holding it is handed over only when the permission is back by
+    /// the start that follows at once, else lifted, as before.
     func checkAccess() {
         guard state.health == .ready, let player, accessCheck == nil else { return }
         let generation = startGeneration

@@ -145,15 +145,25 @@ package actor SafariWebAppPlayer: LearningMusicPlayer, MutingMusicPlayer, Fadele
     }
 
     /// Not in AntiDot mode, which taps no sound: no new mute in place of a
-    /// pause, and a mute under way (an ad) is lifted.
+    /// pause, and a mute under way is lifted, one for a refused pause once
+    /// that pause is pressed again where it can be
+    /// (`WebAppControl.releaseMuteWithoutTaps`).
     package nonisolated func allowTaps(_ allowed: Bool) {
         tapsAllowed.withLock { $0 = allowed }
         guard !allowed else { return }
         Task { [tapsAllowed] in
             // Allowed again meanwhile: a mute made since stays (R6 of 11-19's diff review).
             guard !tapsAllowed.withLock({ $0 }) else { return }
-            await self.releaseMute()
+            await self.releaseMuteWithoutTaps()
         }
+    }
+
+    /// AntiDot mode: lifts a mute in place of a pause, pressing a refused
+    /// pause once first where it can be (`WebAppControl.releaseMuteWithoutTaps`).
+    private func releaseMuteWithoutTaps() async {
+        let pid = processIdentifier()
+        let control = control
+        await queue.run { control.releaseMuteWithoutTaps(pid: pid) }
     }
 
     /// Whether its page's words are current now (`WebPage.wordsAreCurrent`):

@@ -46,4 +46,21 @@ struct StopStateTests {
         #expect(state.request() && !state.setsDeadline()) // a second stop: the first one's deadline stands
         #expect(StopState.deadline > 0 && StopState.deadline <= 60)
     }
+
+    @Test("the deadline waits a while for the window the stop is putting back, so it isn't left moved; not once the tool's end began, which runs once (R6 of the 11-28 fixes' review)")
+    func deadlineWaitsForPutBack() {
+        let state = StopState()
+        state.setInTrial(true)
+        #expect(state.request())
+        #expect(!state.isPuttingBack) // the step under way: the deadline ends the tool
+        state.beginPuttingBack()
+        #expect(state.isPuttingBack) // the deadline waits
+        #expect(state.beginEnding())
+        #expect(!state.isPuttingBack) // the end began: nothing left to wait for
+        #expect(!state.beginEnding()) // a second caller leaves the end to the first
+        // Done waiting well before AutoHush ends a check still running 90 s
+        // after its Stop, leaving the tool's own end time.
+        #expect(StopState.putBackAllowance > 0 && StopState.deadline + StopState.putBackAllowance <= 70)
+        #expect(StopState.endingAllowance > 16) // a set under way (6 s) and the app in front (10 s)
+    }
 }
