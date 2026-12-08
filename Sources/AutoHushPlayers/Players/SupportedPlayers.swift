@@ -4,16 +4,11 @@ import ScriptablePlayers
 import MenuPlayers
 import WebAppPlayers
 import CheckedPlayers
-import SpotifySupport
-import AppleMusicSupport
-import TidalSupport
-import PodcastsSupport
-import VLCSupport
-import QuickTimeSupport
 
 /// The media players AutoHush ships with, plus the Safari web apps on this
-/// Mac. Each app lives in its own `<App>Support` target; adding one means
-/// adding it to `catalog`.
+/// Mac. Each app's files live in this module's kind folders (its profile in
+/// Models/Profiles, its icon in Models/Icons); adding one means adding it to
+/// `catalog`.
 package enum SupportedPlayers {
     /// Every supported player, the most used first (2026): Spotify (777
     /// million monthly users), Apple Music (about 100 million subscribers),

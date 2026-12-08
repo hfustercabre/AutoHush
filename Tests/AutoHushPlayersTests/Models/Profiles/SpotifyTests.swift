@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import AutoHushKit
 @testable import ScriptablePlayers
-@testable import SpotifySupport
+@testable import AutoHushPlayers
 
 @Suite("Spotify")
 struct SpotifyTests {

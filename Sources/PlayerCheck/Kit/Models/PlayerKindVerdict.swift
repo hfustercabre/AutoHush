@@ -48,7 +48,7 @@ package enum PlayerKindVerdict {
         var lines: [String] = []
         func say(_ line: String) { lines.append(line) }
         func sayForDevelopers(_ line: String) { if developer { lines.append(line) } }
-        let ownKind = "a player type of its own (an <App>Support module), as ScriptablePlayers doesn't fit it"
+        let ownKind = "a player type of its own (in AutoHushPlayers), as ScriptablePlayers doesn't fit it"
 
         if facts.isSafariWebApp {
             say("  A Safari web app: AutoHush learns its page's Play/Pause button.")

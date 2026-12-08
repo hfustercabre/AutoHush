@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import AutoHushKit
 @testable import MenuPlayers
-@testable import TidalSupport
+@testable import AutoHushPlayers
 
 @Suite("TIDAL")
 struct TidalTests {

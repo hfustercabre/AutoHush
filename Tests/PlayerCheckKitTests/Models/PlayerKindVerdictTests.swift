@@ -6,7 +6,7 @@ import Testing
 struct PlayerKindVerdictTests {
     /// What only a developer's lines name: AutoHush's own types and tools.
     static let developerWords = ["Profile", "fourCharCode", "ScriptablePlayers", "PolledStateObserver", "stateNotification",
-                                 "measure-volume-curve", "SupportedPlayers", "WebAppPlayers", "<App>Support"]
+                                 "measure-volume-curve", "SupportedPlayers", "WebAppPlayers", "AutoHushPlayers"]
 
     /// A dictionary as a scriptable player's: pause and play in its suite,
     /// `player state` with its values, a volume.

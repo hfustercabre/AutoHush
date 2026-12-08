@@ -5,11 +5,7 @@ import AutoHushKit
 @testable import AutoHushPlayers
 @testable import CheckedPlayers
 import ScriptablePlayers
-import SpotifySupport
-import AppleMusicSupport
 import MenuPlayers
-import VLCSupport
-@testable import QuickTimeSupport
 @testable import WebAppPlayers
 import AutoHushTestSupport
 

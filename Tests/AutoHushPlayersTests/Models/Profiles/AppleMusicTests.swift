@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 @testable import ScriptablePlayers
-@testable import AppleMusicSupport
+@testable import AutoHushPlayers
 
 @Suite("Apple Music")
 struct AppleMusicTests {

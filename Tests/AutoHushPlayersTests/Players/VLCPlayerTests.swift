@@ -5,7 +5,7 @@ import os
 import AutoHushKit
 import PlayersTestSupport
 @testable import ScriptablePlayers
-@testable import VLCSupport
+@testable import AutoHushPlayers
 import AutoHushTestSupport
 
 @Suite("VLCPlayer", .appleEventCoercions, .waitsTimeLimit)

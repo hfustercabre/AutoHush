@@ -1,7 +1,7 @@
 import Foundation
 
 // PlayPauseWords: the words of any app, as Player Check finds them, for an
-// app added through a check rather than described by its own module.
+// app added through a check rather than described in AutoHushPlayers.
 extension PlayPauseWords {
     /// Play and Pause as players name them, in English, Spanish, Catalan and
     /// a few more, lowercase and capitalized: what an app's menu item or page

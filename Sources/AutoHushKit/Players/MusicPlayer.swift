@@ -2,9 +2,9 @@ import Foundation
 
 /// A music app AutoHush pauses while other apps play, and resumes afterwards.
 ///
-/// Each supported app implements this once, in its own `<App>Support`
-/// target; the rest of AutoHush only talks to players through it, and
-/// controls the one the user chose.
+/// Each supported app is described once, in AutoHushPlayers (a profile for a
+/// shared kind of player, or a type of its own); the rest of AutoHush only
+/// talks to players through it, and controls the one the user chose.
 package protocol MusicPlayer: Sendable {
     /// The app's bundle identifier. While the player is the chosen one, its
     /// own audio is the music being protected, so it never counts as another

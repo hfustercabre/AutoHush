@@ -3,7 +3,7 @@ import AutoHushKit
 import ScriptablePlayers
 import WebAppPlayers
 
-/// What a check found for an app AutoHush has no module for: the ways to
+/// What a check found for an app that isn't a supported player: the ways to
 /// pause and play it (kept, the one the user chose, and the others that
 /// worked as its backups), and what reads its state. Kept (`PlayerSetupStore`), so the app is offered as a player from
 /// then on (the user, 2026-10-15: apps are added through Player Check).

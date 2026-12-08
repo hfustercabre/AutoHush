@@ -2,7 +2,8 @@ import Foundation
 import AutoHushKit
 
 /// What AutoHush needs to know about a music app it controls through its
-/// playback menu. Each `<App>Support` module describes its app with one.
+/// playback menu. Each supported player in AutoHushPlayers describes its app
+/// with one.
 package struct MenuPlayerProfile: Sendable {
     let bundleID: String
     /// Shown to the user, e.g. "TIDAL".
@@ -30,8 +31,8 @@ package struct MenuPlayerProfile: Sendable {
 }
 
 extension MenuPlayerProfile {
-    /// For an app added through a check, not described by a module of its
-    /// own: its menu found as AutoHush finds any (`AccessibilityPlaybackMenu`),
+    /// For an app added through a check, not described in AutoHushPlayers:
+    /// its menu found as AutoHush finds any (`AccessibilityPlaybackMenu`),
     /// its state told by the words its bundle has for Play and Pause
     /// (`PlayPauseWords.found`), with the common ones.
     package static func found(bundleID: String, name: String, menuName: String) -> MenuPlayerProfile {

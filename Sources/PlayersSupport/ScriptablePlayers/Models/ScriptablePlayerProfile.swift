@@ -4,7 +4,7 @@ import AutoHushKit
 /// What AutoHush needs to know about a music app it controls with Apple
 /// events: its codes (from the scripting dictionary in its bundle), the
 /// notification it posts when its state changes, and its quirks. Each
-/// `<App>Support` module describes its app with one.
+/// supported player in AutoHushPlayers describes its app with one.
 package struct ScriptablePlayerProfile: Sendable {
     package let bundleID: String
     /// Shown to the user, e.g. "Spotify".

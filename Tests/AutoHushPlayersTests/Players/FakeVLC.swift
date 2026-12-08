@@ -5,7 +5,7 @@ import os
 import AutoHushKit
 import PlayersTestSupport
 @testable import ScriptablePlayers
-@testable import VLCSupport
+@testable import AutoHushPlayers
 
 /// VLC as its Apple events show it, without VLC: what it answers, and what
 /// it was sent.

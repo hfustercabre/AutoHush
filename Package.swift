@@ -2,9 +2,10 @@
 import PackageDescription
 
 // AutoHush is split into modules, so the compiler keeps the layers apart:
-// the app, the engine (AutoHushKit), one module per media player and the
-// ones they share, the check (playercheck and PlayerCheckKit) and its panel
-// (CheckPanel), and the tools in Tools/. DEVELOPMENT.md's Architecture draws
+// the app, the engine (AutoHushKit), the supported media players
+// (AutoHushPlayers) and the ways of controlling a player they share, the
+// check (playercheck and PlayerCheckKit) and its panel (CheckPanel), and
+// the tools in Tools/. DEVELOPMENT.md's Architecture draws
 // them and what each depends on; this file only declares them.
 //
 // Code inside a module is sorted by kind of code first (Models, Services,
@@ -32,7 +33,6 @@ let package = Package(
             name: "AutoHushPlayers",
             dependencies: [
                 "AutoHushKit", "ScriptablePlayers", "MenuPlayers", "WebAppPlayers", "CheckedPlayers",
-                "SpotifySupport", "AppleMusicSupport", "TidalSupport", "PodcastsSupport", "VLCSupport", "QuickTimeSupport",
             ]
         ),
         .target(name: "ScriptablePlayers", dependencies: ["AutoHushKit"], path: "Sources/PlayersSupport/ScriptablePlayers"),
@@ -43,32 +43,6 @@ let package = Package(
             name: "CheckedPlayers",
             dependencies: ["AutoHushKit", "ScriptablePlayers", "MenuPlayers", "WebAppPlayers"],
             path: "Sources/PlayersSupport/CheckedPlayers"
-        ),
-        .target(
-            name: "SpotifySupport",
-            dependencies: ["AutoHushKit", "ScriptablePlayers"],
-            path: "Sources/PlayersSupport/SpotifySupport"
-        ),
-        .target(
-            name: "AppleMusicSupport",
-            dependencies: ["AutoHushKit", "ScriptablePlayers"],
-            path: "Sources/PlayersSupport/AppleMusicSupport"
-        ),
-        .target(name: "TidalSupport", dependencies: ["AutoHushKit", "MenuPlayers"], path: "Sources/PlayersSupport/TidalSupport"),
-        .target(
-            name: "PodcastsSupport",
-            dependencies: ["AutoHushKit", "MenuPlayers"],
-            path: "Sources/PlayersSupport/PodcastsSupport"
-        ),
-        .target(
-            name: "VLCSupport",
-            dependencies: ["AutoHushKit", "ScriptablePlayers"],
-            path: "Sources/PlayersSupport/VLCSupport"
-        ),
-        .target(
-            name: "QuickTimeSupport",
-            dependencies: ["AutoHushKit", "ScriptablePlayers"],
-            path: "Sources/PlayersSupport/QuickTimeSupport"
         ),
         .target(name: "AutoHushKit"),
 
@@ -142,16 +116,6 @@ let package = Package(
             path: "Tests/PlayersSupport/ScriptablePlayersTests"
         ),
         .testTarget(
-            name: "SpotifySupportTests",
-            dependencies: ["SpotifySupport", "ScriptablePlayers", "AutoHushKit"],
-            path: "Tests/PlayersSupport/SpotifySupportTests"
-        ),
-        .testTarget(
-            name: "AppleMusicSupportTests",
-            dependencies: ["AppleMusicSupport", "ScriptablePlayers"],
-            path: "Tests/PlayersSupport/AppleMusicSupportTests"
-        ),
-        .testTarget(
             name: "MenuPlayersTests",
             dependencies: ["MenuPlayers", "AutoHushKit", "AutoHushTestSupport"],
             path: "Tests/PlayersSupport/MenuPlayersTests"
@@ -162,29 +126,9 @@ let package = Package(
             path: "Tests/PlayersSupport/WebAppPlayersTests"
         ),
         .testTarget(
-            name: "TidalSupportTests",
-            dependencies: ["TidalSupport", "MenuPlayers", "AutoHushKit"],
-            path: "Tests/PlayersSupport/TidalSupportTests"
-        ),
-        .testTarget(
-            name: "PodcastsSupportTests",
-            dependencies: ["PodcastsSupport", "MenuPlayers", "AutoHushKit"],
-            path: "Tests/PlayersSupport/PodcastsSupportTests"
-        ),
-        .testTarget(
             name: "CheckedPlayersTests",
             dependencies: ["CheckedPlayers", "ScriptablePlayers", "WebAppPlayers", "AutoHushKit", "AutoHushTestSupport", "PlayersTestSupport"],
             path: "Tests/PlayersSupport/CheckedPlayersTests"
-        ),
-        .testTarget(
-            name: "VLCSupportTests",
-            dependencies: ["VLCSupport", "ScriptablePlayers", "AutoHushKit", "AutoHushTestSupport", "PlayersTestSupport"],
-            path: "Tests/PlayersSupport/VLCSupportTests"
-        ),
-        .testTarget(
-            name: "QuickTimeSupportTests",
-            dependencies: ["QuickTimeSupport", "ScriptablePlayers", "AutoHushKit"],
-            path: "Tests/PlayersSupport/QuickTimeSupportTests"
         ),
         // The helper itself, run as a read-only check of an app on the Mac.
         .testTarget(
@@ -207,13 +151,13 @@ let package = Package(
                 "AutoHushTestSupport", "PlayersTestSupport",
             ]
         ),
-        // CheckedPlayers to keep an added app, as Add an App does.
+        // CheckedPlayers to keep an added app, as Add an App does;
+        // PlayersTestSupport for a scripted app's Apple events, in memory.
         .testTarget(
             name: "AutoHushPlayersTests",
             dependencies: [
                 "AutoHushPlayers", "ScriptablePlayers", "MenuPlayers", "WebAppPlayers", "CheckedPlayers",
-                "SpotifySupport", "AppleMusicSupport", "VLCSupport", "QuickTimeSupport",
-                "AutoHushKit", "AutoHushTestSupport",
+                "AutoHushKit", "AutoHushTestSupport", "PlayersTestSupport",
             ]
         ),
     ],

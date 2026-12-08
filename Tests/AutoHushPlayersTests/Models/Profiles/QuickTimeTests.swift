@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import AutoHushKit
 @testable import ScriptablePlayers
-@testable import QuickTimeSupport
+@testable import AutoHushPlayers
 
 @Suite("QuickTime Player")
 struct QuickTimeTests {

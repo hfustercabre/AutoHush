@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import AutoHushKit
 @testable import MenuPlayers
-@testable import PodcastsSupport
+@testable import AutoHushPlayers
 
 @Suite("Apple Podcasts")
 struct PodcastsTests {

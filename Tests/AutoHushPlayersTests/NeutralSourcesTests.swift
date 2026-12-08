@@ -18,12 +18,12 @@ struct NeutralSourcesTests {
         .deletingLastPathComponent() // Tests
         .deletingLastPathComponent() // the package
 
-    /// The folders of Sources/ that may name players: the catalog and one
-    /// module per kind of player.
+    /// The folders of Sources/ that may name players: the supported players
+    /// (AutoHushPlayers) and the ways of controlling them they share.
     private static let playersFolders: Set<String> = ["AutoHushPlayers", "PlayersSupport"]
 
-    /// The folders of Tests/ that may name players: the catalog's tests (this
-    /// one's) and those of the players' modules.
+    /// The folders of Tests/ that may name players: the supported players'
+    /// tests (this one's) and those of the ways they share.
     private static let playersTestFolders: Set<String> = ["AutoHushPlayersTests", "PlayersSupport"]
 
     /// Every other folder of Sources/, one per module (AutoHushKit,
