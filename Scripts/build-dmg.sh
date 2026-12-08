@@ -7,7 +7,7 @@
 # Usage: bash Scripts/build-dmg.sh [version]
 # Environment:
 #   SKIP_BUILD=1      package the existing AutoHush.app instead of rebuilding it
-#   PYTHON            the Python (3.10 or later) for dmgbuild, if python3 is older
+#   PYTHON            the Python (3.11 or later, dmgbuild 2.0's) for dmgbuild, if python3 is older
 #   SIGNING_IDENTITY, SIGNING_KEYCHAIN, BUILD_NUMBER, KEEP_SYMBOLS  passed through to build-app.sh
 #
 # dmgbuild (https://github.com/dmgbuild/dmgbuild) builds the image and writes
@@ -32,9 +32,9 @@ dmgbuild_tool() {
         local python="" candidate
         for candidate in "${PYTHON:-}" python3 /opt/homebrew/bin/python3; do
             [[ -n "$candidate" ]] && command -v "$candidate" >/dev/null || continue
-            "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null && { python="$candidate"; break; }
+            "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null && { python="$candidate"; break; }
         done
-        [[ -n "$python" ]] || fail "dmgbuild needs Python 3.10 or later: install one, or set PYTHON"
+        [[ -n "$python" ]] || fail "dmgbuild needs Python 3.11 or later: install one, or set PYTHON"
         note "installing dmgbuild into $(basename "$venv")" >&2
         rm -rf "${venv:?}"
         "$python" -m venv "$venv" >&2 &&
@@ -71,9 +71,9 @@ mkdir -p "$DIST_DIR"
 rm -f "$DMG_PATH"
 volume_icon="$APP_BUNDLE/Contents/Resources/$APP_NAME.icns"
 [[ -f "$volume_icon" ]] || volume_icon=""
-# dmgbuild drives hdiutil, which newer macOS calls deprecated on every use.
+# dmgbuild 2.0 builds it with diskutil, not hdiutil (deprecated in macOS 27).
 "$DMGBUILD" -s "$DMG_SETTINGS" -D app="$APP_BUNDLE" -D background="$WORK/background.tiff" \
-    -D icon="$volume_icon" "$APP_NAME" "$DMG_PATH" >/dev/null 2> >(grep -v "is deprecated" >&2) ||
+    -D icon="$volume_icon" "$APP_NAME" "$DMG_PATH" >/dev/null ||
     fail "dmgbuild couldn't build $(basename "$DMG_PATH")"
 
 echo ""
