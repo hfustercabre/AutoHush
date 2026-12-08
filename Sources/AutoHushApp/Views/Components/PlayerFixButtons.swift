@@ -36,13 +36,13 @@ struct PlayerFixButtons: View {
             Self.tryAgain(inCard: inCard, action: retryResume)
         }
         if let learnControls {
-            Self.button(LearnText.learnButton, symbol: "hand.tap", inCard: inCard, action: learnControls)
+            Self.button(LearnControlsText.learnButton, symbol: "hand.tap", inCard: inCard, action: learnControls)
         }
     }
 
     /// Try Again after a given-up resume, as a chip of the card or a button of Settings.
     static func tryAgain(inCard: Bool, action: @escaping () -> Void) -> some View {
-        button(TryAgainText.title, symbol: "arrow.clockwise", inCard: inCard, action: action)
+        button(ButtonText.tryAgain, symbol: "arrow.clockwise", inCard: inCard, action: action)
     }
 
     @ViewBuilder private static func button(_ title: String, symbol: String, inCard: Bool,

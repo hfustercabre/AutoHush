@@ -54,33 +54,39 @@ conventions
   `ChoiceChips`).
 
 The shared files are in `Sources/AutoHushApp/Views/Components/`, one
-component and its small parts per file: `Font+AutoHush.swift` holds the
-text sizes, `AppearanceStyle.swift` the colors and `View+CaptionStyle.swift`
-the caption style, `View+ChosenOutline.swift` the chosen look;
-`ButtonStyles.swift`, `MainButton.swift`,
-`FlowingButtons.swift`, `Highlightable.swift`, `HighlightableControl.swift`,
-`HighlightTint.swift`, `HighlightCaptions.swift`, `RevealsKeyHighlight.swift`, `Card.swift`,
-`SectionHeading.swift`, `HeadingBadge.swift`, `SwitchRow.swift`, `RowTitle.swift`, `ChoiceChips.swift`,
-`BottomBar.swift`, `PlayerTiles.swift`, `MoreBelow.swift`, `PlayerIcon.swift`,
+component and its small parts per file. Its `Style/` folder holds the look:
+`Font+AutoHush.swift` the text sizes, `AppearanceStyle.swift` the colors and
+`View+CaptionStyle.swift` the caption style, `View+ChosenOutline.swift` the
+chosen look, `TintedShape.swift` a faint tint's fill (outlined while Increase
+Contrast is on), `ButtonStyles.swift` the buttons' styles. Its `Keys/` folder
+holds the highlight the keys move: `Highlightable.swift`,
+`HighlightableControl.swift`, `HighlightTint.swift`, `HighlightCaptions.swift`,
+`RevealsKeyHighlight.swift` and `View+WindowKeys.swift`. The rest are at the
+top: `MainButton.swift`, `FlowingButtons.swift`, `Card.swift`,
+`SectionHeading.swift`, `HeadingBadge.swift`, `SwitchRow.swift`, `RowTitle.swift`, `ChevronRowLabel.swift`, `ChoiceChips.swift`,
+`BottomBar.swift`, `PlayerTiles.swift`, `MoreBelow.swift`, `ScrollAnchor.swift`, `ScrollDriver.swift`, `PlayerIcon.swift`,
 `WindowHeader.swift`, `WindowPage.swift`, `ChecklistStepRow.swift`,
 `View+StepAnnouncement.swift`, `CountdownBanner.swift`,
-`StepSymbol.swift`, `PermissionButton.swift`,
+`StepSymbol.swift`, `CheckMarkSymbol.swift`, `PermissionButton.swift`,
 `PermissionRow.swift`, `NoteLabel.swift`, `DependentRow.swift`, `PopUpOpener.swift`, `SearchField.swift`,
 `IconChipButton.swift`, `CopyButton.swift`, `CardChip.swift`,
 `PlayerFixButtons.swift`, `SymbolTile.swift`, `SupportLine.swift`,
 `BadgedHeading.swift`, `WebAppsHeading.swift`, `OtherAppsHeading.swift`,
-`ControlsRow.swift` and `PlayerChecks.swift` the components, and `View+Unavailable.swift` how
-what doesn't apply is greyed out. The alerts aren't components: they're in
+`ControlsRow.swift`, `ControlDetailsView.swift` and `PlayerChecks.swift` the components,
+`View+Unavailable.swift` how what doesn't apply is greyed out,
+`View+TruncationHelp.swift` a name cut short with its whole text as help, and
+`VoiceOverSetting.swift` whether VoiceOver is on. The alerts aren't components: they're in
 `Sources/AutoHushApp/Utilities/`, `PlayerAlerts.swift` the alert before an
 added app is removed, and before Add an App's Change… forgets a check that
 has run (**Choose Another App**, the default button, and **Cancel**,
 Escape), beside `InfoAlert.swift`. The menu's own rows are in `Views/MenuBar/`
 (`MenuActionRow`, `MenuSwitchRow`, `MenuLine`, `MenuRowSymbol`, below).
 The words said the same wherever they show are in
-`Sources/AutoHushApp/Text/`, one table per topic: `ButtonText` (Cancel,
-Continue, Allow…, Open <app>, Remove), `PermissionText`, `ReopenText`, `WayText`,
+`Sources/AutoHushApp/Text/`, one table per topic: `ButtonText` (Done, Cancel,
+Continue, Back, Allow…, Open <app>, Help, Restore Defaults, Remove, Later,
+Try Again), `PermissionText`, `ReopenText`, `WayText`,
 `AntiDotText`, `DetectionText`, `AutoPauseText`, `FadesText`, `NoneText`,
-`TryAgainText`, `LaterText`, `ChooseText`, `ChangeAppText`, `LearnText`
+`ChooseText`, `ChangeAppText`, `LearnControlsText`
 (the Controls row), `IgnoredText`, `AccessibilityText` (what
 VoiceOver says of a control that shows or hides what's under it:
 Expanded, Collapsed) and the update choices'; a window's own words are
@@ -206,7 +212,7 @@ mode; only Settings' sidebar keeps one of its own.
 | `.chip` button | Actions: "Check Now", "Reset List…": macOS's push button (`.bordered`). |
 | `ChipButtonStyle(filled: true)` | macOS's push button (`.bordered`), such as the menu's durations ("5 min"); selected, the prominent one (`.borderedProminent`): a window's main button (Continue). |
 | `ChipButtonStyle()` | Buttons that light up only under the pointer: the menu's toolbar, the players' tiles. In the menu and Settings, the tint (`.focusTint`) replaces the light-up. |
-| `CardChip`, `PlayerFixButtons` | The small chips under the menu card's status line (`CardChip`: `ChipButtonStyle(filled: true)`, `appCallout`), each with its symbol, one under the other: **Try Again** (`arrow.clockwise`; `TryAgainText`, as everywhere a button tries again), **Reopen** (`arrow.clockwise`), **Unmute** (`speaker.wave.2`) and **Learn Controls…** (`hand.tap`, while a web app's controls aren't learned: the card's Controls row hides meanwhile, so the button never shows twice). Reopen, Unmute and Learn Controls… are the chosen player's fixes (`PlayerFixButtons`), which Settings → General's player card shows too, as `.chip` buttons side by side, with **Try Again** after a given-up resume (2026-10-25); `PlayerFixButtons` holds Try Again too, so both places share it. |
+| `CardChip`, `PlayerFixButtons` | The small chips under the menu card's status line (`CardChip`: `ChipButtonStyle(filled: true)`, `appCallout`), each with its symbol, one under the other: **Try Again** (`arrow.clockwise`; `ButtonText.tryAgain`, as everywhere a button tries again), **Reopen** (`arrow.clockwise`), **Unmute** (`speaker.wave.2`) and **Learn Controls…** (`hand.tap`, while a web app's controls aren't learned: the card's Controls row hides meanwhile, so the button never shows twice). Reopen, Unmute and Learn Controls… are the chosen player's fixes (`PlayerFixButtons`), which Settings → General's player card shows too, as `.chip` buttons side by side, with **Try Again** after a given-up resume (2026-10-25); `PlayerFixButtons` holds Try Again too, so both places share it. |
 | The card's status line with `info.circle` | When the media player couldn't be controlled ("Can’t control TIDAL right now", "Couldn’t pause — Safari is playing", "Couldn’t resume — Spotify didn’t answer", with **Try Again** under it), an `info.circle` in `.appSecondary` ends the line, kept with its last word by a no-break space; a click on the line closes the menu and opens an `InfoAlert`: what failed as its title ("Can’t Control TIDAL"), the cause in words, then, unless AutoHush is in English, the log's English for a bug report (E1, 2026-10-26: in English it said the same twice). Its one extra button, first (Return), with OK (Escape), only one that can help, chosen by the cause and the kind of player (U2a, 2026-11-02; `ControlErrorFix`): **Open Menu Bar Settings…** when Now Playing is hidden; **Try Again** for a given-up resume, or a supported app whose press or Apple event failed (it pauses again); **Learn Again…** for a web app whose button didn't respond or couldn't be pressed; **Check Again…** for an app added with Add an App whose way stopped working (Add an App opens on it); **Check for Updates** when a supported app's Play/Pause is no longer in its menus; for an added app only muted or only heard, **Turn Off AntiDot Mode**, **Allow Audio Recording Access…** or **Reopen AutoHush**; none when nothing can help (a button disabled during an ad). The cause carries no error number (T5): it stays in Diagnostics' "Last error" and the log. Diagnostics shows the same as "Last error". |
 | The card's Allow… | The player's missing permission is said once: on the card, in orange, "Needs Automation access" (or Accessibility, or Audio Recording), with **Allow…** under it (`CardChip`; VoiceOver hears "Allow <player> Automation Access…"), and no row asking again. Audio Recording missing while monitoring runs, which the card's line doesn't say, keeps its row under the card (`MenuActionRow`). |
 | The card's Reopen and Unmute | A player that must be reopened to be controlled wherever its window is (an Electron app opened without its option) says "<player> needs reopening" in orange, with **Reopen** under it (the line names the player), whose tooltip says why. Choosing such a player asks first, in a warning alert: "Reopen <player>?", why, the checkbox "Always reopen <player> this way" (the alert's own suppression checkbox: from then on it's reopened without asking), then **Reopen <player>** (Return) and **Cancel** (Escape), which leaves the card saying so. A player muted instead of paused says "Muted — Safari is playing", with **Unmute**, which lets it be heard until the other apps stop. A player muted in place of a pause that didn't take says the same, with **Unmute** too (2026-10-25): heard again, it's the user's until the other apps stop. One that says it plays but isn't heard says "Playing silently", in grey with the icon of nothing playing, and has no button. A web app whose controls aren't learned, while Auto-Pause is on and no learning or Add a Web App window shows the steps, says "Controls not learned" in orange, with **Learn Controls…** under it and the menu bar icon's "!" (U1a, 2026-11-02). The lines that surprise ("Playing silently", "Playing on another device", "Paused while a check runs", "Muted — …") say why in one sentence as the menu card line's help tag and VoiceOver hint, with no visible text (U12). In Playing Now, an app that counts only because its sound is on (AntiDot mode's "what apps tell macOS" way, or no Audio Recording) reads "Sound on, may be paused", with "Close it, or ignore it, if it isn't playing." as its help tag and hint (T8b). |

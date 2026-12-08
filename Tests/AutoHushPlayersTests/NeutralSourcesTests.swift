@@ -131,7 +131,7 @@ struct NeutralSourcesTests {
     @Test("every folder of Sources/ and Tests/ outside the players' modules is checked, and Tools/ and Scripts/")
     func everyFolderChecked() throws {
         try #require(Self.neutralFolders.count >= 5, "Sources/ not found in \(Self.package.path)")
-        for folder in ["AutoHushKit", "AutoHushApp", "AutoHush", "CheckPanel", "PlayerCheck"] {
+        for folder in ["AutoHushKit", "AutoHushApp", "AutoHush", "CheckPanel", "PlayerCheck", "PlayerCheckKit"] {
             #expect(Self.neutralFolders.contains(folder), "\(folder) isn't checked")
         }
         for folder in ["AutoHushKitTests", "AutoHushAppTests", "AutoHushTestSupport", "CheckPanelTests", "PlayerCheckTests"] {

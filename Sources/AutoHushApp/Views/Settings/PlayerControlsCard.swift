@@ -200,7 +200,7 @@ extension PlayerControlsCard {
         var button: String {
             switch self {
             case .needsCheckAgain: ControlErrorFix.checkAgain.title
-            case .notLearned: LearnText.learnButton
+            case .notLearned: LearnControlsText.learnButton
             }
         }
 

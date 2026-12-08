@@ -123,7 +123,7 @@ extension UpdateController {
         alert.messageText = String(localized: "Couldn’t Install the Update", table: "Updates", comment: "Alert title")
         alert.informativeText = reason
         alert.addButton(withTitle: String(localized: "Open Release Page", table: "Updates", comment: "Update alert button"))
-        alert.addButton(withTitle: LaterText.title)
+        alert.addButton(withTitle: ButtonText.later)
             .keyEquivalent = "\u{1b}" // Escape; Return opens the page
         if runAlert(alert) == .alertFirstButtonReturn {
             openURL(release.pageURL)

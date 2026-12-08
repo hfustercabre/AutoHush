@@ -50,7 +50,7 @@ struct LearningWindowView: View {
             }
         } bar: {
             Spacer()
-            Button { later() } label: { Text(verbatim: LaterText.title) }
+            Button { later() } label: { Text(verbatim: ButtonText.later) }
                 .buttonStyle(.chip)
                 .keyboardShortcut(.cancelAction)
         }

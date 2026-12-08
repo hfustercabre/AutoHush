@@ -12,11 +12,11 @@ struct ControlsRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            RowTitle(Text(verbatim: LearnText.controlsTitle),
-                     subtitle: Text(verbatim: isLearned ? LearnText.learnedNote : LearnText.notLearnedNote(name)))
+            RowTitle(Text(verbatim: LearnControlsText.controlsTitle),
+                     subtitle: Text(verbatim: isLearned ? LearnControlsText.learnedNote : LearnControlsText.notLearnedNote(name)))
             Spacer(minLength: 8)
             Button(action: learn) {
-                Text(verbatim: isLearned ? LearnText.learnAgainButton : LearnText.learnButton).font(buttonFont)
+                Text(verbatim: isLearned ? LearnControlsText.learnAgainButton : LearnControlsText.learnButton).font(buttonFont)
             }
             .buttonStyle(.chip)
             .fixedSize()

@@ -148,7 +148,7 @@ struct DiagnosticsSettingsView: View {
     static func title(of fix: DiagnosticsSnapshot.Row.Fix) -> String {
         switch fix {
         case .choosePlayer: ChooseText.choose
-        case .learnControls: LearnText.learnButton
+        case .learnControls: LearnControlsText.learnButton
         case .allow: ButtonText.allow
         }
     }
@@ -159,7 +159,7 @@ struct DiagnosticsSettingsView: View {
     static func spokenTitle(of fix: DiagnosticsSnapshot.Row.Fix) -> String {
         switch fix {
         case .choosePlayer: CardPlayerRow.chooseTitle
-        case .learnControls: LearnText.learnButton
+        case .learnControls: LearnControlsText.learnButton
         case .allow(let permission): permission.grantTitle
         }
     }

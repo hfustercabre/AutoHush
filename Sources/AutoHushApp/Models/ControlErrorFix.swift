@@ -78,11 +78,11 @@ enum ControlErrorFix: Equatable {
     var title: String {
         switch self {
         case .openMenuBarSettings: ControlFailure.openMenuBarSettings
-        case .retryResume, .retryPause, .retryStart: TryAgainText.title
+        case .retryResume, .retryPause, .retryStart: ButtonText.tryAgain
         case .checkForUpdates:
             String(localized: "Check for Updates",
                    table: "Players", comment: "Button in the alert that says why AutoHush can't control a supported media player (its Play/Pause wasn't found in its menus): checks for a newer AutoHush, which may know the player's new menus")
-        case .learnAgain: LearnText.learnAgainButton
+        case .learnAgain: LearnControlsText.learnAgainButton
         case .checkAgain:
             String(localized: "Check Again…",
                    table: "Players", comment: "Button in the alert that says why AutoHush couldn't pause or control an app added with Add an App: opens the Add an App window on that app, to check it again. Also in Settings → Fine-Tuning, on the card of an app added before backup controls were kept")

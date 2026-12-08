@@ -38,7 +38,8 @@ let package = Package(
         .target(name: "ScriptablePlayers", dependencies: ["AutoHushKit"], path: "Sources/PlayersSupport/ScriptablePlayers"),
         .target(name: "MenuPlayers", dependencies: ["AutoHushKit"], path: "Sources/PlayersSupport/MenuPlayers"),
         .target(name: "WebAppPlayers", dependencies: ["AutoHushKit"], path: "Sources/PlayersSupport/WebAppPlayers"),
-        // Apps added with Add an App…: controlled the way the user chose.
+        // Apps added with Add an App…: controlled the way the user chose; and the
+        // backup controls of every player (BackedUpPlayer, BackupRouting).
         .target(
             name: "CheckedPlayers",
             dependencies: ["AutoHushKit", "ScriptablePlayers", "MenuPlayers", "WebAppPlayers"],
@@ -85,7 +86,7 @@ let package = Package(
             name: "PlayerCheck",
             dependencies: ["PlayerCheckKit", "AutoHushKit", "ScriptablePlayers", "MenuPlayers", "WebAppPlayers", "CheckedPlayers"],
             path: "Sources/PlayerCheck",
-            exclude: ["README.md", "Kit"]
+            exclude: ["README.md"]
         ),
         // The check's parts that need no app to check: its command line, exit
         // statuses and answers (what AutoHush and the Player Check app run it
@@ -94,8 +95,7 @@ let package = Package(
         // what it found as its result.
         .target(
             name: "PlayerCheckKit",
-            dependencies: ["AutoHushKit", "WebAppPlayers", "CheckedPlayers", "ScriptablePlayers"],
-            path: "Sources/PlayerCheck/Kit"
+            dependencies: ["AutoHushKit", "WebAppPlayers", "CheckedPlayers", "ScriptablePlayers"]
         ),
         // The check's panel and its shade, shown by whoever runs a check
         // (AutoHush's Add an App…, the Player Check app).

@@ -1,10 +1,11 @@
 import Foundation
 
-/// The buttons several windows say the same way: Cancel and Continue (the
-/// welcome, Add a Web App and Add an App windows, the alerts), Allow… beside
-/// a permission not allowed, Open <app>, Help (the menu bar's menu and
-/// Settings → About's link), Restore Defaults (under Settings' cards,
-/// and the Edit menu's Undo and Redo of it), and Remove.
+/// The buttons several windows say the same way: Done, Cancel and Continue
+/// (the welcome, Add a Web App and Add an App windows, the alerts), Back,
+/// Allow… beside a permission not allowed, Open <app>, Help (the menu bar's
+/// menu and Settings → About's link), Restore Defaults (under Settings'
+/// cards, and the Edit menu's Undo and Redo of it), Remove, Later and Try
+/// Again.
 enum ButtonText {
     static var done: String {
         String(localized: "Done", comment: "Button that closes the welcome window once the permissions are allowed, and the sheet listing the player's controls (Details…)")
@@ -50,5 +51,21 @@ enum ButtonText {
     /// confirmation's, and the Edit menu's Undo and Redo of it).
     static var remove: String {
         String(localized: "Remove", comment: "A button that removes: under Settings → Sound Sources' list (the selected apps), in its confirmation for removing apps turned off, and in the alert before an app added with Add an App is removed. Also what the Edit menu's Undo and Redo name after apps were removed from Sound Sources (macOS adds “Undo” or “Redo” before it)")
+    }
+
+    /// The button that closes something for now, nothing lost (the style
+    /// guide's Later): the update alerts, the learning and Add a Web App
+    /// windows once the web app is made, and Add an App's window once its
+    /// check is done (the check is kept).
+    static var later: String {
+        String(localized: "Later", comment: "Button that closes it for now: an update alert, a window that learns a web app's controls (the learning window, the Add a Web App window), or the Add an App window once its check is done (the check is kept)")
+    }
+
+    /// The button that tries again, in macOS's own word wherever one does
+    /// (E10, the full check, 2026-10-19; the card's said "Retry"). Add an App's
+    /// Check Again keeps its own: it says what it runs again.
+    static var tryAgain: String {
+        String(localized: "Try Again",
+               comment: "Button that tries again: on the menu's card after a problem (starting again), or under “Couldn’t resume” (resuming again; also on Settings → General's player card and in the alert that says why); in the alert that says why a supported media player couldn't be paused (pausing again) or controlled (starting again); under the step “Let AutoHush pause it” once AutoHush couldn't pause the web app itself; under Add an App's “Play something in %@” once the app didn't play in time")
     }
 }

@@ -1,14 +1,13 @@
 import Foundation
 import AutoHushKit
 import AutoHushTestSupport
-import WebAppPlayers
 
 /// A web app's page as the player, for the tests of a pause held by a mute
 /// and taken back: its site refuses the pause, so its pause mutes it
 /// instead, through a tap of its own, and it reads as paused while muted;
 /// played, the mute is lifted. During an ad (`ad`) its button reads Play
 /// while it's heard, and it says it's paused (or stopped, as `ad` says):
-/// it's muted only when asked to (`muteIfPlayingAnyway`). Its observer is the web apps' own
+/// it's muted only when asked to (`muteIfPlayingAnyway`). Its observer is the engine's
 /// `StoppingObserver`, which lifts that mute as it stops, as a web app's
 /// does (S1 of 2026-11-19: the old monitoring's stop lifted the page's mute
 /// the new one had taken over).

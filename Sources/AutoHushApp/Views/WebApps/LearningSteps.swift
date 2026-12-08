@@ -11,7 +11,7 @@ import SwiftUI
 // menu's card and Settings → General have a Controls row saying whether
 // they're learned, with Learn Controls (or Learn Again once learned): a new
 // learning window that starts over (the user may have closed the last one
-// halfway). The row's words are `LearnText`'s.
+// halfway). The row's words are `LearnControlsText`'s.
 
 /// What the user does while AutoHush learns, and what AutoHush does, each
 /// ticked once done, with a tip and a button under the one to do now.

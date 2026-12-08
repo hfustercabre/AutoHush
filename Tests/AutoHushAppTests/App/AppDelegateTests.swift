@@ -157,7 +157,7 @@ struct AppDelegateTests {
         }
     }
 
-    typealias Players = TestPlayers
+    typealias Players = ChoosablePlayers
 
     /// `chosenPlayer`: the player already chosen before this launch, if any;
     /// `addApp`: stand-ins for the apps on the Mac and the check's helper,

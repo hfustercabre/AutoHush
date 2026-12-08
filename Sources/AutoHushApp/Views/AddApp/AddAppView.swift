@@ -47,7 +47,7 @@ struct AddAppView: View {
         } bar: {
             // While a check runs, Escape is its Stop (in the check's step).
             // Once the check is done, closing cancels nothing: it's kept.
-            Button { close() } label: { Text(verbatim: isDone ? LaterText.title : ButtonText.cancel) }
+            Button { close() } label: { Text(verbatim: isDone ? ButtonText.later : ButtonText.cancel) }
                 .buttonStyle(.chip)
                 .keyboardShortcut(model.stage == .checking ? nil : .cancelAction)
             Spacer()

@@ -23,7 +23,7 @@ struct UpdatePrompt: Equatable {
     init(release: AppRelease, running: AppVersion, isDownloaded: Bool, canInstall: Bool, isHomebrewInstall: Bool) {
         let new = release.version.description
         let current = running.description
-        let later = Button(title: LaterText.title, choice: .later)
+        let later = Button(title: ButtonText.later, choice: .later)
         let openPage = Button(title: String(localized: "Open Release Page", table: "Updates", comment: "Update alert button"),
                               choice: .openReleasePage)
         // A release candidate says so, and the latest release offered back

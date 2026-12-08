@@ -17,7 +17,7 @@ enum StepButton: Equatable, Sendable {
             String(localized: "It’s Paused",
                    table: "WebApps", comment: "Button under the step “Pause it yourself” while AutoHush learns a web app's controls: the user has paused it")
         case .tryAgain:
-            TryAgainText.title
+            ButtonText.tryAgain
         case .pauseManually:
             String(localized: "Pause It Yourself",
                    table: "WebApps", comment: "Button under the step “Let AutoHush pause it” once AutoHush couldn't pause the web app itself: the user pauses it instead (a step “Pause it yourself” follows)")

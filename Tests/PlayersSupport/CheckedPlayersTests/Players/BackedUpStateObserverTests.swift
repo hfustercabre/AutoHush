@@ -2,7 +2,6 @@ import Testing
 @testable import CheckedPlayers
 import AutoHushKit
 import AutoHushTestSupport
-import WebAppPlayers
 
 @MainActor
 @Suite("BackedUpStateObserver")

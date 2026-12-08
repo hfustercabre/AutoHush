@@ -143,7 +143,7 @@ struct StatusCardView: View {
 
     /// Tries starting again; the menu stays open and the card shows how it went.
     private var retryButton: some View {
-        CardChip(title: Text(TryAgainText.title),
+        CardChip(title: Text(ButtonText.tryAgain),
                  symbol: "arrow.clockwise") { model.perform(.retry) }
     }
 }

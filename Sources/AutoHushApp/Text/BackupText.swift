@@ -118,7 +118,7 @@ enum BackupText {
         return recommended ? Self.recommended(name, outcome) : found(name, outcome)
     }
     /// Media Player's row to the card: the word of a web app's Controls row.
-    static var controls: String { LearnText.controlsTitle }
+    static var controls: String { LearnControlsText.controlsTitle }
     static var backupsOn: String {
         String(localized: "backups on",
                table: "Settings", comment: "Settings → Media Player, the “Controls” row's value after the main control's name (“AppleScript · backups on”): the switch “Use backup controls” is on. Lowercase, as a part of a list")

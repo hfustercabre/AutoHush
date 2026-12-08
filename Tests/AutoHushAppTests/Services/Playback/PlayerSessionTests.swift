@@ -6,7 +6,7 @@ import AutoHushTestSupport
 
 @Suite("PlayerSession", .waitsTimeLimit)
 struct PlayerSessionTests {
-    typealias Players = TestPlayers
+    typealias Players = ChoosablePlayers
 
     static let viewer = AudioSource(id: "org.example.viewer", name: "Viewer")
     static let safari = AudioSource(id: "com.apple.Safari", name: "Safari")

@@ -69,7 +69,7 @@ AutoHush sends them), `ScriptedState` (its state and its song) and
 `NotificationLog` (its state notifications). `WindowStates` moves the app's window;
 reading its windows is CheckedPlayers' `AppWindows`, shared with Add an
 App, which waits for a window the check can reach after Check Again.
-`Kit/` is PlayerCheckKit, the parts that need no app to check (its
+`Sources/PlayerCheckKit` holds PlayerCheckKit, the parts that need no app to check (its
 command line, an app's binaries, what the log leaves out, what's kept, how
 a press is judged, how a stop is handled, what the check found made into
 its result), so tests reach them: `Models/`, `CommandLine/` (the flags,
@@ -389,7 +389,7 @@ opens only a log named as the tool names them (`RunLogName`).
 ## Its interface
 
 Whoever runs it (AutoHush's Add an App…, the Player Check app) uses the
-same types the tool does, in `PlayerCheckKit` (its `Kit/` folder): the
+same types the tool does, in `PlayerCheckKit` (`Sources/PlayerCheckKit`): the
 flags (`CommandLineOptions`, with the arguments of a check, a press and each
 question), the exit statuses (`CheckExitStatus`: 0, 1, 3 for a missing
 permission, 128 + the signal for a stop), and each one-line answer

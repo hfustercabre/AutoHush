@@ -46,7 +46,7 @@ struct PlayerControlsCardTests {
         let checkAgain = PlayerControlsCard.Unusable(.choosing(needsCheckAgain: true))
         #expect(checkAgain == .needsCheckAgain && checkAgain?.button == ControlErrorFix.checkAgain.title)
         let notLearned = PlayerControlsCard.Unusable(.choosing(notLearned: true))
-        #expect(notLearned == .notLearned && notLearned?.button == LearnText.learnButton)
+        #expect(notLearned == .notLearned && notLearned?.button == LearnControlsText.learnButton)
         #expect(notLearned?.note("Jukebox") == AppStatus.controlsNotLearnedLine)
         checkAgain?.fix(actions)
         notLearned?.fix(actions)
