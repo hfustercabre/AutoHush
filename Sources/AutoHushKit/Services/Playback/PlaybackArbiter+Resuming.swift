@@ -94,6 +94,11 @@ extension PlaybackArbiter {
         // while it said it doesn't play is judged by its sound as the output
         // went away (`realPauseRefused`; C-2 of 1.4.4's review).
         let muted = mute.generation, heldPause = pause.generation
+        // Held as the output went away, by any way in (the disconnect, its
+        // press finding the pause held meanwhile, a take-back): a restart
+        // mute whose tap is made meanwhile isn't held again (A4; C-1 of
+        // 1.4.13's review).
+        if outputGone, pausedByUs { outputGoneWhileHeld += 1 }
         // An output-gone check's end is told with its answer (the mute kept,
         // the pause ended), or here when there's none: told before it, a
         // take-back in between would take it as neither (R-1 of 1.4.12's

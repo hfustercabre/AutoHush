@@ -338,6 +338,7 @@ extension PlaybackArbiter {
         if outputGoneWhileHeld != disconnects, pausedByUs, pause.generation == heldPause {
             logger.info("[arbiter] AntiDot mode: \(self.player.name, privacy: .public) paused as the output went away: unmuted, the user’s")
             outputGoneEndings += 1 // told as a check under way until its end is
+            publishPauseHold() // before the wait below: a take-back or quit then reads it (C-3 of 1.4.13's review)
             pause.end()
             if let muting = player as? any MutingMusicPlayer { await muting.forgetPause() }
             publishPlaybackState()

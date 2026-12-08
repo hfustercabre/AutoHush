@@ -1,11 +1,12 @@
 # Builds AutoHush with warnings as errors and runs its tests on every push
 # to stg (where dev's changes go together before a release) and to a
 # release/ or hotfix/ branch, then builds AutoHush.app with
-# Scripts/build-app.sh, and runs the same tests on macOS 15 and 26. Nothing runs on dev, on the task branches or on pull
-# requests: changes are tested before they're merged into dev, and together
-# once they reach stg. It reads the code and nothing else: no secrets, no
-# writing to the repository (only a failed run's crash reports, as the run's
-# own files).
+# Scripts/build-app.sh, and runs the same tests on macOS 15 and 26. Nothing
+# runs on dev, on the task branches or on pull requests: changes are tested
+# before they're merged into dev, and together once they reach stg. It reads
+# the code and nothing else: no secrets, no writing to the repository (only
+# the run's own files: the test kit the macOS 15 and 26 jobs take, kept a
+# day, and a failed run's crash reports).
 name: Build and test
 
 on:

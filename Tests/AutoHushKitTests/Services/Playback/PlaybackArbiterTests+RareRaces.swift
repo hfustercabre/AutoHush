@@ -30,6 +30,30 @@ extension PlaybackArbiterTests {
         #expect(await player.playCallCount == 0)
     }
 
+    @Test("paused for an app, the player started again by itself, a take-back of a press as the output went away handled while the mute standing for its pause is made: paused for real at once, not held again, never unmuted or resumed on the next output once the app stops (A4's other ways in; C-1 of 1.4.13's review)")
+    func outputGoneTakenBackDuringRestartMuteTap() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = await pausedForAnotherApp(player, clock: clock, mute: mute, published: published,
+                                                configuration: configuration, scheduler: scheduler)
+        await player.setState(.playing) // started again by itself
+        mute.whileMuting = {
+            mute.whileMuting = nil
+            await arbiter.handleOutputGoneTakenBack(handedOver: true)
+        }
+        await firstLook(scheduler, arbiter, clock: clock) // heard: its restart muted
+        #expect(mute.muteCount == 1)
+        #expect(await !arbiter.pausedByUs)
+        #expect(await player.uncoveredPauses == 1) // paused for real, as the output went
+        #expect(mute.unmuteCount == 1)
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await arbiter.waitUntilIdle()
+        #expect(await player.state == .paused)
+        #expect(await player.playCallCount == 0)
+    }
+
     @Test("paused for an app, the player started again by itself, the output going away while its restart mute is made, that pause then refused while the app plays: unmuted, its pause failed, shown so, never held again (A4)")
     func outputGoneDuringRestartMuteTapRefused() async {
         let player = MockMusicPlayer(), clock = ManualClock(), mute = FakeMute(), published = LastPublished()
@@ -80,9 +104,17 @@ extension PlaybackArbiterTests {
             await TestWait.until { done.value || scheduler.scheduledDelays.count > made.value }
             await player.setFailPause(nil) // AntiDot mode's press takes
         }
+        // Told as a check under way while a mute of its own is let go, so a
+        // take-back or quit then reads it (C-3 of 1.4.13's review; here the
+        // disconnect's own check still tells it).
+        let toldWhileForgetting = Locked<Bool?>(nil)
+        await (arbiter.player as? MockMutingMusicPlayer)?.setWhileForgetting {
+            toldWhileForgetting.value = holds.value.last?.outputGone
+        }
         await firstLook(scheduler, arbiter, clock: clock) // heard: its restart muted, then paused for real
         #expect(mute.muteCount == 1)
         #expect(await player.uncoveredPauses == 1) // AntiDot mode's real pause
+        #expect(toldWhileForgetting.value == (muting ? true : nil))
         #expect(holds.value.last == (await arbiter.pauseHold)) // its ending told over, the check or not
         guard await endHold(after: made.value, expecting: outputGoneHold, done: done, scheduler: scheduler) else { return }
         await arbiter.waitUntilIdle()

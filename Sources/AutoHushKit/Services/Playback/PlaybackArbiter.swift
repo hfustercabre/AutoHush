@@ -95,9 +95,10 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// pause, still no input from before it counted for a start after it
     /// (`playerStartedDuringApps`; R8-1 of the F2 fix's round 18).
     var pauseFloorTakenBack: Date?
-    /// Disconnects handled while AutoHush held its pause
-    /// (`handleOutputDisconnected`): a restart mute whose tap was made
-    /// meanwhile isn't held again (`muteInsteadOfPause`; A4).
+    /// Held pauses that became the user's as the output went away, by any
+    /// way in (`handleOutputDisconnected`, `keepPaused(outputGone:)`): a
+    /// restart mute whose tap was made meanwhile isn't held again
+    /// (`muteInsteadOfPause`; A4, C-1 of 1.4.13's review).
     var outputGoneWhileHeld = 0
     /// The pause to come is for a start already judged not the user's
     /// (`playerStartedDuringApps`): not judged again as it reads the player
