@@ -175,9 +175,9 @@ final class KeyHighlight {
     @ObservationIgnored var screenFrame: (@MainActor (CGRect) -> CGRect?)?
     /// What tells it where VoiceOver's cursor lands, at once
     /// (`VoiceOverCursor`), once it's placed on screen (`place(in:)`, so set
-    /// before it); the app's one by default, as `zoom`'s; tests give their
-    /// own, or none.
-    @ObservationIgnored var voiceOverCursor: VoiceOverCursor? = .shared
+    /// before it); the app's (`VoiceOverCursor.app`) by default, none outside
+    /// the app; tests give their own.
+    @ObservationIgnored var voiceOverCursor: VoiceOverCursor? = .app
     /// The view its controls are drawn in (`place(in:)`): its window is the
     /// one VoiceOver's cursor must be in for the highlight to follow it.
     @ObservationIgnored private var screenView: (@MainActor () -> NSView?)?

@@ -20,7 +20,14 @@ import ApplicationServices
 /// highlight on the control VoiceOver had left, and Return acted on it).
 @MainActor
 final class VoiceOverCursor {
-    static let shared = VoiceOverCursor()
+    /// The app's cursor, made as the app starts (`AutoHushApplication.run`),
+    /// before any highlight is placed. The test bundles and the private
+    /// Harness's renders never call `run()`, so they have none and a
+    /// highlight placed there follows nothing app-wide; only the Harness's
+    /// VoiceOver probe (`LIVE=1`) makes one itself, with `startForApp()`.
+    private(set) static var app: VoiceOverCursor?
+    /// Makes the app's cursor, once.
+    static func startForApp() { if app == nil { app = VoiceOverCursor() } }
 
     /// What it reads of the system, the real ones but in tests (B-5 of
     /// 11-11): Accessibility allowed; VoiceOver on; the focused element
@@ -135,13 +142,13 @@ final class VoiceOverCursor {
     }
 
     /// Accessibility's "focused element changed" for this process, on the
-    /// main run loop, to the shared cursor (the only one that listens for
+    /// main run loop, to the app's cursor (the only one that listens for
     /// real); `nil` if it's refused.
     private static func listenToFocus() -> AnyObject? {
         let pid = getpid()
         var created: AXObserver?
         guard AXObserverCreate(pid, { _, _, _, _ in
-            MainActor.assumeIsolated { VoiceOverCursor.shared.focusChanged() }
+            MainActor.assumeIsolated { VoiceOverCursor.app?.focusChanged() }
         }, &created) == .success, let created,
             AXObserverAddNotification(created, AXUIElementCreateApplication(pid),
                                       kAXFocusedUIElementChangedNotification as CFString, nil) == .success

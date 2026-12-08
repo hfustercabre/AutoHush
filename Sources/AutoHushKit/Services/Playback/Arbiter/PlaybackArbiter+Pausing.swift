@@ -255,6 +255,7 @@ extension PlaybackArbiter {
     /// app's ad, during which its button reads "Play") is muted instead, if it
     /// can be: that's our pause, and resuming lifts the mute.
     private func muteIfPlayingAnyway(saying state: PlayerState) async -> Bool {
+        // The player alone: `heldByMute` isn't set until `noteHeldByMute()` below.
         guard state == .paused || state == .stopped, let muting = player as? any MutingMusicPlayer,
               await muting.muteIfPlayingAnyway() else { return false }
         // Its monitoring stopped while it was measured: a pause would be kept

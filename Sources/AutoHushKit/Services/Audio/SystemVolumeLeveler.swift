@@ -109,8 +109,7 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
                 logger.info("[level] the output didn’t take the lowered volume: the music resumes as it was")
                 return
             }
-            lowered = true
-            count += 1
+            noteLoweredForThisPause()
             let before = scalars.values.max() ?? 0
             let after = scalars.merging(targets) { $1 }.values.max() ?? 0
             logger.notice("[level] the Mac’s volume lowered \(String(format: "%.1f", decibels), privacy: .public) dB for the music (\(Self.percent(before), privacy: .public) % → \(Self.percent(after), privacy: .public) %), and left so")
@@ -189,11 +188,9 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
         }
         let lowered = scalars.contains { element, before in (after[element] ?? before) < before - 0.001 }
         guard !raised, !tooFar, lowered else {
-            volume.setScalars(scalars, of: device)
             // Read back too (C-4 of 1.4.6's review).
             // A control that can't be read again isn't known to be back (L3).
-            let now = volume.volume(of: device)?.scalars ?? [:]
-            let putBack = scalars.allSatisfy { element, before in now[element].map { abs($0 - before) <= 0.001 } ?? false }
+            let putBack = restore(scalars, of: device)
             let what = unread ? "couldn’t be read again" : raised ? "went up" : tooFar ? "went down too far" : "didn’t go down"
             logger.info("[level] the output’s volume \(what, privacy: .public) when lowered by its decibels: \(putBack ? "put back" : "couldn’t be put back", privacy: .public), the music resumes as it was")
             // Not tried again for this pause (another resume for the same
@@ -201,16 +198,14 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
             // to be trusted (C-2 of 1.4.6's review), nor, when it didn't go
             // down, its driver: one that takes a set later than it's read
             // again would lower it again with each try (F2 of the 2026-12-02 check).
-            self.lowered = true
-            count += 1
+            noteLoweredForThisPause()
             return
         }
         // Moved again once lowered, by a volume key while it was read again:
         // the user's from then on, left as they set it, not put back nor
         // raised to the lowest step (C-5 of 1.4.9's review).
         if settled.changedSince {
-            self.lowered = true
-            count += 1
+            noteLoweredForThisPause()
             logger.notice("[level] the Mac’s volume lowered \(String(format: "%.1f", decibels), privacy: .public) dB for the music, by its decibels (\(Self.percent(scalars.values.max() ?? 0), privacy: .public) % → \(Self.percent(after.values.max() ?? 0), privacy: .public) %), then changed by its keys: left so")
             return
         }
@@ -227,19 +222,15 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
             let took = volume.setScalars(belowStep, of: device)
             let raisedTo = took ? volume.volume(of: device)?.scalars ?? [:] : [:]
             guard took, belowStep.keys.allSatisfy({ raisedTo[$0].map { $0 >= Self.lowestStep - 0.001 } ?? false }) else {
-                volume.setScalars(scalars, of: device)
                 // Read back, as above (C-4 of 1.4.6's review, L3).
-                let now = volume.volume(of: device)?.scalars ?? [:]
-                let putBack = scalars.allSatisfy { element, before in now[element].map { abs($0 - before) <= 0.001 } ?? false }
+                let putBack = restore(scalars, of: device)
                 logger.info("[level] the output didn’t take its volume back up to the lowest volume-key step: \(putBack ? "put back" : "couldn’t be put back", privacy: .public), the music resumes as it was")
-                self.lowered = true
-                count += 1
+                noteLoweredForThisPause()
                 return
             }
             after.merge(belowStep) { $1 }
         }
-        self.lowered = true
-        count += 1
+        noteLoweredForThisPause()
         logger.notice("[level] the Mac’s volume lowered \(String(format: "%.1f", decibels), privacy: .public) dB for the music, by its decibels (\(Self.percent(scalars.values.max() ?? 0), privacy: .public) % → \(Self.percent(after.values.max() ?? 0), privacy: .public) %), and left so")
     }
 
@@ -299,6 +290,22 @@ package final class SystemVolumeLeveler: ResumeLeveling, @unchecked Sendable {
     /// How many times, and how far apart, a volume set in dB is read again (`settledScalars`).
     static let settleReads = 4
     static let settleWait: TimeInterval = 0.03
+
+    /// Every control set back to `scalars`, then read back: whether each
+    /// reads so (C-4 of 1.4.6's review). A control that can't be read again
+    /// isn't known to be back (L3). Under `lock`.
+    private func restore(_ scalars: [AudioObjectPropertyElement: Float], of device: AudioObjectID) -> Bool {
+        volume.setScalars(scalars, of: device)
+        let now = volume.volume(of: device)?.scalars ?? [:]
+        return scalars.allSatisfy { element, before in now[element].map { abs($0 - before) <= 0.001 } ?? false }
+    }
+
+    /// Lowered, or tried and put back, for this pause: not tried again
+    /// until the music pauses (`musicPaused`). Under `lock`.
+    private func noteLoweredForThisPause() {
+        lowered = true
+        count += 1
+    }
 
     /// Nothing to lower: each control at `lowestStep` or below already
     /// (`atLowestStep`), or at its range's bottom. Under `lock`.

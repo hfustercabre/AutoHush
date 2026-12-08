@@ -136,6 +136,15 @@ final class VoiceOverCursorTests {
         #expect(highlight.highlighted == nil)
     }
 
+    @Test("outside the app, a highlight placed follows no cursor")
+    func noAppCursorInTests() {
+        let highlight = KeyHighlight() // its own default, not makeHighlight's
+        let view = NSView()
+        highlight.place(in: { [weak view] in view })
+        #expect(highlight.voiceOverCursor == nil)
+        #expect(VoiceOverCursor.app == nil)
+    }
+
     @Test("a refused notification isn't asked for again at each highlight, only once the trust has changed (B-5 of 11-11) or half a minute later (R4)")
     func refusedOnce() {
         let cursor = makeCursor()

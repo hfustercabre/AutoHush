@@ -21,6 +21,8 @@ package enum AutoHushApplication {
         UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
         // Right to left in Arabic and Hebrew, as macOS's apps are.
         RightToLeftLayout.register()
+        // The highlights placed from now on follow VoiceOver's cursor.
+        VoiceOverCursor.startForApp()
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.setActivationPolicy(.accessory)

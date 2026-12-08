@@ -67,6 +67,7 @@ extension PlaybackArbiter {
     /// held then; a pause found is forgotten then, as any (`setAsleep`).
     private func adoptPause(_ how: TakenOver, call: Bool) async -> Bool {
         var ownMute = how == .muted
+        // The player alone, not `pauseIsItsOwnMute()`: this sets `heldByMute`.
         if !ownMute { ownMute = await (player as? any MutingMusicPlayer)?.isMutedForPause() ?? false }
         // Never so for `.muted`: nothing is awaited since `takeOverMute`
         // checked the same, so its mute is never left with nothing to lift it.
@@ -112,7 +113,7 @@ extension PlaybackArbiter {
             guard let playerMute, await playerMute.mute() else { return false }
             // A page's own mute holding it too (an ad's, as an app started)
             // is this arbiter's now, as the one before hands it over (K1a-3
-            // of 11-27).
+            // of 11-27). The player alone, not `pauseIsItsOwnMute()`: this sets `heldByMute`.
             let ownMute = await (player as? any MutingMusicPlayer)?.isMutedForPause() ?? false
             // Stopped, or the Mac asleep, while its tap was made: a mute is
             // never left with nothing to lift it.
@@ -164,6 +165,7 @@ extension PlaybackArbiter {
             }
             return await adoptPause(.pressed, call: call)
         case (.own?, .paused), (.own?, .stopped):
+            // The player alone: `heldByMute` isn't set until `adoptPause`.
             guard let muting = player as? any MutingMusicPlayer, !(await muting.isMutedForPause()),
                   await muting.muteIfPlayingAnyway() else { return nil }
             // Stopped, or the Mac asleep, while it was measured: a mute is
@@ -184,6 +186,7 @@ extension PlaybackArbiter {
     /// mute is lifted, nothing played, so it isn't left silent with no
     /// pause to end it.
     private func liftMuteLeftByPress() async {
+        // The player alone: no pause is held, so `heldByMute` says nothing.
         guard let muting = player as? any MutingMusicPlayer, await muting.isMutedForPause() else { return }
         logger.info("[arbiter] \(self.player.name, privacy: .public)’s pause muted it, but no pause is held: unmuted")
         await muting.releaseMute()
