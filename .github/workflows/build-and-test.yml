@@ -4,9 +4,10 @@
 # Scripts/build-app.sh, and runs the same tests on macOS 15 and 26. Nothing
 # runs on dev, on the task branches or on pull requests: changes are tested
 # before they're merged into dev, and together once they reach stg. It reads
-# the code and nothing else: no secrets, no writing to the repository (only
-# the run's own files: the test kit the macOS 15 and 26 jobs take, kept a
-# day, and a failed run's crash reports).
+# the code and one secret, the key the test kit is encrypted with, and
+# writes nothing to the repository (only the run's own files: that kit,
+# which the macOS 15 and 26 jobs take, kept a day, and a failed run's crash
+# reports).
 name: Build and test
 
 on:
@@ -49,13 +50,17 @@ jobs:
         run: swift test
       - name: Pack the tests for the older macOS versions
         # The test bundles as built here, with Xcode 27's testing frameworks:
-        # the older runners have no Xcode 27 to build them
+        # the older runners have no Xcode 27 to build them. Encrypted, as
+        # Xcode's files aren't ours to hand out and anyone signed in can
+        # download a public repository's artifacts
         # (.github/scripts/older-macos-tests.sh).
-        run: bash .github/scripts/older-macos-tests.sh make "$RUNNER_TEMP/older-macos-kit.tar"
+        env:
+          OLDER_MACOS_KIT_KEY: ${{ secrets.OLDER_MACOS_KIT_KEY }}
+        run: bash .github/scripts/older-macos-tests.sh make "$RUNNER_TEMP/older-macos-kit.enc"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: older-macos-kit
-          path: ${{ runner.temp }}/older-macos-kit.tar
+          path: ${{ runner.temp }}/older-macos-kit.enc
           retention-days: 1
       - name: Keep the crash reports
         # A test process that crashes leaves only "exited with unexpected
@@ -146,4 +151,5 @@ jobs:
         env:
           AUTOHUSH_QUICK_TESTS: "1"
           AUTOHUSH_TEST_WAIT: "90"
-        run: bash .github/scripts/older-macos-tests.sh run "$RUNNER_TEMP/older-macos-kit.tar"
+          OLDER_MACOS_KIT_KEY: ${{ secrets.OLDER_MACOS_KIT_KEY }}
+        run: bash .github/scripts/older-macos-tests.sh run "$RUNNER_TEMP/older-macos-kit.enc"

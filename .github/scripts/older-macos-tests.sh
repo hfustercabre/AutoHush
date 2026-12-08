@@ -2,15 +2,22 @@
 # Runs AutoHush's tests on a macOS older than the one it's built on, where
 # Xcode 27 isn't installed (CI's macos-15 and macos-26 runners).
 #
-#   older-macos-tests.sh make <kit.tar>   on the Xcode 27 runner, after
+#   older-macos-tests.sh make <kit>   on the Xcode 27 runner, after
 #       `swift build --build-tests`: packs the test bundles, Xcode's testing
 #       frameworks, Swift's runtime and swiftpm-testing-helper into one tar
-#       (a tar keeps the frameworks' symlinks, which an artifact's zip drops).
-#   older-macos-tests.sh run <kit.tar>    on the older runner, in a checkout
-#       at the same path: unpacks it and runs every bundle the way
-#       `swift test` does, with the copied frameworks found through
+#       (a tar keeps the frameworks' symlinks, which an artifact's zip drops),
+#       encrypted.
+#   older-macos-tests.sh run <kit>    on the older runner, in a checkout
+#       at the same path: decrypts and unpacks it, and runs every bundle the
+#       way `swift test` does, with the copied frameworks found through
 #       DYLD_FRAMEWORK_PATH and DYLD_LIBRARY_PATH. Exits 1 when a bundle
 #       fails, or when fewer bundles ran than the kit holds.
+#
+# The kit holds Xcode's files, which aren't ours to hand out, and a public
+# repository's artifacts can be downloaded by anyone signed in to GitHub: it's
+# encrypted (AES-256, a key derived by PBKDF2) with the repository secret
+# OLDER_MACOS_KIT_KEY, given to both steps as the environment variable of
+# that name, so only this workflow's jobs can open it.
 #
 # The bundles read sources through #filePath, so the checkout must be at the
 # path they were built at (the same on every GitHub macOS runner); `run`
@@ -20,7 +27,10 @@
 set -euo pipefail
 
 mode="${1:?make or run}"
-tar="${2:?the kit tar file}"
+file="${2:?the kit file}"
+[[ -n "${OLDER_MACOS_KIT_KEY:-}" ]] ||
+    { echo "::error::OLDER_MACOS_KIT_KEY is empty: the kit can't be encrypted or opened (the repository secret)"; exit 1; }
+cipher=(-aes-256-cbc -pbkdf2 -iter 200000 -pass env:OLDER_MACOS_KIT_KEY)
 
 case "$mode" in
 make)
@@ -49,12 +59,12 @@ make)
     runtime=$(find "$toolchain/usr/lib" -maxdepth 1 -name 'swift-[0-9]*' | sort -V | tail -1)
     ditto "$runtime/macosx" "$kit/swift"
     xcodebuild -version | tr '\n' ' ' > "$kit/xcode-version.txt"
-    tar -cf "$tar" -C "$(dirname "$kit")" kit
-    echo "kit: $(wc -l < "$kit/bundles.txt" | tr -d ' ') bundles, $(cat "$kit/xcode-version.txt"), $(du -sh "$tar" | cut -f1)"
+    tar -cf - -C "$(dirname "$kit")" kit | /usr/bin/openssl enc -e -salt "${cipher[@]}" -out "$file"
+    echo "kit: $(wc -l < "$kit/bundles.txt" | tr -d ' ') bundles, $(cat "$kit/xcode-version.txt"), $(du -sh "$file" | cut -f1), encrypted"
     ;;
 run)
     work="$(mktemp -d)"
-    tar -xf "$tar" -C "$work"
+    /usr/bin/openssl enc -d "${cipher[@]}" -in "$file" | tar -xf - -C "$work"
     kit="$work/kit"
     [[ "$(cat "$kit/built-at.txt")" == "$PWD" ]] ||
         { echo "::error::the bundles were built at $(cat "$kit/built-at.txt"), this checkout is $PWD: their sources wouldn't be found"; exit 1; }
@@ -82,7 +92,7 @@ run)
     [[ ${#failed[@]} -eq 0 && "$ran" == "$expected" ]]
     ;;
 *)
-    echo "usage: older-macos-tests.sh make|run <kit.tar>" >&2
+    echo "usage: older-macos-tests.sh make|run <kit>" >&2
     exit 2
     ;;
 esac
