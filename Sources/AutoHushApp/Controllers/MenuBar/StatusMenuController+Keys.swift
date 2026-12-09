@@ -153,11 +153,7 @@ extension StatusMenuController {
     static func typedText(_ event: NSEvent) -> String? {
         guard event.modifierFlags.isDisjoint(with: [.command, .control]) else { return nil }
         if event.keyCode == 51 { return "" } // Delete
-        guard let characters = event.characters, !characters.isEmpty,
-              characters.unicodeScalars.allSatisfy({
-                  !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) // AppKit's function keys
-              })
-        else { return nil }
+        guard let characters = event.characters, !characters.isEmpty, WindowKeys.types(characters) else { return nil }
         return characters
     }
 

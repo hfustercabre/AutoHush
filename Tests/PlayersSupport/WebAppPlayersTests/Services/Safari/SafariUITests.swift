@@ -1,3 +1,4 @@
+import Foundation
 import ApplicationServices
 import Testing
 import AutoHushKit
@@ -155,5 +156,18 @@ struct SafariTabBarTests {
         }
         #expect(SafariUI.tabBar(in: windowWithGroup(at: 5)).bar == .tabs(2))
         #expect(SafariUI.tabBar(in: windowWithGroup(at: 6)).bar == .absent)
+    }
+}
+
+@Suite("SafariUI: an add already cancelled")
+struct SafariCancelledAddTests {
+    @Test("an add whose task is cancelled already ends as cancelled (R-1 of the 1.4.15 review)")
+    func cancelledAddDoesNothing() async throws {
+        let url = try #require(URL(string: "https://example.com"))
+        let result = await Task { () -> AddToDockResult in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await SafariUI().addToDock(url, dialogShown: { _ in })
+        }.value
+        #expect(result == .cancelled)
     }
 }

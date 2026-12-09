@@ -40,7 +40,10 @@ package final class SafariWebAppMaker: WebAppMaking {
     /// Quits a web app this add made after it was cancelled, and moves it to the Trash.
     private let discard: @Sendable (SafariWebApp) -> Void
     private let sleep: @Sendable (TimeInterval) async -> Void
-    private let clock: @Sendable () -> Date
+    /// Seconds on a clock the Mac's time setting doesn't move (`Uptime`):
+    /// the waits for the new web app are timed on it (P-2 of the 1.4.15
+    /// review).
+    private let clock: @Sendable () -> TimeInterval
     private let logger = AutoHushLogger(category: "WebAppPlayer")
 
     /// `webApps` lists the web apps installed now (looked at afresh);
@@ -54,7 +57,7 @@ package final class SafariWebAppMaker: WebAppMaking {
         checkAnswers: @escaping @Sendable (URL) async throws -> Void = { try await WebAddress.checkAnswers($0) },
         discard: @escaping @Sendable (SafariWebApp) -> Void = { SafariWebAppMaker.quitAndTrash($0) },
         sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
-        clock: @escaping @Sendable () -> Date = { Date() }
+        clock: @escaping @Sendable () -> TimeInterval = { Uptime.now() }
     ) {
         self.safari = safari
         self.webApps = webApps
@@ -170,7 +173,7 @@ package final class SafariWebAppMaker: WebAppMaking {
                 try Task.checkCancellation()
             }
             // Added, the new web app comes; closed with Cancel, none does.
-            let deadline = clock().addingTimeInterval(Self.appearTimeout)
+            let deadline = clock() + Self.appearTimeout
             while clock() < deadline {
                 if let made = await newWebApp(of: url, since: before, tab: addedTab, sparing: usersTab, onStep: onStep) { return made }
                 await sleep(Self.pollInterval)
@@ -204,7 +207,7 @@ package final class SafariWebAppMaker: WebAppMaking {
                 await safari.closeTab(front)
             }
             guard waitsForApp else { return }
-            let deadline = clock().addingTimeInterval(Self.appearTimeout)
+            let deadline = clock() + Self.appearTimeout
             while clock() < deadline {
                 // Once Safari is done with it (sealed), so nothing of it is left behind.
                 if let app = webApps().first(where: {

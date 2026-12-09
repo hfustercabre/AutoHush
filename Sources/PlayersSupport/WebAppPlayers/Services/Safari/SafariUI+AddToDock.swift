@@ -5,6 +5,9 @@ import os
 
 extension SafariUI {
     package func addToDock(_ url: URL, dialogShown: @escaping @Sendable (CGRect) -> Void) async -> AddToDockResult {
+        // Cancelled already, Safari isn't even brought to the front (R-1 of
+        // the 1.4.15 review).
+        guard !Task.isCancelled else { return .cancelled }
         guard NSRunningApplication.running(Self.bundleID) != nil else {
             logger.error("Add to Dock: Safari isn’t running")
             return .unavailable

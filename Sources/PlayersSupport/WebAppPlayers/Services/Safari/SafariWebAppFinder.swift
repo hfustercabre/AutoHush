@@ -12,8 +12,11 @@ package final class SafariWebAppFinder: Sendable {
     /// What each app's Info.plist said, by the app's path, with the date it
     /// was changed then.
     private let cache = OSAllocatedUnfairLock<[String: (changed: Date, app: SafariWebApp?)]>(initialState: [:])
-    /// The last look's result, and when.
-    private let lastLook = OSAllocatedUnfairLock<(at: Date, apps: [SafariWebApp])?>(initialState: nil)
+    /// The last look's result, and when, in seconds on a clock the Mac's
+    /// time setting doesn't move (`Uptime`): set back, a wall-clock age
+    /// would reuse that look until the time caught up, and Add a Web App
+    /// would never see its new web app (the 1.4.15 fixes' diff review).
+    private let lastLook = OSAllocatedUnfairLock<(at: TimeInterval, apps: [SafariWebApp])?>(initialState: nil)
 
     /// `folders`: the current user's Applications folder and /Applications.
     package init(folders: [URL] = ApplicationFolders.forWebApps) {
@@ -23,8 +26,8 @@ package final class SafariWebAppFinder: Sendable {
     /// The web apps installed now, by name; from a look at most `maxAge`
     /// old (0 looks afresh).
     package func webApps(maxAge: TimeInterval = 1) -> [SafariWebApp] {
-        let now = Date()
-        if let last = lastLook.withLock({ $0 }), now.timeIntervalSince(last.at) < maxAge { return last.apps }
+        let now = Uptime.now()
+        if let last = lastLook.withLock({ $0 }), now - last.at < maxAge { return last.apps }
         let apps = look()
         lastLook.withLock { [apps] in $0 = (now, apps) }
         return apps

@@ -40,7 +40,7 @@ struct SafariWebAppMakerTests {
                 checkAnswers: { [checked] in checked.append($0) },
                 discard: { [discarded] in discarded.append($0.bundleID) },
                 sleep: { [clock] in clock.advance(by: $0) },
-                clock: { [clock] in clock.now }
+                clock: { [clock] in clock.now.timeIntervalSinceReferenceDate }
             )
         }
 

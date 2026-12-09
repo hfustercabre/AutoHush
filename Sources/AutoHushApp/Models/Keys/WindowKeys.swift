@@ -153,8 +153,16 @@ final class WindowKeys {
     /// ⌘, ⌥ or ⌃.
     static func isTyped(_ characters: String?, modifiers: NSEvent.ModifierFlags) -> Bool {
         guard modifiers.isDisjoint(with: [.command, .option, .control]), let characters, !characters.isEmpty else { return false }
-        return characters.unicodeScalars.allSatisfy { scalar in
-            !CharacterSet.controlCharacters.contains(scalar) && !(0xF700...0xF8FF).contains(scalar.value) // AppKit's function keys
+        return types(characters)
+    }
+
+    /// Whether every character of a key press's `characters` is one a text
+    /// field shows: not a control character, nor one of AppKit's function
+    /// keys (U+F700–F8FF: arrows, F-keys). The windows' and the menu's search
+    /// share it (C-2 of the 1.4.15 review).
+    static func types(_ characters: String) -> Bool {
+        characters.unicodeScalars.allSatisfy { scalar in
+            !CharacterSet.controlCharacters.contains(scalar) && !(0xF700...0xF8FF).contains(scalar.value)
         }
     }
 }
