@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import AutoHushKit
+import os
 
 extension SafariUI {
     package func addToDock(_ url: URL, dialogShown: @escaping @Sendable (CGRect) -> Void) async -> AddToDockResult {
@@ -12,6 +13,9 @@ extension SafariUI {
         // its dialog only while it's the active app, and its menu is looked
         // up afresh once it is.
         await Self.bringSafariToFront()
+        // From here on, a late look left by an earlier add stops: a dialog
+        // shown now is this add's (R-1 of the 1.4.14 review).
+        let add = Self.startAdd()
         let pressed = await Self.queue.run { () -> AXError? in
             guard let app = Self.safariElement(), let item = Self.addToDockItem(in: app) else { return nil }
             return AXUIElementPerformAction(item, kAXPressAction as CFString)
@@ -26,11 +30,13 @@ extension SafariUI {
         }
         // The dialog, once it shows, with its address set back to the one
         // typed if the page moved.
-        let deadline = Date().addingTimeInterval(Self.dialogTimeout)
+        // Timed on a clock the Mac's time setting doesn't move (C-2 of the
+        // 1.4.14 review).
+        let deadline = ContinuousClock.now + .seconds(Self.dialogTimeout)
         var shows = false
         // Cancelled meanwhile, it stops looking (a sleep then returns at
         // once): a dialog shown by then is cancelled below.
-        while !shows, Date() < deadline, !Task.isCancelled {
+        while !shows, ContinuousClock.now < deadline, !Task.isCancelled {
             shows = await Self.queue.run { () -> Bool in
                 guard let app = Self.safariElement(), Self.find("AddToDockFormAddButton", in: app) != nil else { return false }
                 if let field = Self.find("AddToDockFormURLTextField", in: app) {
@@ -47,7 +53,7 @@ extension SafariUI {
             // Its menu item was pressed: a dialog that still comes soon after
             // is this one's, cancelled rather than left open unwatched (R4 of
             // 11-19's diff review).
-            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogLook(timedOut: false))
+            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogLook(timedOut: false), add: add)
             logger.notice("Add to Dock cancelled before Safari’s dialog came\(cancelled ? "; it came then, and was cancelled" : "", privacy: .public)")
             return .cancelled
         }
@@ -55,7 +61,7 @@ extension SafariUI {
             // Pressed too, its dialog may still come: cancelled then, not
             // left open over the tab AutoHush closes (K4-1 of the 2026-12-08
             // check).
-            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogLook(timedOut: true))
+            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogLook(timedOut: true), add: add)
             logger.error("Add to Dock: Safari’s dialog didn’t come within \(Int(Self.dialogTimeout), privacy: .public) s\(cancelled ? "; it came then, and was cancelled" : "", privacy: .public)")
             return .unavailable
         }
@@ -98,22 +104,55 @@ extension SafariUI {
     /// After a cancel or the timeout before the dialog came: looks for it
     /// for `span`, without a cancelled task's sleeps (which return at once),
     /// and presses its Cancel if one shows. Any Add to Dock dialog then is
-    /// this one's, whatever address it shows (the page may have moved): no
-    /// other add can have opened one that soon. Bound by time, not by a
-    /// count of looks: a Safari that doesn't answer makes each look take
-    /// seconds (the 2026-12-08 check's fixes, diff review F1).
-    /// Whether it did.
-    private static func cancelLateDialog(for span: TimeInterval) async -> Bool {
-        let deadline = Date().addingTimeInterval(span)
-        while true {
-            let cancelled = await queue.run { () -> Bool in
-                guard let app = safariElement(), let cancel = find("AddToDockFormCancelButton", in: app) else { return false }
+    /// this one's, whatever address it shows (the page may have moved),
+    /// until another add starts (`add` no longer the latest: R-1 of the
+    /// 1.4.14 review; the user can start one at once after a cancel). Bound
+    /// by time, not by a count of looks: a Safari that doesn't answer makes
+    /// each look take seconds (the 2026-12-08 check's fixes, diff review
+    /// F1); timed on a clock the Mac's time setting doesn't move (C-2 of
+    /// the 1.4.14 review). Whether it did.
+    private static func cancelLateDialog(for span: TimeInterval, add: Int) async -> Bool {
+        await lookForLateDialog(for: span, add: add) { stillLatest in
+            await queue.run { () -> Bool in
+                // Checked again here, where the press is: another add may
+                // have started during the wait.
+                guard stillLatest(), let app = safariElement(),
+                      let cancel = find("AddToDockFormCancelButton", in: app) else { return false }
                 return AXUIElementPerformAction(cancel, kAXPressAction as CFString) == .success
             }
-            if cancelled { return true }
-            guard Date().addingTimeInterval(0.2) < deadline else { return false }
-            await wait(seconds: 0.2)
         }
+    }
+
+    /// `cancelLateDialog`'s looks: `press` (given whether `add` is still the
+    /// latest, to check where it presses) every 0.2 s (`wait`) until it
+    /// pressed, `span` is over, or another add started. Whether it pressed.
+    static func lookForLateDialog(for span: TimeInterval, add: Int,
+                                  press: @Sendable (_ stillLatest: @escaping @Sendable () -> Bool) async -> Bool,
+                                  wait: @Sendable (TimeInterval) async -> Void = { await wait(seconds: $0) }) async -> Bool {
+        let deadline = ContinuousClock.now + .seconds(span)
+        while isLatestAdd(add) {
+            if await press({ isLatestAdd(add) }) { return true }
+            guard ContinuousClock.now + .milliseconds(200) < deadline else { return false }
+            await wait(0.2)
+        }
+        return false
+    }
+
+    /// Adds to the Dock started in this process, the last one's number.
+    private static let adds = OSAllocatedUnfairLock(initialState: 0)
+
+    /// A new add starts: its number, which makes an earlier one's late look
+    /// stop (`isLatestAdd`).
+    static func startAdd() -> Int {
+        adds.withLock { count in
+            count += 1
+            return count
+        }
+    }
+
+    /// Whether no add started after `add`.
+    static func isLatestAdd(_ add: Int) -> Bool {
+        adds.withLock { $0 == add }
     }
 
     /// A wait a cancelled task can't cut short.

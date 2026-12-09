@@ -110,7 +110,8 @@ final class AudioMonitor: @unchecked Sendable {
     let clock: @Sendable () -> Date
     /// Seconds on a clock a wall-clock step doesn't move (`Uptime`): the
     /// player's hearing is timed on it (`playerHearing`; C2-REF-3), and the
-    /// listens to the quiet apps and the apps' starts and stops (K1-1 of 12-08).
+    /// listens to the quiet apps and the apps' starts and stops (K1-1 of 12-08),
+    /// and their silences (`silentSince`; C-1 of the 1.4.14 review).
     let uptime: @Sendable () -> TimeInterval
     let onActiveSourcesChange: @Sendable ([AudioSource]) -> Void
     let onDetectionModeChange: @Sendable (DetectionMode) -> Void
@@ -146,8 +147,10 @@ final class AudioMonitor: @unchecked Sendable {
     var detectionMode: DetectionMode = .pending
     var playerPlayingSince: Date?
     var playerTapSince: Date?
-    /// Since when each tapped source process has been measured silent.
-    var silentSince: [AudioObjectID: Date] = [:]
+    /// Since when each tapped source process has been measured silent, on
+    /// `uptime` (C-1 of the 1.4.14 review: a wall-clock step neither
+    /// releases a tap early nor holds one).
+    var silentSince: [AudioObjectID: TimeInterval] = [:]
     /// Source processes whose tap was released for their silence: they don't
     /// count as playing until they're tapped again (`silentTapRelease`).
     var quietProcesses: Set<AudioObjectID> = []

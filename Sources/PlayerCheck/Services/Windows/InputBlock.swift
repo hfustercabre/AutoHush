@@ -57,8 +57,8 @@ final class InputBlock: @unchecked Sendable {
         get { lock.withLock { drag } }
         set { lock.withLock { drag = newValue; if newValue { pressedOnPanel = [] } } }
     }
-    /// While a drag holds the left button (`WindowStates.move`: set before
-    /// its down is posted, cleared after its up): what a stop lets go of.
+    /// While a drag holds the left button (`posting`: set before its down
+    /// is posted, cleared after its up): what a stop lets go of.
     var holdsButton: Bool {
         get { lock.withLock { buttonDown } }
         set { lock.withLock { buttonDown = newValue } }
@@ -165,6 +165,19 @@ final class InputBlock: @unchecked Sendable {
     /// Held while a drag's mouse event is posted (`WindowStates`): a stop
     /// waits for it (`releaseDrag`).
     static let mousePosting = NSLock()
+
+    /// Posts a drag's mouse event (`post`) under `mousePosting`, the left
+    /// button marked held from its down to its up in that same hold: set
+    /// before the down, cleared after the up, so a stop never finds the
+    /// button marked held with no down posted, nor posts a second up (C-4
+    /// of the 1.4.14 review).
+    func posting(_ type: CGEventType, _ post: () -> Void) {
+        Self.mousePosting.withLock {
+            if type == .leftMouseDown { holdsButton = true }
+            post()
+            if type == .leftMouseUp { holdsButton = false }
+        }
+    }
 
     /// As a stop ends the process, from any thread: no window left held by
     /// a drag. A stop's deadline can end the tool between a drag's left

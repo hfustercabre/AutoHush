@@ -44,7 +44,10 @@ extension String {
     /// that script's line height and line breaks (K3-1 of the 2026-12-08
     /// check). Only letters count: circled letters (Ⓜ) and Roman numerals
     /// (Ⅻ) are symbols and numbers; letterlike symbols (ℓ), fullwidth Latin
-    /// (Ａ) and mathematical letters (𝐀) are Latin's (diff review F5).
+    /// (Ａ) and mathematical letters (𝐀) are Latin's (diff review F5), as
+    /// are µ, superscript and subscript letters (ⁿ, ₐ) and Latin
+    /// Extended-F and -G; Cyrillic Extended-D's are Cyrillic's (C-3 of the
+    /// 1.4.14 review).
     var hasOnlyLatinGreekOrCyrillicLetters: Bool {
         unicodeScalars.allSatisfy { scalar in
             !Self.letterCategories.contains(scalar.properties.generalCategory)
@@ -61,7 +64,7 @@ extension String {
     /// accents and the letters and marks that modify them.
     private static let latinGreekAndCyrillic: [ClosedRange<UInt32>] = [
         0x0041...0x005A, 0x0061...0x007A, // Basic Latin
-        0x00AA...0x00AA, 0x00BA...0x00BA, 0x00C0...0x024F, // Latin-1 Supplement, Latin Extended-A and -B
+        0x00AA...0x00AA, 0x00B5...0x00B5, 0x00BA...0x00BA, 0x00C0...0x024F, // Latin-1 Supplement ("µ" too), Latin Extended-A and -B
         0x0250...0x052F, // IPA, modifier letters, combining marks, Greek, Cyrillic and its Supplement
         0x1C80...0x1C8F, // Cyrillic Extended-C
         0x1D00...0x1FFF, // Phonetic Extensions, combining marks, Latin Extended Additional, Greek Extended
@@ -71,5 +74,8 @@ extension String {
         0x2100...0x214F, // Letterlike Symbols ("ℓ")
         0xFF21...0xFF3A, 0xFF41...0xFF5A, // Fullwidth Latin
         0x1D400...0x1D7FF, // Mathematical Alphanumeric Symbols
+        0x2071...0x2071, 0x207F...0x207F, 0x2090...0x209C, // superscript and subscript letters ("ⁿ", "ₐ")
+        0x10780...0x107BF, 0x1DF00...0x1DFFF, // Latin Extended-F and -G
+        0x1E030...0x1E08F, // Cyrillic Extended-D (C-3 of the 1.4.14 review)
     ]
 }

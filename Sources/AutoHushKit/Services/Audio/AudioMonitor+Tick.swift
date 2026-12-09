@@ -36,6 +36,10 @@ extension AudioMonitor {
         // Without levels (AntiDot mode, open streams), no tap was released.
         silentSince = detectionMode == .audioLevel ? silentSince.filter { peaks[$0.key] != nil } : [:]
         if detectionMode != .audioLevel { quietProcesses = [] }
+        // The silences, the listens and the tracker are timed on `uptime`,
+        // which a wall-clock step doesn't move (K1-1 of 12-08; the
+        // silences, C-1 of the 1.4.14 review).
+        let up = uptime()
         var released: Set<AudioObjectID> = []
         var woken: Set<AudioObjectID> = []
         for process in candidates {
@@ -56,7 +60,7 @@ extension AudioMonitor {
             let peak = detectionMode == .audioLevel ? peaks[process.objectID] : nil
             // One that says it plays stays measured through its silence (a
             // call's quiet stretch), so what follows is heard.
-            if let peak, noteSilence(of: process.objectID, peak: peak, at: now), !announcing { released.insert(process.objectID) }
+            if let peak, noteSilence(of: process.objectID, peak: peak, at: up), !announcing { released.insert(process.objectID) }
             if let peak { levels[source.id] = max(levels[source.id] ?? 0, peak) }
             let verdict = peak == nil ? judgement?.verdicts[source.id] : nil
             if let verdict { verdicts[source.id] = verdict }
@@ -71,9 +75,6 @@ extension AudioMonitor {
             quietProcesses.subtract(woken)
             logger.debug("[monitor] taps released for silence: \(released.count, privacy: .public), made again: \(woken.count, privacy: .public)")
         }
-        // The listens and the tracker are timed on `uptime`, which a
-        // wall-clock step doesn't move (K1-1 of 12-08).
-        let up = uptime()
         if updateQuietListen(at: up) || tapsChanged { updateMeteredProcesses(at: now) }
 
         // Before source events, so a pause decision in this tick sees it.
@@ -144,14 +145,15 @@ extension AudioMonitor {
     }
 
     /// Notes a tapped source process's level: `true` once it has been silent
-    /// for `silentTapRelease`, when its tap is to be released.
-    private func noteSilence(of objectID: AudioObjectID, peak: Float, at now: Date) -> Bool {
+    /// for `silentTapRelease`, when its tap is to be released. `up` is on
+    /// `uptime`.
+    private func noteSilence(of objectID: AudioObjectID, peak: Float, at up: TimeInterval) -> Bool {
         guard peak < configuration.audibleThreshold else {
             silentSince[objectID] = nil
             return false
         }
-        let since = silentSince[objectID] ?? now
-        guard now.timeIntervalSince(since) >= Self.silentTapRelease else {
+        let since = silentSince[objectID] ?? up
+        guard up - since >= Self.silentTapRelease else {
             silentSince[objectID] = since
             return false
         }

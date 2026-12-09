@@ -44,7 +44,8 @@ struct NameBreaksTests {
         #expect(name.dashesKeptWithWordBefore == name)
     }
 
-    @Test("a name in Latin, Greek or Cyrillic letters alone is typeset as English, so never hyphenated (B2); one with another script's letters keeps that script's line height and breaks (K3-1 of 2026-12-08); letterlike symbols, fullwidth and mathematical Latin count as Latin (F5)", arguments: [
+    @Test("a name in Latin, Greek or Cyrillic letters alone is typeset as English, so never hyphenated (B2); one with another script's letters keeps that script's line height and breaks (K3-1 of 2026-12-08); letterlike symbols, fullwidth and mathematical Latin count as Latin (F5), and so do µ, superscript and subscript letters, Latin Extended-F/-G and Cyrillic Extended-D (C-3 of the 1.4.14 review)", arguments: [
+        ("\u{00B5}Player", true), ("Radioⁿ", true), ("Mixₐ", true), ("Radio \u{10780}", true), ("Radio \u{1DF00}", true), ("Радио \u{1E030}", true),
         ("Jukebox", true), ("Café Müsik – Hi-Res", true), ("Łódź Radio 24", true), ("Ærø", true), ("Phở", true),
         ("Cafe\u{0301}", true), ("1990–2000", true), ("", true), ("Радио", true), ("Radio Ελλάδα", true),
         ("Ⓜusic Box", true), ("Ⅻ Radio", true), ("ℓive", true), ("Ｒａｄｉｏ", true), ("𝐑adio", true),

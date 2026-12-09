@@ -27,15 +27,20 @@ struct ChecklistStepRow<Icon: View, Accessory: View>: View {
     /// Where VoiceOver's cursor goes, by step title: the window moves it to
     /// the step to do now.
     var focus: AccessibilityFocusState<String?>.Binding?
+    /// The card's last row: its buttons keep the card's margin under them,
+    /// as Add an App's last step's do (S-1 of the 1.4.14 review).
+    var lastInCard = false
     let icon: Icon
     let accessory: Accessory
 
     init(step: ChecklistStep, dimmed: Bool, bold: Bool = false, focus: AccessibilityFocusState<String?>.Binding? = nil,
+         lastInCard: Bool = false,
          action: @escaping (StepButton) -> Void, @ViewBuilder icon: () -> Icon, @ViewBuilder accessory: () -> Accessory) {
         self.step = step
         self.dimmed = dimmed
         self.bold = bold
         self.focus = focus
+        self.lastInCard = lastInCard
         self.action = action
         self.icon = icon()
         self.accessory = accessory()
@@ -58,6 +63,7 @@ struct ChecklistStepRow<Icon: View, Accessory: View>: View {
                 .modifier(StepFocus(focus: focus, title: step.title))
                 if step.button != nil || step.secondaryButton != nil {
                     FlowingButtons { buttons }
+                        .padding(.bottom, lastInCard ? 6 : 0)
                 }
                 accessory
             }
@@ -72,8 +78,10 @@ struct ChecklistStepRow<Icon: View, Accessory: View>: View {
 
 extension ChecklistStepRow where Accessory == EmptyView {
     init(step: ChecklistStep, dimmed: Bool, bold: Bool = false, focus: AccessibilityFocusState<String?>.Binding? = nil,
-         action: @escaping (StepButton) -> Void, @ViewBuilder icon: () -> Icon) {
-        self.init(step: step, dimmed: dimmed, bold: bold, focus: focus, action: action, icon: icon) { EmptyView() }
+         lastInCard: Bool = false, action: @escaping (StepButton) -> Void, @ViewBuilder icon: () -> Icon) {
+        self.init(step: step, dimmed: dimmed, bold: bold, focus: focus, lastInCard: lastInCard, action: action, icon: icon) {
+            EmptyView()
+        }
     }
 }
 

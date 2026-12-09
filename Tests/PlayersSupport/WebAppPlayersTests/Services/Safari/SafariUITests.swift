@@ -1,4 +1,5 @@
 import Testing
+import AutoHushTestSupport
 @testable import WebAppPlayers
 
 @Suite("SafariUI")
@@ -37,5 +38,41 @@ struct SafariUITests {
           arguments: [(true, AddToDockResult.cancelled), (false, .closed)])
     func cancelResult(_ cancelFound: Bool, _ result: AddToDockResult) {
         #expect(SafariUI.cancelResult(cancelFound: cancelFound) == result)
+    }
+}
+
+/// The adds' count is the process's: these tests run one after another.
+@Suite("SafariUI: an add's late look", .serialized)
+struct SafariLateLookTests {
+    @Test("an add's late look for its dialog stops once another add starts: that one's dialog isn't cancelled (R-1 of the 1.4.14 review)")
+    func lateLookStopsForANewAdd() {
+        let first = SafariUI.startAdd()
+        #expect(SafariUI.isLatestAdd(first))
+        let second = SafariUI.startAdd()
+        #expect(!SafariUI.isLatestAdd(first))
+        #expect(SafariUI.isLatestAdd(second))
+    }
+
+    @Test("the late look presses while its add is the latest; another add started during its wait ends it before another press, and a press under way is told it's no longer the latest (R-1 of the 1.4.14 review; diff review L1)")
+    func lateLookLoop() async {
+        let presses = Locked(0)
+        let add = SafariUI.startAdd()
+        let pressed = await SafariUI.lookForLateDialog(for: 5, add: add, press: { stillLatest in
+            #expect(stillLatest())
+            presses.withLock { $0 += 1 }
+            return false
+        }, wait: { _ in _ = SafariUI.startAdd() })
+        #expect(!pressed)
+        #expect(presses.value == 1)
+
+        let next = SafariUI.startAdd()
+        let refused = await SafariUI.lookForLateDialog(for: 5, add: next, press: { stillLatest in
+            _ = SafariUI.startAdd() // another add starts as this one presses
+            return stillLatest()
+        }, wait: { _ in })
+        #expect(!refused)
+
+        let last = SafariUI.startAdd()
+        #expect(await SafariUI.lookForLateDialog(for: 5, add: last, press: { _ in true }, wait: { _ in }))
     }
 }

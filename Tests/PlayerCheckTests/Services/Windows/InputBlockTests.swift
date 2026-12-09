@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import PlayerCheck
 
@@ -29,5 +30,28 @@ struct InputBlockTests {
         #expect(event.getIntegerValueField(.eventSourceUserData) == InputBlock.marker)
         block.holdsButton = false
         #expect(block.dragRelease(at: point) == nil)
+    }
+
+    @Test("a drag's mouse event is posted under the posting lock, the button marked held from just before its down to just after its up, in that same hold (C-4 of the 1.4.14 review)")
+    func postingMarksTheButton() {
+        let block = InputBlock()
+        var posted: [CGEventType] = []
+        block.posting(.leftMouseDown) {
+            #expect(!InputBlock.mousePosting.try())
+            #expect(block.holdsButton)
+            posted.append(.leftMouseDown)
+        }
+        #expect(block.holdsButton)
+        block.posting(.leftMouseDragged) { posted.append(.leftMouseDragged) }
+        #expect(block.holdsButton)
+        block.posting(.leftMouseUp) {
+            #expect(!InputBlock.mousePosting.try())
+            #expect(block.holdsButton)
+            posted.append(.leftMouseUp)
+        }
+        #expect(!block.holdsButton)
+        #expect(posted == [.leftMouseDown, .leftMouseDragged, .leftMouseUp])
+        #expect(InputBlock.mousePosting.try())
+        InputBlock.mousePosting.unlock()
     }
 }

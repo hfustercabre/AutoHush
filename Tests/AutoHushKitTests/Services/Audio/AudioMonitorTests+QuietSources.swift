@@ -33,6 +33,20 @@ extension AudioMonitorTests {
         #expect(await h.recorder.events.isEmpty)
     }
 
+    @Test("the Mac's clock set forward or back a minute (a time sync) while a source is silent: its tap is released 10 s into the silence as ever, not at once nor a minute late (C-1 of the 1.4.14 review)",
+          arguments: [60.0, -60.0])
+    func silenceTimedAcrossClockStep(step: TimeInterval) {
+        let h = Harness(permission: MockAudioCapturePermission(.granted))
+        h.start()
+        h.step([Self.radio], peaks: [2: 0])
+        #expect(h.meter.lastMetered == [2])
+        h.clock.setWallClock(by: step)
+        h.step(after: 5)
+        #expect(h.meter.lastMetered == [2])
+        h.step(after: 5.1)
+        #expect(h.meter.lastMetered == [])
+    }
+
     @Test("a source released for its silence is tapped again once its output closes and opens, and released again after 10 s more")
     func releasedSourceTappedWhenOutputReopens() {
         let h = Self.releasedRadioHarness()

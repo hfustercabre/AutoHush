@@ -388,8 +388,9 @@ browsers, are told apart.
     Paused."). The same steps and buttons show in both windows that show
     them (learning, Add a Web App).
   - **The card's last step** keeps the card's margin under its buttons and
-    their focus ring (6 pt more, as Add an App's last step: they don't touch
-    the card's edge).
+    their focus ring (6 pt more, so they don't touch the card's edge): Add
+    an App's last step, and `ChecklistStepRow`'s `lastInCard` in Add a Web
+    App and the learning window.
   - **A time limit** shows as a `CountdownBanner`, a whole sentence that
     counts down ("You have 0:45 to pause it and click It’s Paused.").
   - **A click that couldn't be taken** says why in a `NoteLabel` under that

@@ -38,7 +38,8 @@ struct LearningWindowView: View {
                               locked: locked, announces: true,
                               lockedAnnouncement: state.control.map { LearningPermissionStep.announcement($0, name: name) },
                               deadline: model.learningPauseDeadline, note: model.learningNote,
-                              pauseMode: model.learningPauseMode, action: { model.learningSession.step($0) })
+                              pauseMode: model.learningPauseMode, lastInCard: model.learning == .relearning,
+                              action: { model.learningSession.step($0) })
                 // Learning again, the controls it learned still work
                 // until It's Playing: the line would be untrue then.
                 if model.learning != .relearning {

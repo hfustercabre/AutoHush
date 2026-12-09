@@ -29,6 +29,9 @@ struct LearningSteps: View {
     var deadline: Date?
     var note: LearningNote?
     var pauseMode = LearningPauseMode.automatic
+    /// Nothing under the steps in their card: the last one's buttons keep
+    /// the card's margin under them (S-1 of the 1.4.14 review).
+    var lastInCard = false
     var action: @MainActor (StepButton) -> Void = { _ in }
 
     var body: some View {
@@ -47,7 +50,7 @@ struct LearningSteps: View {
         let steps = Self.steps(name: name, hasPlayed: hasPlayed, hasPaused: hasPaused, locked: locked,
                                remaining: remaining, note: note, pauseMode: pauseMode)
         return VStack(alignment: .leading, spacing: 8) {
-            ForEach(steps, id: \.title) { step($0) }
+            ForEach(steps, id: \.title) { step($0, last: lastInCard && $0.title == steps.last?.title) }
         }
         .announcesCurrentStep(announces ? (locked ? lockedAnnouncement : steps.currentAnnouncement) : nil,
                               atOnce: announces && locked)
@@ -91,9 +94,9 @@ struct LearningSteps: View {
         return [playStep, autoPause, handPause]
     }
 
-    private func step(_ step: ChecklistStep) -> some View {
+    private func step(_ step: ChecklistStep, last: Bool) -> some View {
         ChecklistStepRow(step: step, dimmed: step.state == .done || (locked && step.state == .todo),
-                         bold: [.current, .failed].contains(step.state), action: action) {
+                         bold: [.current, .failed].contains(step.state), lastInCard: last, action: action) {
             StepSymbol(step: step, locked: locked)
         }
     }

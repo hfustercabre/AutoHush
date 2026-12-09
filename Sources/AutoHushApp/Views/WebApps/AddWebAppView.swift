@@ -232,10 +232,10 @@ struct AddWebAppView: View {
             announcement = LearningPermissionStep.announcement(control, name: name)
         }
         return VStack(alignment: .leading, spacing: 8) {
-            ForEach(before, id: \.title) { step($0, locked: false) }
+            ForEach(before, id: \.title) { step($0, locked: false, last: $0.title == steps.last?.title) }
             if locked, let control = settings.permissions.control, case .learning(let name, _) = model.phase {
                 LearningPermissionStep(model: settings, permission: control, access: settings.permissions.controlAccess, name: name)
-                ForEach(after, id: \.title) { step($0, locked: true) }
+                ForEach(after, id: \.title) { step($0, locked: true, last: $0.title == steps.last?.title) }
             }
         }
         .announcesCurrentStep(announcement, atOnce: locked)
@@ -270,9 +270,9 @@ struct AddWebAppView: View {
         return settings.permissions.controlMissing(for: settings.chosenPlayerID)
     }
 
-    private func step(_ step: ChecklistStep, locked: Bool) -> some View {
+    private func step(_ step: ChecklistStep, locked: Bool, last: Bool) -> some View {
         ChecklistStepRow(step: step, dimmed: step.state == .done || locked, bold: [.current, .failed].contains(step.state),
-                         focus: $focusedStep, action: { button in
+                         focus: $focusedStep, lastInCard: last, action: { button in
             if button == .addToDock { model.addTapped() } else { settings.learningSession.step(button) }
         }) {
             StepSymbol(step: step, locked: locked)
