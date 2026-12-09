@@ -16,8 +16,8 @@ privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Branches
 
-- **`main`** holds the latest release. It only moves when a new version is
-  published.
+- **`main`** holds the latest release, plus CI and tooling changes made
+  since (never app code).
 - **`stg`** (staging) is what the next release will be: `dev`'s changes,
   built and tested together. Releases, and release candidates for testing,
   are made from it.

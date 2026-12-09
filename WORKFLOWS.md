@@ -37,7 +37,7 @@ flowchart TD
   WA["Add a Web App…:<br/>Safari web apps"]
   AA["Add an App…:<br/>the check"]
   AU["An added app in use"]
-  AGAIN(["AutoHush opened again<br/>while it runs (Finder,<br/>Spotlight, Launchpad)"])
+  AGAIN(["AutoHush opened again<br/>while it runs (Finder<br/>or Spotlight)"])
   SET["Settings, Everyday:<br/>Media Player (the players,<br/>a row to the player’s<br/>controls), Sound Sources<br/>(ignore, remove, reset; ⌘Z<br/>undoes a removal or a<br/>Restore Defaults), Behavior<br/>(the switches); Advanced:<br/>Fine-Tuning (the player’s<br/>main control, backup controls<br/>and Details…; timings, lengths,<br/>limits, detection), Diagnostics"]
   UP["Updates"]
   Q["Quit: volume back, mutes<br/>lifted, pauses handed over"]

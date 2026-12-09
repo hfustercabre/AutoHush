@@ -4,7 +4,7 @@ import CheckedPlayers
 
 // AppDelegate: launching, quitting, sleep and wake, the clock changing.
 extension AppDelegate {
-    /// AutoHush opened again while it runs (Finder, Spotlight, Launchpad):
+    /// AutoHush opened again while it runs (Finder or Spotlight):
     /// Settings → General, as other menu bar apps open their settings, and
     /// its way in when the menu bar icon is hidden, which General then says
     /// (R2 with R3's note, the user, 2026-10-26). With one of its windows

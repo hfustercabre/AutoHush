@@ -22,6 +22,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   after AutoHush stopped waiting for it.
 - **Stopping Add an App’s check** during a window drag lets the mouse
   button go, so the window no longer follows the pointer.
+- **Add an App**’s last step leaves room under its buttons, so they no
+  longer touch the card’s edge.
 
 ## [1.4.13] — 2026-12-08
 

@@ -450,7 +450,7 @@ A variant must translate every string: a missing one shows in English, not in th
 
 Contributions are welcome. The repository has three branches:
 
-- **`main`** holds the latest release. It only moves when a new version is published.
+- **`main`** holds the latest release, plus CI and tooling changes made since (never app code).
 - **`stg`** (staging) is what the next release will be: `dev`'s changes, built and tested together on each push (the only branch that runs the build and the tests, with `release/` and `hotfix/` branches). Releases, and release candidates, are made from it.
 - **`dev`** is where development happens. Every change goes there first, from a branch of its own named as [Conventional Branch](https://conventionalbranch.org/) asks: `feature/…`, `fix/…` or `chore/…`, and the maintainer's `release/v<version>` (a release being prepared) and `hotfix/…` (an urgent fix to the latest release).
 

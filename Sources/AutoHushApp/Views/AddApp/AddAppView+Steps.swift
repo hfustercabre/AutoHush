@@ -238,6 +238,9 @@ extension AddAppView {
                     }
                 }
             }
+            // The card's last row: its buttons and their focus ring keep the
+            // card's margin under them, as the rows above do (D-10 of 12-08).
+            .padding(.bottom, 6)
         } else {
             StepNote(AddAppText.useWaits)
         }
