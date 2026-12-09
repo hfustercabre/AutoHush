@@ -13,6 +13,9 @@ extension SafariUI {
         // its dialog only while it's the active app, and its menu is looked
         // up afresh once it is.
         await Self.bringSafariToFront()
+        // Cancelled meanwhile, nothing is pressed: no dialog to cancel (R1 of
+        // the 2026-12-09 fixes' diff review).
+        guard !Task.isCancelled else { return .cancelled }
         // From here on, a late look left by an earlier add stops: a dialog
         // shown now is this add's (R-1 of the 1.4.14 review).
         let add = Self.startAdd()
@@ -167,8 +170,13 @@ extension SafariUI {
     private static func bringSafariToFront() async {
         guard let safari = NSRunningApplication.running(bundleID), !safari.isActive else { return }
         safari.activate()
-        let deadline = Date().addingTimeInterval(2)
-        while !safari.isActive, Date() < deadline { try? await Task.sleep(for: .milliseconds(100)) }
+        // On a clock the Mac's time setting doesn't move; cancelled, it stops
+        // at once rather than spin (a cancelled sleep returns at once; L2 of
+        // the 1.4.14 fixes' diff review).
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !safari.isActive, ContinuousClock.now < deadline, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
         try? await Task.sleep(for: .milliseconds(300))
     }
 

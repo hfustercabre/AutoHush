@@ -38,7 +38,7 @@ dmgbuild_tool() {
         note "installing dmgbuild into $(basename "$venv")" >&2
         rm -rf "${venv:?}"
         "$python" -m venv "$venv" >&2 &&
-            "$venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes \
+            "$venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes --only-binary :all: \
                 -r "$DMGBUILD_REQUIREMENTS" >&2 ||
             fail "couldn't install dmgbuild"
     fi

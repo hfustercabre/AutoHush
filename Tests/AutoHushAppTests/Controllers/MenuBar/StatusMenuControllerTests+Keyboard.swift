@@ -271,11 +271,13 @@ extension StatusMenuControllerTests {
                                       isARepeat: false, keyCode: code))
     }
 
-    @Test("what a key types into the players' search: its characters, Delete one back, nothing for arrows, Return or shortcuts")
+    @Test("what a key types into the players' search: its characters (emoji and fullwidth too), Delete one back, nothing for arrows, Return or shortcuts")
     func typing() throws {
         #expect(StatusMenuController.typedText(try Self.keyDown("é")) == "é")
         #expect(StatusMenuController.typedText(try Self.keyDown("\u{7f}", code: 51)) == "") // Delete
         #expect(StatusMenuController.typedText(try Self.keyDown("\u{F701}", code: 125)) == nil) // ↓
+        #expect(StatusMenuController.typedText(try Self.keyDown("😀", code: 0)) == "😀") // past U+F8FF: typed
+        #expect(StatusMenuController.typedText(try Self.keyDown("Ａ", code: 0)) == "Ａ") // fullwidth
         #expect(StatusMenuController.typedText(try Self.keyDown("\r", code: 36)) == nil)
         #expect(StatusMenuController.typedText(try Self.keyDown("a", flags: .command)) == nil)
     }

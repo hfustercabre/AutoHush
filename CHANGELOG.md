@@ -5,6 +5,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- The players’ search in the menu takes emoji and fullwidth letters.
+- **Reopen** on the player’s card, pressed while AutoHush is already
+  reopening the player, says so if the reopen fails.
+- **Add a Web App** waits for Safari and the page on a clock that changing
+  the Mac’s time doesn’t move, and presses nothing once you cancel.
+
 ## [1.4.14] — 2026-12-09
 
 ### Fixed

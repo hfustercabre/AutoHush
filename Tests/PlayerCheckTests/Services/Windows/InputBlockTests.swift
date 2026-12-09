@@ -4,7 +4,7 @@ import Testing
 @testable import PlayerCheck
 
 /// What a stop says to the system's keyboard state as the tool ends.
-@Suite("playercheck: the input block")
+@Suite("playercheck: the input block", .readOnlyRun)
 struct InputBlockTests {
     @Test("a stop during a desktop shortcut says no modifier is held: a flags change with no flags, marked as the tool's (K4b-1 of 11-27)")
     func modifiersReleased() throws {

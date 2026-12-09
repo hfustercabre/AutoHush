@@ -100,16 +100,27 @@ extension AppDelegate {
     /// `tellsIfFails`: the user asked for it (the card's Reopen, the
     /// alert's), so a reopen that fails says so; one AutoHush does by itself
     /// leaves that to the card. One already under way isn't started again:
-    /// a second would quit the copy the first opens.
+    /// a second would quit the copy the first opens; asked for meanwhile,
+    /// that one says so if it fails.
     private func reopen(_ player: any MusicPlayer, tellsIfFails: Bool = false) async {
-        guard reopening.insert(player.bundleID).inserted else { return }
-        defer { reopening.remove(player.bundleID) }
+        guard reopening.insert(player.bundleID).inserted else {
+            if tellsIfFails { reopenAskedDuring.insert(player.bundleID) }
+            return
+        }
+        defer {
+            reopening.remove(player.bundleID)
+            reopenAskedDuring.remove(player.bundleID)
+        }
         // From the start: it opens again before the reopen is over.
         lastReopens[player.bundleID] = (clock(), false)
         let reopened = await player.reopen()
         logger.notice("\(player.name, privacy: .public) \(reopened ? "reopened with what it needs" : "couldn’t be reopened", privacy: .public)")
-        if !reopened, tellsIfFails { tellFailure(PlayerAlerts.couldNotReopen(player.name)) }
         let needs = await player.needsReopen()
+        // After that read: a Reopen pressed during it counts too (R3 of the
+        // 2026-12-09 fixes' diff review).
+        if !reopened, tellsIfFails || reopenAskedDuring.contains(player.bundleID) {
+            tellFailure(PlayerAlerts.couldNotReopen(player.name))
+        }
         if self.player?.bundleID == player.bundleID { status.playerNeedsReopen = needs }
     }
 

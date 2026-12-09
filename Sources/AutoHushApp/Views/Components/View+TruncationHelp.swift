@@ -55,8 +55,10 @@ private struct TruncationHelp: ViewModifier {
     private var isCut: Bool { shownSize.width > 0 && fullHeight * minimumScale > shownSize.height + 0.5 }
 }
 
-/// The whole text of a name cut short inside a view (`truncationHelp`).
-private struct CutTextKey: PreferenceKey {
+/// The whole text of a name cut short inside a view (`truncationHelp`);
+/// tests read it, as help tags show only to an assistive client (T-6 of
+/// 2026-11-27's full check).
+struct CutTextKey: PreferenceKey {
     static let defaultValue: String? = nil
     static func reduce(value: inout String?, nextValue: () -> String?) { value = value ?? nextValue() }
 }

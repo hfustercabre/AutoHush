@@ -72,11 +72,11 @@ extension SafariUI {
         }
     }
 
-    static func tabBar(in window: AXUIElement) -> (bar: TabBar, buttons: [AXUIElement]) {
+    static func tabBar<Node: TabBarNode>(in window: Node) -> (bar: TabBar, buttons: [Node]) where Node.Child == Node {
         // A read Safari didn't answer makes it unreadable, whichever it was:
         // a role, a subrole or children (D3 of the diff review).
         var failed = false
-        func search(_ element: AXUIElement, _ depth: Int) throws(AXReadFailed) -> [AXUIElement]? {
+        func search(_ element: Node, _ depth: Int) throws(AXReadFailed) -> [Node]? {
             let role = try element.readString(kAXRoleAttribute)
             guard role != "AXWebArea" else { return nil }
             let isCandidate = role.map(tabBarRoles.contains) ?? false
@@ -84,7 +84,7 @@ extension SafariUI {
             guard depth > 0 || isCandidate else { return nil }
             let children = try element.readChildren(timeout: timeout)
             if isCandidate {
-                var buttons: [AXUIElement] = []
+                var buttons: [Node] = []
                 for child in children {
                     if try child.readString(kAXSubroleAttribute) == "AXTabButton" { buttons.append(child) }
                 }
@@ -131,3 +131,15 @@ extension SafariUI {
 
     private enum TabClosing { case notInFront, withheld, unreadable, failed, closed }
 }
+
+/// What `SafariUI.tabBar` reads of Safari's window: an element (`AXUIElement`),
+/// or a test's tree, as Safari's own can't be made in a test (T-5 of
+/// 2026-11-27's full check).
+protocol TabBarNode {
+    /// Its children's type: its own.
+    associatedtype Child: TabBarNode
+    func readString(_ attribute: String) throws(AXReadFailed) -> String?
+    func readChildren(timeout: Float) throws(AXReadFailed) -> [Child]
+}
+
+extension AXUIElement: TabBarNode {}

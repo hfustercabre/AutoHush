@@ -30,7 +30,13 @@ mode="${1:?make or run}"
 file="${2:?the kit file}"
 [[ -n "${OLDER_MACOS_KIT_KEY:-}" ]] ||
     { echo "::error::OLDER_MACOS_KIT_KEY is empty: the kit can't be encrypted or opened (the repository secret)"; exit 1; }
-cipher=(-aes-256-cbc -pbkdf2 -iter 200000 -pass env:OLDER_MACOS_KIT_KEY)
+# Out of the environment at once: no build or test below inherits it; only
+# openssl is given it, by a here-string on descriptor 3 (a pipe, or with an
+# old bash a private temporary file removed at once; A-1 of the 1.4.14
+# review).
+key="$OLDER_MACOS_KIT_KEY"
+unset OLDER_MACOS_KIT_KEY
+cipher=(-aes-256-cbc -pbkdf2 -iter 200000 -pass fd:3)
 
 case "$mode" in
 make)
@@ -59,14 +65,13 @@ make)
     runtime=$(find "$toolchain/usr/lib" -maxdepth 1 -name 'swift-[0-9]*' | sort -V | tail -1)
     ditto "$runtime/macosx" "$kit/swift"
     xcodebuild -version | tr '\n' ' ' > "$kit/xcode-version.txt"
-    tar -cf - -C "$(dirname "$kit")" kit | /usr/bin/openssl enc -e -salt "${cipher[@]}" -out "$file"
+    tar -cf - -C "$(dirname "$kit")" kit | /usr/bin/openssl enc -e -salt "${cipher[@]}" -out "$file" 3<<<"$key"
     echo "kit: $(wc -l < "$kit/bundles.txt" | tr -d ' ') bundles, $(cat "$kit/xcode-version.txt"), $(du -sh "$file" | cut -f1), encrypted"
     ;;
 run)
     work="$(mktemp -d)"
-    /usr/bin/openssl enc -d "${cipher[@]}" -in "$file" | tar -xf - -C "$work"
-    # The key's work is done: the tests below don't inherit it.
-    unset OLDER_MACOS_KIT_KEY
+    /usr/bin/openssl enc -d "${cipher[@]}" -in "$file" 3<<<"$key" | tar -xf - -C "$work"
+    unset key
     kit="$work/kit"
     [[ "$(cat "$kit/built-at.txt")" == "$PWD" ]] ||
         { echo "::error::the bundles were built at $(cat "$kit/built-at.txt"), this checkout is $PWD: their sources wouldn't be found"; exit 1; }

@@ -148,12 +148,15 @@ extension StatusMenuController {
 
     /// What a key press types into a search: its characters, "" for Delete
     /// (one character back), `nil` for a key that doesn't type (arrows,
-    /// Return, Escape, a shortcut with Command or Control).
+    /// Return, Escape, a shortcut with Command or Control). Emoji and other
+    /// characters past AppKit's function keys (U+F700–F8FF) type too.
     static func typedText(_ event: NSEvent) -> String? {
         guard event.modifierFlags.isDisjoint(with: [.command, .control]) else { return nil }
         if event.keyCode == 51 { return "" } // Delete
         guard let characters = event.characters, !characters.isEmpty,
-              characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && $0.value < 0xF700 })
+              characters.unicodeScalars.allSatisfy({
+                  !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) // AppKit's function keys
+              })
         else { return nil }
         return characters
     }

@@ -282,6 +282,32 @@ extension AppDelegateTests {
     }
 
     @MainActor
+    @Test("the card's Reopen pressed while AutoHush reopens the player by itself: that reopen, failing, says so; failing unasked, only the card does (F2 of the 12-08 fixes' diff review)",
+          arguments: [true, false])
+    func reopenAskedDuringTellsIfItFails(asked: Bool) async {
+        let scratch = Scratch()
+        let tunes = MockMusicPlayer(bundleID: "com.example.tunes", name: "Tunes")
+        await tunes.setNeedsReopening(true, afterReopen: true)
+        await tunes.setReopenFails(true)
+        let quitting = Gate()
+        await tunes.setBeforeReopenEnds { await quitting.waitThroughCancel() }
+        scratch.players = MusicPlayerCatalog(players: [tunes])
+        scratch.installed = [tunes.bundleID]
+        ReopenChoices.setReopensAlways(tunes.bundleID, defaults: scratch.defaults)
+        let (sut, _) = makeSUT(scratch, chosenPlayer: tunes.bundleID)
+        let shown = answerAlerts(sut, with: .alertFirstButtonReturn)
+        await TestWait.until { await quitting.waiting == 1 } // reopened at once, by itself
+        if asked { sut.reopenPlayer() } // the card's Reopen, during it
+        await quitting.open()
+        await TestWait.until { sut.status.playerNeedsReopen } // it failed: the card says so
+        await TestWait.until { sut.reopening.isEmpty && sut.reopenAskedDuring.isEmpty }
+        InfoAlert.whenNoneOpen { shown.calls.append("flushed") } // after any alert asked for before it
+        await TestWait.until { shown.calls.last == "flushed" }
+        #expect(shown.calls.dropLast().count == (asked ? 1 : 0))
+        #expect(await tunes.reopenCount == 1)
+    }
+
+    @MainActor
     @Test("the card's Reopen reopens a player that needs it")
     func cardReopens() async {
         let (_, tunes, _, sut) = await reopenBench(chosen: "com.example.tunes")

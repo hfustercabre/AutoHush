@@ -52,8 +52,10 @@ package struct SafariUI: SafariDriving {
 
     package func waitForPage() async -> SafariTab? {
         try? await Task.sleep(for: .seconds(Self.settleTime))
-        let deadline = Date().addingTimeInterval(Self.pageTimeout)
-        while Date() < deadline, !Task.isCancelled {
+        // On a clock the Mac's time setting doesn't move (R2 of the
+        // 2026-12-09 fixes' diff review).
+        let deadline = ContinuousClock.now + .seconds(Self.pageTimeout)
+        while ContinuousClock.now < deadline, !Task.isCancelled {
             let tab = await Self.queue.run { () -> SafariTab? in
                 guard let app = Self.safariElement(), Self.pageLoaded(in: app),
                       let item = Self.addToDockItem(in: app), item.value(kAXEnabledAttribute) as? Bool == true,
