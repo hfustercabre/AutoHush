@@ -65,6 +65,8 @@ make)
 run)
     work="$(mktemp -d)"
     /usr/bin/openssl enc -d "${cipher[@]}" -in "$file" | tar -xf - -C "$work"
+    # The key's work is done: the tests below don't inherit it.
+    unset OLDER_MACOS_KIT_KEY
     kit="$work/kit"
     [[ "$(cat "$kit/built-at.txt")" == "$PWD" ]] ||
         { echo "::error::the bundles were built at $(cat "$kit/built-at.txt"), this checkout is $PWD: their sources wouldn't be found"; exit 1; }

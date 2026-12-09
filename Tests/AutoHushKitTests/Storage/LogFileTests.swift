@@ -150,9 +150,29 @@ struct LogFileTests {
         let heard = Locked<[String]>([])
         let token = log.observe { heard.append($0.message) }
         log.append(entry(scratch.now, "one"))
+        log.flush()
         log.stopObserving(token)
         log.append(entry(scratch.now, "two"))
         log.flush()
         #expect(heard.value == ["one"])
+    }
+
+    @Test("one that follows the log hears each entry written from then on, one appended just before included: a read queued meanwhile that missed it isn't left without it (G-1 of 12-08)")
+    func observerHearsEntryAppendedJustBefore() {
+        let scratch = Scratch()
+        // The log's queue held at its first trim, so a write waits.
+        let gate = DispatchSemaphore(value: 0)
+        let log = LogFile(url: scratch.url, now: { [scratch] in
+            gate.wait()
+            gate.signal()
+            return scratch.now
+        })
+        log.append(entry(scratch.now, "one")) // appended, not written yet
+        let heard = Locked<[String]>([])
+        let token = log.observe { heard.append($0.message) }
+        gate.signal()
+        log.flush()
+        #expect(heard.value == ["one"])
+        log.stopObserving(token)
     }
 }

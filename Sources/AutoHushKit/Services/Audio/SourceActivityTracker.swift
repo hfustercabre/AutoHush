@@ -8,14 +8,17 @@ import Foundation
 ///   - A started source stops only after it has been inaudible for `stopGrace`,
 ///     so gaps between tracks or videos do not bounce the music.
 ///
-/// A pure value type driven by explicit timestamps, so it is fully deterministic.
+/// A pure value type driven by explicit timestamps, so it is fully
+/// deterministic: seconds on a clock a wall-clock step doesn't move
+/// (`AudioMonitor.uptime`), so a time sync or the user setting the Mac's
+/// time neither delays a start or a stop nor rushes one (K1-1 of 12-08).
 struct SourceActivityTracker {
     /// What is known about one source.
     private struct Entry {
         /// When it was first heard, kept while it's tracked.
-        let firstHeard: Date
-        var pendingSince: Date?
-        var lastAudible: Date
+        let firstHeard: TimeInterval
+        var pendingSince: TimeInterval?
+        var lastAudible: TimeInterval
         var isActive: Bool
     }
 
@@ -42,7 +45,7 @@ struct SourceActivityTracker {
 
     /// When a tracked source was first heard, before it counted as started;
     /// `nil` once it's forgotten.
-    func firstHeard(_ id: String) -> Date? { entries[id]?.firstHeard }
+    func firstHeard(_ id: String) -> TimeInterval? { entries[id]?.firstHeard }
 
     /// True when no source is active or awaiting confirmation.
     var isIdle: Bool { entries.isEmpty }
@@ -50,7 +53,7 @@ struct SourceActivityTracker {
     /// `startConfirmations` replaces the start confirmation for some sources
     /// in this update (e.g. a longer one for sound without video).
     mutating func update(
-        audible: Set<String>, at now: Date, startConfirmations: [String: TimeInterval] = [:]
+        audible: Set<String>, at now: TimeInterval, startConfirmations: [String: TimeInterval] = [:]
     ) -> (started: Set<String>, stopped: Set<String>) {
         var started: Set<String> = []
         var stopped: Set<String> = []
@@ -61,7 +64,7 @@ struct SourceActivityTracker {
             var entry = entries[bundleID] ?? Entry(firstHeard: now, pendingSince: now, lastAudible: now, isActive: false)
             entry.lastAudible = now
             let confirmation = startConfirmations[bundleID] ?? startConfirmation
-            if !entry.isActive, now.timeIntervalSince(entry.pendingSince ?? now) >= confirmation {
+            if !entry.isActive, now - (entry.pendingSince ?? now) >= confirmation {
                 entry.isActive = true
                 entry.pendingSince = nil
                 started.insert(bundleID)
@@ -70,7 +73,7 @@ struct SourceActivityTracker {
         }
 
         for (bundleID, entry) in entries where !audible.contains(bundleID) {
-            let silentFor = now.timeIntervalSince(entry.lastAudible)
+            let silentFor = now - entry.lastAudible
             if entry.isActive {
                 if silentFor >= stopGrace {
                     entries[bundleID] = nil

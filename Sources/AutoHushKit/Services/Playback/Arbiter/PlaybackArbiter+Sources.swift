@@ -14,7 +14,7 @@ extension PlaybackArbiter {
             resumeFailure = nil // a new pause for this app, if any
             if let heardSince { latestStart = (heardSince, clock()) }
             // With auto-pause off, music we paused comes back regardless.
-            if autoPauseEnabled { cancelPendingResume() }
+            if autoPauseEnabled { forgetPendingResume() }
             cancelPendingPause() // this app pauses the music now
             if activeSources.isEmpty {
                 appsPlayingSince = clock()

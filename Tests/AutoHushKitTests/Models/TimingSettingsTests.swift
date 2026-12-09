@@ -72,7 +72,7 @@ struct TimingSettingsTests {
 
     @Test("the tracker adopts new timings without forgetting sources")
     func trackerUpdate() {
-        let t0 = Date(timeIntervalSinceReferenceDate: 0)
+        let t0: TimeInterval = 0
         var tracker = SourceActivityTracker(startConfirmation: 5, gapTolerance: 0.5, stopGrace: 2)
         _ = tracker.update(audible: ["a"], at: t0)
         tracker.updateTimings(from: AppConfiguration(timings: TimingSettings(startConfirmation: 1)))

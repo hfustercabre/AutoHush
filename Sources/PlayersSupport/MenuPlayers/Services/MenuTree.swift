@@ -1,5 +1,4 @@
 import Foundation
-import AutoHushKit
 
 /// The reads and the press that finding an app's Play/Pause item makes in
 /// its menu bar (`MenuToggleFinder`): through Accessibility in the app

@@ -3,7 +3,6 @@ import Testing
 @testable import AutoHushApp
 import AutoHushKit
 import AutoHushTestSupport
-import PlayerCheckKit
 
 /// What every window does, or several: their titles, never full screen,
 /// where Add an App's windows open, and when a window counts as open.

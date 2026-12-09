@@ -36,4 +36,40 @@ extension String {
 
     /// Dashes a line never breaks before when they follow a word.
     private static let unbrokenBefore: Set<Character> = ["-", "–"]
+
+    /// Whether every letter in it is a Latin, Greek or Cyrillic one (no
+    /// letters at all, too): such a name is typeset as English, which
+    /// SwiftUI never hyphenates (D-8's B2: German or Russian would). A name
+    /// with another script's letters (Thai, Devanagari, Japanese…) keeps
+    /// that script's line height and line breaks (K3-1 of the 2026-12-08
+    /// check). Only letters count: circled letters (Ⓜ) and Roman numerals
+    /// (Ⅻ) are symbols and numbers; letterlike symbols (ℓ), fullwidth Latin
+    /// (Ａ) and mathematical letters (𝐀) are Latin's (diff review F5).
+    var hasOnlyLatinGreekOrCyrillicLetters: Bool {
+        unicodeScalars.allSatisfy { scalar in
+            !Self.letterCategories.contains(scalar.properties.generalCategory)
+                || Self.latinGreekAndCyrillic.contains { $0.contains(scalar.value) }
+        }
+    }
+
+    /// Unicode's letter categories: what makes a name another script's.
+    private static let letterCategories: Set<Unicode.GeneralCategory> = [
+        .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+    ]
+
+    /// The Unicode blocks of Latin, Greek and Cyrillic letters, with their
+    /// accents and the letters and marks that modify them.
+    private static let latinGreekAndCyrillic: [ClosedRange<UInt32>] = [
+        0x0041...0x005A, 0x0061...0x007A, // Basic Latin
+        0x00AA...0x00AA, 0x00BA...0x00BA, 0x00C0...0x024F, // Latin-1 Supplement, Latin Extended-A and -B
+        0x0250...0x052F, // IPA, modifier letters, combining marks, Greek, Cyrillic and its Supplement
+        0x1C80...0x1C8F, // Cyrillic Extended-C
+        0x1D00...0x1FFF, // Phonetic Extensions, combining marks, Latin Extended Additional, Greek Extended
+        0x2C60...0x2C7F, 0x2DE0...0x2DFF, // Latin Extended-C, Cyrillic Extended-A
+        0xA640...0xA69F, 0xA720...0xA7FF, 0xAB30...0xAB6F, // Cyrillic Extended-B, Latin Extended-D and -E
+        0xFB00...0xFB06, // Latin ligatures ("ﬁ")
+        0x2100...0x214F, // Letterlike Symbols ("ℓ")
+        0xFF21...0xFF3A, 0xFF41...0xFF5A, // Fullwidth Latin
+        0x1D400...0x1D7FF, // Mathematical Alphanumeric Symbols
+    ]
 }

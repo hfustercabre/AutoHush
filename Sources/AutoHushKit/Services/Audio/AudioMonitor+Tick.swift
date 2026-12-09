@@ -71,7 +71,10 @@ extension AudioMonitor {
             quietProcesses.subtract(woken)
             logger.debug("[monitor] taps released for silence: \(released.count, privacy: .public), made again: \(woken.count, privacy: .public)")
         }
-        if updateQuietListen(at: now) || tapsChanged { updateMeteredProcesses(at: now) }
+        // The listens and the tracker are timed on `uptime`, which a
+        // wall-clock step doesn't move (K1-1 of 12-08).
+        let up = uptime()
+        if updateQuietListen(at: up) || tapsChanged { updateMeteredProcesses(at: now) }
 
         // Before source events, so a pause decision in this tick sees it.
         updateLocalPlayback()
@@ -107,7 +110,7 @@ extension AudioMonitor {
                 audible.insert(id)
             }
         }
-        let (started, stopped) = tracker.update(audible: audible, at: now, startConfirmations: slowStarts)
+        let (started, stopped) = tracker.update(audible: audible, at: up, startConfirmations: slowStarts)
         let active = tracker.activeSources
         soundedSourceIDs = soundedSourceIDs.union(bySound).intersection(active)
         // Judged afresh only while its sound counts: through a gap (the
@@ -125,7 +128,9 @@ extension AudioMonitor {
             logger.debug("[monitor] +[\(started.sorted().joined(separator: ","), privacy: .public)] -[\(stopped.sorted().joined(separator: ","), privacy: .public)]")
         }
         for id in started.sorted() where !ignoredSourceIDs.contains(id) {
-            events.yield(.source(id: id, isPlaying: true, heardSince: tracker.firstHeard(id)))
+            // On the wall clock, as it reads now: the arbiter's (`clock`).
+            let heardSince = tracker.firstHeard(id).map { now.addingTimeInterval($0 - up) }
+            events.yield(.source(id: id, isPlaying: true, heardSince: heardSince))
         }
         for id in stopped.sorted() where !ignoredSourceIDs.contains(id) {
             events.yield(.source(id: id, isPlaying: false, heardSince: nil))

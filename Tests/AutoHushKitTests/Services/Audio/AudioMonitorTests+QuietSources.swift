@@ -243,6 +243,27 @@ extension AudioMonitorTests {
         #expect(h.meter.lastMetered == [])
     }
 
+    @Test("the Mac's clock set back a minute (a time sync) before the listen every 30 s, then during one asked for before a resume: each comes and lasts as long as ever, so the resume doesn't wait the minute out (K1-1 of 12-08)")
+    func quietListensAcrossClockStep() async {
+        let h = Self.releasedRadioWithPlayerHarness()
+        h.clock.setWallClock(by: -60)
+        h.step(after: 30.25) // 30 s since its release
+        #expect(h.meter.lastMetered == [2])
+        h.step(after: 0.55) // the half second is over
+        #expect(h.meter.lastMetered == [])
+
+        h.monitor.setPlayerPlaying(false) // paused by AutoHush
+        let monitor = h.monitor
+        let asked = Task { await monitor.listenToQuietApps() }
+        await h.meter.waitUntilMetered([2])
+        h.clock.setWallClock(by: -60)
+        h.step(after: 0.25)
+        h.step(after: 0.3) // the half second is over
+        #expect(h.meter.lastMetered == [])
+        h.monitor.stop() // tells a waiter still left that none was heard
+        #expect(await asked.value == false)
+    }
+
     @Test("a listen asked for ends unheard if the monitor stops during it, so the resume waiting on it goes on")
     func askedListenEndsAtStop() async {
         let h = Self.releasedRadioWithPlayerHarness()

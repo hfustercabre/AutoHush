@@ -9,9 +9,11 @@ extension AudioMonitor {
     struct QuietListen {
         /// When the quiet processes were last listened to, or released if
         /// not since (`quietListenInterval`); `nil` while there are none.
-        var listenedAt: Date?
+        /// On `uptime`, as `until`: a wall-clock step neither holds a resume
+        /// waiting on the listen nor puts the next one off (K1-1 of 12-08).
+        var listenedAt: TimeInterval?
         /// Until when they're listened to, while they are.
-        var until: Date?
+        var until: TimeInterval?
         /// The listen under way was asked for (`listenToQuietApps`), so it
         /// goes on while the player doesn't play.
         var asked = false
@@ -54,7 +56,7 @@ extension AudioMonitor {
     /// was asked for (`listenToQuietApps`), and levels are measured, so
     /// never in AntiDot mode; a listen ends early once that's over. `true`
     /// when the taps change (one starts or ends).
-    func updateQuietListen(at now: Date) -> Bool {
+    func updateQuietListen(at now: TimeInterval) -> Bool {
         guard !quietProcessesToListen.isEmpty else {
             quietListen.listenedAt = nil
             quietListen.until = nil
@@ -71,13 +73,13 @@ extension AudioMonitor {
             endQuietListenAsk()
             return true
         }
-        guard listens, now.timeIntervalSince(since) >= Self.quietListenInterval else { return false }
+        guard listens, now - since >= Self.quietListenInterval else { return false }
         startQuietListen(at: now)
         return true
     }
 
-    private func startQuietListen(at now: Date) {
-        quietListen.until = now.addingTimeInterval(Self.quietListenDuration)
+    private func startQuietListen(at now: TimeInterval) {
+        quietListen.until = now + Self.quietListenDuration
         quietListen.heard = false
         logger.debug("[monitor] listening again to taps released for silence: \(quietProcessesToListen.count, privacy: .public)")
     }
@@ -105,9 +107,8 @@ extension AudioMonitor {
                 }
                 self.quietListen.wait(continuation)
                 guard self.quietListen.until == nil else { return }
-                let now = self.clock()
-                self.startQuietListen(at: now)
-                self.updateMeteredProcesses(at: now)
+                self.startQuietListen(at: self.uptime())
+                self.updateMeteredProcesses(at: self.clock())
             }
         }
     }

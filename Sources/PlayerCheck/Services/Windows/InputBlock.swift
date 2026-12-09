@@ -39,7 +39,7 @@ final class InputBlock: @unchecked Sendable {
     private let lock = NSLock()
     private var tap: CFMachPort?
     private var loop: CFRunLoop?
-    private var active = false, paused = false, drag = false, stopAsked = false
+    private var active = false, paused = false, drag = false, stopAsked = false, buttonDown = false
     /// Set by `end`: the thread's timer stops its run loop, in case `end`
     /// came before the loop ran.
     private var ended = false
@@ -56,6 +56,12 @@ final class InputBlock: @unchecked Sendable {
     var dragging: Bool {
         get { lock.withLock { drag } }
         set { lock.withLock { drag = newValue; if newValue { pressedOnPanel = [] } } }
+    }
+    /// While a drag holds the left button (`WindowStates.move`: set before
+    /// its down is posted, cleared after its up): what a stop lets go of.
+    var holdsButton: Bool {
+        get { lock.withLock { buttonDown } }
+        set { lock.withLock { buttonDown = newValue } }
     }
 
     /// Starts blocking; false when the tap couldn't be made (it needs the
@@ -153,6 +159,35 @@ final class InputBlock: @unchecked Sendable {
         event?.type = .flagsChanged
         event?.flags = []
         event?.setIntegerValueField(.eventSourceUserData, value: marker)
+        return event
+    }
+
+    /// Held while a drag's mouse event is posted (`WindowStates`): a stop
+    /// waits for it (`releaseDrag`).
+    static let mousePosting = NSLock()
+
+    /// As a stop ends the process, from any thread: no window left held by
+    /// a drag. A stop's deadline can end the tool between a drag's left
+    /// button down and its up (`WindowStates.move`, the put-back's too), and
+    /// the window server would keep the button down: the window would follow
+    /// the pointer until the user clicked (K4-2 of the 2026-12-08 check). It
+    /// waits up to 1 s for a mouse event being posted, then lets the button
+    /// go where the pointer is; and keeps the lock, so the drag doesn't go
+    /// on before the process ends.
+    func releaseDrag() {
+        _ = Self.mousePosting.lock(before: Date().addingTimeInterval(1))
+        dragRelease(at: CGEvent(source: nil)?.location ?? .zero)?.post(tap: .cghidEventTap)
+    }
+
+    /// While a drag holds the button (`holdsButton`), the event that lets it
+    /// go at `point`, marked as this tool's, with no modifiers; none
+    /// otherwise, between a drag's grips too (diff review F4).
+    func dragRelease(at point: CGPoint) -> CGEvent? {
+        guard holdsButton else { return nil }
+        let event = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .leftMouseUp,
+                            mouseCursorPosition: point, mouseButton: .left)
+        event?.flags = []
+        event?.setIntegerValueField(.eventSourceUserData, value: Self.marker)
         return event
     }
 

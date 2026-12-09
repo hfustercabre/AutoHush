@@ -32,7 +32,12 @@ struct AddAppWindowControllerTests {
         other.isReleasedWhenClosed = false
         other.makeKeyAndOrderFront(nil)
         defer { other.close() }
-        await TestWait.until { NSApp.keyWindow === other }
+        // Made key again while waiting: another suite's window may take the key meanwhile (T-3 of 2026-12-08).
+        // The wait's last look and the press below run in one turn of the main actor.
+        await TestWait.until {
+            if !other.isKeyWindow { other.makeKey() }
+            return NSApp.keyWindow === other
+        }
         sut.changeApp()
         #expect(other.attachedSheet == nil)
         let sheet = try #require(window.attachedSheet) // on its own window

@@ -251,10 +251,22 @@ package actor MockMusicPlayer: MusicPlayer {
         reopenKeepsNeed = afterReopen
     }
 
-    package func needsReopen() -> Bool { needsReopening }
+    /// How many times it was asked whether it needs reopening.
+    package var needsReopenQueries = 0
+    /// Runs inside every reopen while the old copy quits, so a test can
+    /// hold a reopen there.
+    package var beforeReopenEnds: (@Sendable () async -> Void)?
 
-    package func reopen() -> Bool {
+    package func setBeforeReopenEnds(_ hook: (@Sendable () async -> Void)?) { beforeReopenEnds = hook }
+
+    package func needsReopen() -> Bool {
+        needsReopenQueries += 1
+        return needsReopening
+    }
+
+    package func reopen() async -> Bool {
         reopenCount += 1
+        if let beforeReopenEnds { await beforeReopenEnds() }
         if reopenFails { return false }
         needsReopening = reopenKeepsNeed
         return true

@@ -3,7 +3,6 @@ import SwiftUI
 import Testing
 @testable import AutoHushApp
 import AutoHushTestSupport
-import PlayerCheckKit
 
 @Suite("CheckWarningWindowController", .application, .waitsTimeLimit)
 @MainActor

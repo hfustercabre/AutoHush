@@ -5,7 +5,6 @@ import Testing
 @testable import AutoHushKit
 @testable import CheckedPlayers
 import AutoHushTestSupport
-import PlayersTestSupport
 
 /// A pause held by a mute, taken back (the player chosen again, checked
 /// again and used, or its permission back): the new monitoring holds it

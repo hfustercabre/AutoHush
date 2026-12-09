@@ -4,13 +4,13 @@ import Testing
 
 @Suite("SourceActivityTracker")
 struct SourceActivityTrackerTests {
-    private let t0 = Date(timeIntervalSinceReferenceDate: 0)
+    private let t0: TimeInterval = 0
 
     /// Keeps the mutating call out of `#expect`, which may re-evaluate its operands.
     private func step(
-        _ tracker: inout SourceActivityTracker, audible: Set<String>, at date: Date
+        _ tracker: inout SourceActivityTracker, audible: Set<String>, at time: TimeInterval
     ) -> (started: Set<String>, stopped: Set<String>) {
-        tracker.update(audible: audible, at: date)
+        tracker.update(audible: audible, at: time)
     }
 
     private func makeTracker() -> SourceActivityTracker {

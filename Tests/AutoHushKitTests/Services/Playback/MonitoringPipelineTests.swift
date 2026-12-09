@@ -27,12 +27,14 @@ struct MonitoringPipelineTests {
         /// `playerMute`: mutes the player in place of a pause, as the app's
         /// readers do by default (it can't mute the stand-in player);
         /// `inputAt`: the user's latest input to the player, every start
-        /// the user's while `nil`.
+        /// the user's while `nil`; `debounceScheduler`: the arbiter's waits
+        /// (a pause taken over resumed, a refused press's hold), real ones
+        /// unless given.
         init(player: any MusicPlayer, detectionMethod: DetectionMethod = .audioLevels,
              stopGrace: TimeInterval = TimingSettings.defaults.stopGrace, pausesOnOutputDisconnect: Bool = false,
              playerMute: @escaping @Sendable (String, @escaping @Sendable () -> Bool) -> (any PlayerMuting)? = {
                  ProcessPlayerMute(bundleID: $0, tapsAllowed: $1)
-             }, inputAt: Locked<Date?>? = nil) {
+             }, inputAt: Locked<Date?>? = nil, debounceScheduler: (any PlaybackArbiterDebounceScheduling)? = nil) {
             var configuration = AppConfiguration.testTicksOnly
             configuration.sourceStopGrace = stopGrace
             configuration.pausesOnOutputDisconnect = pausesOnOutputDisconnect
@@ -54,6 +56,7 @@ struct MonitoringPipelineTests {
                                    playerInput: { _ in
                                        { since in inputAt.map { $0.value.map { $0 >= since } ?? false } ?? true }
                                    }),
+                debounceScheduler: debounceScheduler,
                 onStatusUpdate: { updates.all.append($0) }
             )
         }
@@ -178,7 +181,10 @@ struct MonitoringPipelineTests {
     func takenBackDuringOutputGoneCheck(_ outputGone: Bool) async {
         let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressFailed))
         let mute = FakePlayerMute()
-        let setup = Setup(player: player, pausesOnOutputDisconnect: true, playerMute: { _, _ in mute })
+        // The waits by hand: a run that stalls ends neither the pause taken
+        // over (its resume) nor the refused press's hold (B-1 of 12-08).
+        let setup = Setup(player: player, pausesOnOutputDisconnect: true, playerMute: { _, _ in mute },
+                          debounceScheduler: ManualDebounceScheduler())
         #expect(await setup.pipeline.start(takingOverPause: true,
                                            pauseHold: PauseHold(mute: .tap(whileQuiet: false), outputGone: outputGone)))
         if outputGone {
@@ -196,7 +202,10 @@ struct MonitoringPipelineTests {
     func outputGoneWhileHandedOver() async {
         let player = MockMusicPlayer(state: .playing, failPauseWith: MusicPlayerError.playerCommandFailed(.pressFailed))
         let mute = FakePlayerMute()
-        let setup = Setup(player: player, pausesOnOutputDisconnect: true, playerMute: { _, _ in mute })
+        // The waits by hand: a run that stalls ends neither the pause taken
+        // over (its resume) nor the refused press's hold (B-1 of 12-08).
+        let setup = Setup(player: player, pausesOnOutputDisconnect: true, playerMute: { _, _ in mute },
+                          debounceScheduler: ManualDebounceScheduler())
         #expect(await setup.pipeline.start(takingOverPause: true, pauseHold: PauseHold(mute: .tap(whileQuiet: false))))
         setup.pipeline.outputGoneWhileHandedOver()
         #expect(setup.pipeline.outputGonePressUnderWay) // queued (R3-3 of the 1.4.12 fixes' review)
@@ -210,7 +219,9 @@ struct MonitoringPipelineTests {
     @Test("a press as the output went away, queued as its pause is handed on, is told as under way at once, until its end has reached the app behind what its arbiter told of it: here its pause taken, the user's (R3-3, R8-2 of the 1.4.12 fixes' review)")
     func outputGonePressToldUnderWay() async {
         let player = MockMusicPlayer(state: .paused)
-        let setup = Setup(player: player)
+        // The waits by hand: a run that stalls doesn't resume the pause taken
+        // over before it's handed on (B-1 of 12-08).
+        let setup = Setup(player: player, debounceScheduler: ManualDebounceScheduler())
         let pipeline = setup.pipeline
         #expect(await pipeline.start(takingOverPause: true))
         #expect(!pipeline.outputGonePressUnderWay)

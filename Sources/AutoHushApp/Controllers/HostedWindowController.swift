@@ -133,7 +133,8 @@ class HostedWindowController: NSWindowController {
         // as Settings and the menu open: the first ↓ shows where the keys
         // are (N6, 2026-11-06: with keyboard navigation on, the check
         // warning opened with Cancel focused, and → did nothing on it).
-        if opening, keys != nil, !(window.firstResponder is NSText) { window.makeFirstResponder(nil) }
+        // Text that can only be selected takes nothing typed: no field (K3b-6).
+        if opening, keys != nil, (window.firstResponder as? NSText)?.isEditable != true { window.makeFirstResponder(nil) }
     }
 
     /// While it floats, a change of size keeps its top edge where it was, so

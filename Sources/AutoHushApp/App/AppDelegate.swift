@@ -129,6 +129,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// When AutoHush last reopened each player, by bundle ID, and whether it
     /// then gave up reopening it by itself (`reopensByItself`).
     var lastReopens: [String: (at: Date, gaveUp: Bool)] = [:]
+    /// The players AutoHush is reopening now, by bundle ID: one at a time
+    /// for each (`reopen`).
+    var reopening: Set<String> = []
     /// The clock `lastReopens` is stamped and read by; tests move it on.
     let clock: @MainActor () -> Date
     /// Whether one of AutoHush's windows or alerts is open (`isQuietMoment`),

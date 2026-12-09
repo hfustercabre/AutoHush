@@ -236,8 +236,9 @@ struct PlayerTiles: View {
                         .truncationHelp(name, font: .appCallout, minimumScale: 0.85)
                         .accessibilityLabel(Text(verbatim: option.spokenName(among: options)))
                         // Never hyphenated: SwiftUI hyphenates in some languages (German), not in
-                        // English. Here, so the help tag's measure wraps as the name does.
-                        .typesettingLanguage(Self.unhyphenated)
+                        // English. Here, so the help tag's measure wraps as the name does. A name
+                        // in another script (Thai…) keeps that script's line height and breaks (K3-1).
+                        .typesettingLanguage(Self.unhyphenated, isEnabled: name.hasOnlyLatinGreekOrCyrillicLetters)
                     note(option, isSelected: isSelected)
                 }
                 Spacer(minLength: 0)

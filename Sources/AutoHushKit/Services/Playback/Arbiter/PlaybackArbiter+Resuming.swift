@@ -4,13 +4,9 @@ import os
 // PlaybackArbiter: resuming it, and when.
 extension PlaybackArbiter {
     /// Calls off the pending resume: a source started, Auto-Pause went off,
-    /// the Mac sleeps, resumes are held, or the arbiter shuts down.
-    func cancelPendingResume() {
-        forgetPendingResume()
-    }
-
-    /// Forgets the pending resume, for a newer one to take its place.
-    private func forgetPendingResume() {
+    /// the Mac sleeps, resumes are held, the arbiter shuts down, or a newer
+    /// one takes its place.
+    func forgetPendingResume() {
         if let pendingResumeID, let pendingResumeTask { calledOff[pendingResumeID] = (pendingResumeTask, pendingResumeWait) }
         pendingResumeTask?.cancel()
         pendingResumeTask = nil

@@ -5,6 +5,24 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- The music resumes on time when the Mac’s clock is set back while
+  another app plays.
+- A player AutoHush is reopening no longer shows **needs reopening** when
+  the menu opens before the old copy has quit.
+- Choosing another web app while one is learning no longer shows a stray
+  “didn’t pause in time” note.
+- The **Logs** window lists an app AutoHush only mutes under **Player**.
+- Player names in Thai, Hindi and other scripts keep their own line
+  height and line breaks.
+- **Add a Web App** cancels Safari’s Add to Dock dialog when it comes
+  after AutoHush stopped waiting for it.
+- **Stopping Add an App’s check** during a window drag lets the mouse
+  button go, so the window no longer follows the pointer.
+
 ## [1.4.13] — 2026-12-08
 
 ### Fixed

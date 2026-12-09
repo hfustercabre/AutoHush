@@ -128,6 +128,23 @@ struct HostedWindowKeysTests {
         #expect(keys.highlight.controls.count > count + 2)
     }
 
+    @Test("as it opens, a field typed into keeps the focus; text that can only be selected is no field and lets it go (K3-2 of 2026-12-08)")
+    func onlyAFieldKeepsTheFocus() throws {
+        let sut = makeWarning(log: CallLog())
+        defer { sut.close() }
+        let window = try #require(sut.window)
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        window.contentView?.addSubview(text)
+        defer { text.removeFromSuperview() }
+        for editable in [false, true] {
+            text.isEditable = editable // selectable alone: a value, as in Diagnostics
+            #expect(window.makeFirstResponder(text))
+            sut.show()
+            #expect((window.firstResponder === text) == editable, "editable: \(editable)")
+            sut.close()
+        }
+    }
+
     @Test("Space presses the lit control: Cancel closes the warning, the check not started")
     func spacePressesTheLit() async throws {
         let log = CallLog()

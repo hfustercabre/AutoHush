@@ -138,24 +138,53 @@ struct LogsModelTests {
         #expect(log.handlers.isEmpty)
     }
 
-    @Test("each logger's category belongs to an area of AutoHush")
-    func areas() {
-        #expect(LogsModel.area(of: "WebAppPlayer") == "Web Apps")
-        #expect(LogsModel.area(of: "LearningSession") == "Web Apps")
-        #expect(LogsModel.area(of: "PlaybackArbiter") == "Player")
-        #expect(LogsModel.area(of: "AudioMonitor") == "Detection")
-        #expect(LogsModel.area(of: "Updates") == "Updates")
-        #expect(LogsModel.area(of: "Settings") == "Settings")
-        #expect(LogsModel.area(of: "LaunchAtLogin") == "Settings")
-        // The engine's loggers about the player whose names don't say so.
-        for category in ["PlayerMute", "OutputDisconnects", "VolumeLeveler", "PressCheck"] {
+    /// Every logger's category in Sources/ outside AutoHushPlayers, with
+    /// the area its lines show under. A logger added, renamed or gone fails
+    /// `areas` until it's listed here, so none falls into "App" unseen (T-5
+    /// of 2026-12-08: `MutedApp`'s lines did, K2-3). A supported player's
+    /// own loggers (AutoHushPlayers) are the player's, unlisted: no test
+    /// outside the players' modules names one.
+    private static let expectedAreas: [String: String] = [
+        "AddWebApp": "Web Apps", "LearningSession": "Web Apps", "WebAppPlayer": "Web Apps",
+        "BackedUpPlayer": "Player", "CheckedPlayer": "Player", "MenuPlayer": "Player", "MutedApp": "Player",
+        "OutputDisconnects": "Player", "PlaybackArbiter": "Player", "PlayerMute": "Player",
+        "PlayerSession": "Player", "PlayerStateObserver": "Player", "PressCheck": "Player",
+        "ScriptablePlayer": "Player", "ScriptedAppPlayer": "Player",
+        "VolumeFader": "Player", "VolumeLeveler": "Player",
+        "AudioMonitor": "Detection", "LevelMeter": "Detection",
+        "Updates": "Updates",
+        "LaunchAtLogin": "Settings", "Settings": "Settings",
+        "AddApp": "App", "AppDelegate": "App", "SettingsKeys": "App",
+    ]
+
+    /// The category of every `AutoHushLogger` made in Sources/: in
+    /// AutoHushPlayers, and everywhere else.
+    private static func loggerCategories() throws -> (players: Set<String>, others: Set<String>) {
+        let sources = PackagePaths.root.appending(path: "Sources")
+        let pattern = /AutoHushLogger\(category:\s*"([^"]+)"/
+        let files = FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
+        var players = Set<String>(), others = Set<String>()
+        for file in files {
+            let categories = try String(contentsOf: file, encoding: .utf8).matches(of: pattern).map { String($0.1) }
+            if file.path.contains("/Sources/AutoHushPlayers/") { players.formUnion(categories) } else { others.formUnion(categories) }
+        }
+        return (players, others)
+    }
+
+    @Test("each logger's category in Sources/ belongs to the area of AutoHush it logs about")
+    func areas() throws {
+        let (players, others) = try Self.loggerCategories()
+        try #require(!others.isEmpty, "Sources/ not found in \(PackagePaths.root.path)")
+        #expect(others == Set(Self.expectedAreas.keys)) // every logger listed, none gone
+        for (category, area) in Self.expectedAreas {
+            #expect(LogsModel.area(of: category) == area, "\(category)")
+            #expect(LogsModel.areas.contains(area), "\(area)") // every area listed, for the column's width
+        }
+        for category in players {
             #expect(LogsModel.area(of: category) == "Player", "\(category)")
         }
-        // Every area is listed, for the column's width.
-        for category in ["WebAppPlayer", "PlaybackArbiter", "AudioMonitor", "Updates", "Settings", "AppDelegate"] {
-            #expect(LogsModel.areas.contains(LogsModel.area(of: category)))
-        }
-        #expect(LogsModel.area(of: "AppDelegate") == "App")
+        #expect(LogsModel.area(of: AutoHushLogger.settings.category) == "Settings")
     }
 
     @Test("each entry's time: the date, the 24-hour time and the offset from UTC then, never translated")

@@ -33,7 +33,7 @@ extension PlaybackArbiter {
         } else {
             pauseFailure = nil
             cancelPendingPause()
-            cancelPendingResume()
+            forgetPendingResume()
             if isFadingOut { await fader.cancel() }
             if pausedByUs { scheduleResume(after: nil) }
         }
@@ -52,7 +52,7 @@ extension PlaybackArbiter {
         resumesHeld = held
         logger.debug("[arbiter] resumes \(held ? "held" : "no longer held", privacy: .public)")
         if held {
-            cancelPendingResume() // one checking on the player calls itself off
+            forgetPendingResume() // one checking on the player calls itself off
         } else if pausedByUs, !isAsleep, activeSources.isEmpty || !autoPauseEnabled {
             scheduleResume(after: nil)
         }

@@ -27,6 +27,12 @@ struct SafariUITests {
         #expect(!closes.dropLast().contains(true))
     }
 
+    @Test("a dialog that may still come is looked for (and cancelled) after a cancel, and after the timeout too, longer then, as Safari was slow already (K4-1 of the 2026-12-08 check)")
+    func lateDialogLook() {
+        #expect(SafariUI.lateDialogLook(timedOut: false) == SafariUI.lateDialogWait)
+        #expect(SafariUI.lateDialogLook(timedOut: true) > SafariUI.lateDialogLook(timedOut: false))
+    }
+
     @Test("cancelled while the dialog is watched: cancelled once its Cancel was pressed; with no Cancel left to press, it had closed (Add may have been clicked), so a web app is looked for (K4a-1 of 11-27)",
           arguments: [(true, AddToDockResult.cancelled), (false, .closed)])
     func cancelResult(_ cancelFound: Bool, _ result: AddToDockResult) {

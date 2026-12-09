@@ -445,7 +445,7 @@ actor PlaybackArbiter: PlaybackArbiting {
         isShutDown = true
         shutDownHandingOver = handingOver
         cancelPendingPause()
-        cancelPendingResume()
+        forgetPendingResume()
         await fader.abandon() // never leave the music faded down
         restartWatch?.task.cancel()
         restartWatch = nil

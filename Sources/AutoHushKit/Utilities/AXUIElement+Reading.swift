@@ -10,9 +10,6 @@ import ApplicationServices
 /// walk that must not hang on a busy app reads with `element(_:timeout:)`,
 /// `elements(_:timeout:)` or `children(timeout:)`, which set it on each
 /// element they return.
-/// A read of another app's interface it didn't answer (busy, gone).
-package struct AXReadFailed: Error {}
-
 extension AXUIElement {
     /// The app running as `pid`, whose reads wait at most `timeout` seconds.
     package static func application(_ pid: pid_t, timeout: Float) -> AXUIElement {

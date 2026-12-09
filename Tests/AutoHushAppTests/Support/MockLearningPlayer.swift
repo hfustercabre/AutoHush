@@ -24,6 +24,8 @@ actor MockLearningPlayer: LearningMusicPlayer, FadelessMusicPlayer, PolledMusicP
         var markPlayingCount = 0
         /// It's Paused comes as the minute ends: learned instead of restarted.
         var learnedAtTheLastMoment = false
+        /// Holds each start over until it opens, as the player's queue may.
+        var restartGate: Gate?
         var selfPause = SelfPause.didntTake
         /// What It's Playing and It's Paused answer; `.noted` moves it on.
         var playingMark = LearningMark.noted
@@ -133,6 +135,7 @@ actor MockLearningPlayer: LearningMusicPlayer, FadelessMusicPlayer, PolledMusicP
     }
 
     func restartLearning() async -> Bool {
+        if let gate = state.withLock({ $0.restartGate }) { await gate.waitThroughCancel() }
         if state.withLock({ $0.learnedAtTheLastMoment }) {
             set(.learned)
             try? await Task.sleep(for: .milliseconds(50)) // the app hears of it first
@@ -145,6 +148,11 @@ actor MockLearningPlayer: LearningMusicPlayer, FadelessMusicPlayer, PolledMusicP
 
     nonisolated func learnAtTheLastMoment() {
         state.withLock { $0.learnedAtTheLastMoment = true }
+    }
+
+    /// Each start over waits at `gate` from now on.
+    nonisolated func holdRestarts(at gate: Gate) {
+        state.withLock { $0.restartGate = gate }
     }
 
     /// Why a start stops at its check from now on; `nil`: it goes on.

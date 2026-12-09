@@ -10,9 +10,9 @@ struct ChangesTests {
     @Test("a switch is noted once, and each change is made whole: a stop takes them all and leaves none")
     func switches() {
         let changes = Changes()
-        changes.noteOn("AXManualAccessibility")
-        changes.noteOn("AXEnhancedUserInterface")
-        changes.noteOn("AXManualAccessibility")
+        changes.setTaken("AXManualAccessibility")
+        changes.setTaken("AXEnhancedUserInterface")
+        changes.setTaken("AXManualAccessibility")
         #expect(changes.switchesOn == ["AXManualAccessibility", "AXEnhancedUserInterface"])
         changes.noteOff("AXManualAccessibility")
         #expect(changes.switchesOn == ["AXEnhancedUserInterface"])
@@ -23,27 +23,27 @@ struct ChangesTests {
     @Test("a switch this tool turned on isn't found on: it goes back off at the end; one found on first is set back on (playercheck-1)")
     func oursNotFoundOn() {
         let changes = Changes()
-        changes.noteOn("AXManualAccessibility")
+        changes.setTaken("AXManualAccessibility")
         changes.foundOn("AXManualAccessibility")
         #expect(!changes.wasFoundOn("AXManualAccessibility"))
 
         changes.foundOn("AXEnhancedUserInterface")
-        changes.noteOn("AXEnhancedUserInterface")
+        changes.setTaken("AXEnhancedUserInterface")
         #expect(changes.wasFoundOn("AXEnhancedUserInterface"))
     }
 
     @Test("a page switch set on is the tool's own only if it was off: one on already (VoiceOver's) is left on at the end (C-6 of 1.4.4's review)")
     func pageSwitchOnAlready() {
         let changes = Changes()
-        changes.noteSetOn("AXEnhancedUserInterface", wasOn: true)
+        changes.setTaken("AXEnhancedUserInterface", wasOn: true)
         #expect(changes.switchesOn.isEmpty)
         #expect(changes.wasFoundOn("AXEnhancedUserInterface"))
 
-        changes.noteSetOn("AXManualAccessibility", wasOn: false)
+        changes.setTaken("AXManualAccessibility")
         #expect(changes.switchesOn == ["AXManualAccessibility"])
         // Set on again by a later drag, so it reads on: still this tool's own
         // (playercheck-1), turned off at the end.
-        changes.noteSetOn("AXManualAccessibility", wasOn: true)
+        changes.setTaken("AXManualAccessibility", wasOn: true)
         #expect(changes.switchesOn == ["AXManualAccessibility"])
         #expect(!changes.wasFoundOn("AXManualAccessibility"))
     }
@@ -85,7 +85,7 @@ struct ChangesTests {
         for found in [true, false] {
             let late = Changes()
             _ = late.setOn("AXEnhancedUserInterface") { false } off: {}
-            if found { late.foundOn("AXEnhancedUserInterface") } else { late.noteSetOn("AXEnhancedUserInterface", wasOn: true) }
+            if found { late.foundOn("AXEnhancedUserInterface") } else { late.setTaken("AXEnhancedUserInterface", wasOn: true) }
             #expect(late.switchesOn.isEmpty && late.wasFoundOn("AXEnhancedUserInterface"))
             #expect(late.takeSwitchesOn().isEmpty)
         }
@@ -145,7 +145,7 @@ struct ChangesTests {
 
         // Noted already (`turnOn` setting one of its own on again).
         let noted = Changes()
-        noted.noteOn("AXEnhancedUserInterface")
+        noted.setTaken("AXEnhancedUserInterface")
         offs = []
         #expect(!noted.setOn("AXEnhancedUserInterface") { _ = noted.takeSwitchesOn(); return true } off: { offs.append("AXEnhancedUserInterface") })
         #expect(offs == ["AXEnhancedUserInterface"] && noted.switchesOn.isEmpty)
@@ -219,8 +219,8 @@ struct ChangesTests {
         await withTaskGroup(of: Void.self) { group in
             for name in names {
                 group.addTask {
-                    changes.noteOn(name)
-                    changes.noteOn(name)
+                    changes.setTaken(name)
+                    changes.setTaken(name)
                 }
             }
         }
@@ -253,7 +253,7 @@ struct ChangesTests {
         // a set under way is still waited for: none was left counted.
         let counted = Changes()
         #expect(counted.setOn("AXEnhancedUserInterface", wasOn: true) { true } off: {})
-        counted.noteOn("AXManualAccessibility")
+        counted.setTaken("AXManualAccessibility")
         #expect(counted.setOn("AXManualAccessibility") { true } off: {})
         #expect(counted.waitForSets(timeout: 0))
         let next = HeldSet(counted, "AXManualAccessibility")
@@ -291,6 +291,13 @@ struct ChangesTests {
         var ran = false
         #expect(!changes.whileSetting { ran = true })
         #expect(!ran && changes.waitForSets(timeout: 0))
+    }
+}
+
+private extension Changes {
+    /// A switch set on and taken, as the tool sets one (`setOnResult`).
+    func setTaken(_ attribute: String, wasOn: Bool = false) {
+        #expect(setOnResult(attribute, wasOn: wasOn, by: { true }, off: {}) == .taken)
     }
 }
 

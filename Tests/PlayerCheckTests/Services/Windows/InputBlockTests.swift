@@ -12,4 +12,22 @@ struct InputBlockTests {
         #expect(event.flags.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand, .maskSecondaryFn]).isEmpty)
         #expect(event.getIntegerValueField(.eventSourceUserData) == InputBlock.marker)
     }
+
+    @Test("a stop while a drag holds the button lets it go where the pointer is: a left mouse up with no modifiers, marked as the tool's; none when no button is held, between a drag's grips too (K4-2 of the 2026-12-08 check; diff review F4)")
+    func dragRelease() throws {
+        let block = InputBlock()
+        let point = CGPoint(x: 120, y: 80)
+        #expect(block.dragRelease(at: point) == nil)
+        block.dragging = true
+        #expect(block.dragRelease(at: point) == nil)
+        block.holdsButton = true
+        let event = try #require(block.dragRelease(at: point))
+        #expect(event.type == .leftMouseUp)
+        #expect(event.location == point)
+        #expect(event.getIntegerValueField(.mouseEventButtonNumber) == 0)
+        #expect(event.flags.intersection([.maskControl, .maskAlternate, .maskShift, .maskCommand, .maskSecondaryFn]).isEmpty)
+        #expect(event.getIntegerValueField(.eventSourceUserData) == InputBlock.marker)
+        block.holdsButton = false
+        #expect(block.dragRelease(at: point) == nil)
+    }
 }

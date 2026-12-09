@@ -86,7 +86,8 @@ func requestStop() -> Bool {
 
 /// Puts back what any thread may put back, then ends at once: `_exit`, as
 /// `exit` could wait on the main thread's locks (stdout) from the stop's
-/// thread. The window, when away, is put back first by `stopIfRequested`.
+/// thread. The window, when away, is put back first by `stopIfRequested`;
+/// a drag under way is let go (`InputBlock.releaseDrag`).
 /// A switch the main thread is setting meanwhile is put back by that
 /// thread once set; the stop waits for it (`switchSetTimeout`; C-3 of
 /// 1.4.9's review: it ended first, leaving the switch on). Once: a second
@@ -99,6 +100,9 @@ func stopNow(_ code: Int32) -> Never {
     }
     log("(stopped)")
     inputBlock.end()
+    // A window held by a drag let go first: it would follow the pointer
+    // meanwhile.
+    inputBlock.releaseDrag()
     switchesBackOff()
     if !changes.waitForSets(timeout: switchSetTimeout) {
         log("(a switch being set didn't finish within \(Int(switchSetTimeout)) s of the switches put back)")

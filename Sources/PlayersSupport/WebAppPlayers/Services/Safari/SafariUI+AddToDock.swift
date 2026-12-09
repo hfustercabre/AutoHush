@@ -47,12 +47,16 @@ extension SafariUI {
             // Its menu item was pressed: a dialog that still comes soon after
             // is this one's, cancelled rather than left open unwatched (R4 of
             // 11-19's diff review).
-            let cancelled = await Self.cancelLateDialog()
+            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogLook(timedOut: false))
             logger.notice("Add to Dock cancelled before Safari’s dialog came\(cancelled ? "; it came then, and was cancelled" : "", privacy: .public)")
             return .cancelled
         }
         guard shows else {
-            logger.error("Add to Dock: Safari’s dialog didn’t come within \(Int(Self.dialogTimeout), privacy: .public) s")
+            // Pressed too, its dialog may still come: cancelled then, not
+            // left open over the tab AutoHush closes (K4-1 of the 2026-12-08
+            // check).
+            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogLook(timedOut: true))
+            logger.error("Add to Dock: Safari’s dialog didn’t come within \(Int(Self.dialogTimeout), privacy: .public) s\(cancelled ? "; it came then, and was cancelled" : "", privacy: .public)")
             return .unavailable
         }
         // Where it shows, so AutoHush's window can move off it.
@@ -84,23 +88,32 @@ extension SafariUI {
         return result
     }
 
-    /// After a cancel before the dialog came: looks for it for
-    /// `lateDialogWait`, without the cancelled task's sleeps (which return
-    /// at once), and presses its Cancel if one shows. Any Add to Dock
-    /// dialog then is this one's, whatever address it shows (the page may
-    /// have moved): no other add can have opened one that soon.
+    /// How long a dialog that may still come is looked for, once AutoHush
+    /// stopped waiting for it: a cancel's `lateDialogWait`; after the
+    /// timeout, Safari slow already, `lateDialogAfterTimeoutWait`.
+    static func lateDialogLook(timedOut: Bool) -> TimeInterval {
+        timedOut ? lateDialogAfterTimeoutWait : lateDialogWait
+    }
+
+    /// After a cancel or the timeout before the dialog came: looks for it
+    /// for `span`, without a cancelled task's sleeps (which return at once),
+    /// and presses its Cancel if one shows. Any Add to Dock dialog then is
+    /// this one's, whatever address it shows (the page may have moved): no
+    /// other add can have opened one that soon. Bound by time, not by a
+    /// count of looks: a Safari that doesn't answer makes each look take
+    /// seconds (the 2026-12-08 check's fixes, diff review F1).
     /// Whether it did.
-    private static func cancelLateDialog() async -> Bool {
-        let looks = Int(lateDialogWait / 0.2)
-        for look in 0..<looks {
+    private static func cancelLateDialog(for span: TimeInterval) async -> Bool {
+        let deadline = Date().addingTimeInterval(span)
+        while true {
             let cancelled = await queue.run { () -> Bool in
                 guard let app = safariElement(), let cancel = find("AddToDockFormCancelButton", in: app) else { return false }
                 return AXUIElementPerformAction(cancel, kAXPressAction as CFString) == .success
             }
             if cancelled { return true }
-            if look < looks - 1 { await wait(seconds: 0.2) }
+            guard Date().addingTimeInterval(0.2) < deadline else { return false }
+            await wait(seconds: 0.2)
         }
-        return false
     }
 
     /// A wait a cancelled task can't cut short.

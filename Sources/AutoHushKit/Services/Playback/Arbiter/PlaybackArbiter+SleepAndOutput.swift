@@ -35,7 +35,7 @@ extension PlaybackArbiter {
         // whose real pause is refused, and play it on the next output (K1-3).
         if pausedByUs {
             outputGoneWhileHeld += 1 // a restart mute under way isn't held again (A4)
-            cancelPendingResume()
+            forgetPendingResume()
             pause.forgetCall()
             guard !outputGoneCheckJustEnded else {
                 logger.info("[arbiter] the output went away: the same disconnect as the check that just ended, \(self.player.name, privacy: .public) not pressed again")
@@ -65,7 +65,7 @@ extension PlaybackArbiter {
             // found it paused, so it's this disconnect's, the user's, never
             // resumed on the next output (RB-1 of the F2 fix's round 10).
             guard pausedByUs, !isShutDown, !isAsleep else { return }
-            cancelPendingResume()
+            forgetPendingResume()
             pause.forgetCall()
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public), paused meanwhile, stays paused")
             await keepPaused(outputGone: true)
@@ -198,7 +198,7 @@ extension PlaybackArbiter {
             publishPauseHold()
             return
         }
-        cancelPendingResume()
+        forgetPendingResume()
         pause.forgetCall()
         logger.info("[arbiter] \(self.player.name, privacy: .public) was taken back as the output went away: it stays paused")
         // Cleared only now, nothing told in between: its check, or its
@@ -232,7 +232,7 @@ extension PlaybackArbiter {
             if pauseTask != nil { pause.noteSlept() }
             pauseFailure = nil
             cancelPendingPause()
-            cancelPendingResume()
+            forgetPendingResume()
             if pausedByUs {
                 // Muted in place of the pause: paused for real first, so it
                 // wakes paused, as any pause held then (the user, 2026-10-25);

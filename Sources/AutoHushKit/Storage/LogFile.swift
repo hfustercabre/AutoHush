@@ -49,12 +49,13 @@ package final class LogFile: Sendable {
         queue.async { self.trim() }
     }
 
-    /// Adds `entry`, and tells whoever follows the log once it's written.
+    /// Adds `entry`, and tells whoever follows the log once it's written:
+    /// who follows it then, so one that began following before a read
+    /// queued ahead of this write hears it (`observe`; G-1 of 12-08).
     func append(_ entry: LogEntry) {
-        let following = observers.withLock { Array($0.values) }
         queue.async {
             self.write(Self.line(for: entry))
-            for observer in following { observer(entry) }
+            for observer in self.observers.withLock({ Array($0.values) }) { observer(entry) }
             if self.lastTrim.withLock({ $0 }).map({ self.now().timeIntervalSince($0) >= Self.trimInterval }) ?? true { self.trim() }
         }
     }
@@ -65,10 +66,11 @@ package final class LogFile: Sendable {
         await queue.run(qos: .userInitiated) { self.read().filter { $0.date >= date } }
     }
 
-    /// Calls `handler` with each entry appended from now on, on the log's
-    /// queue once it's written, until `stopObserving` with the token
-    /// returned. So an entry that `entries(since:)` reads was heard before
-    /// it returned, and one it doesn't is heard after.
+    /// Calls `handler` with each entry written from now on (one appended
+    /// just before included), on the log's queue as it's written, until
+    /// `stopObserving` with the token returned. So an entry that
+    /// `entries(since:)` reads was heard before it returned, and one it
+    /// doesn't is heard after.
     package func observe(_ handler: @escaping @Sendable (LogEntry) -> Void) -> UUID {
         let token = UUID()
         observers.withLock { $0[token] = handler }

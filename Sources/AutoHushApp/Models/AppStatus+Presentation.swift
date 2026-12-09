@@ -1,6 +1,5 @@
 import Foundation
 import AutoHushKit
-import CheckedPlayers
 
 /// What the menu's card and the menu bar icon show of the status: their
 /// lines, titles and status line.

@@ -146,6 +146,26 @@ struct AudioMonitorTests {
         #expect(await h.recorder.heardSince == [heard, nil, heardAgain])
     }
 
+    @Test("the tracker's timings, through the monitor, the Mac's clock set back a minute (a time sync) as a source plays, then as it goes quiet: it starts and stops as long after as ever, saying when it was first heard as that clock reads now (K1-1 of 12-08)")
+    func trackerTimingsAcrossClockStep() async {
+        let h = Harness(meter: false)
+        h.start()
+        h.step(after: 2, [Self.process(1, "org.example.viewer")]) // first heard
+        let heard = h.clock.now
+        h.clock.setWallClock(by: -60)
+        h.step(after: 1) // counts as playing
+        await h.monitor.eventsDelivered()
+        #expect(await h.recorder.events.map(\.isPlaying) == [true])
+        #expect(await h.recorder.heardSince == [heard.addingTimeInterval(-60)])
+
+        h.step(after: 0.25, [])
+        h.clock.setWallClock(by: -60)
+        h.step(after: 1.5)
+        h.step(after: 0.5) // the stop grace over
+        await h.monitor.eventsDelivered()
+        #expect(await h.recorder.events.map(\.isPlaying) == [true, false])
+    }
+
     // MARK: - Publication and lifecycle
 
     @Test("active sources are published sorted by name, not by ID")

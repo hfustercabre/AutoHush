@@ -19,6 +19,8 @@ package struct SafariUI: SafariDriving {
     /// How long a dialog that may still come after a cancel is looked for
     /// (`cancelLateDialog`).
     static let lateDialogWait: TimeInterval = 1
+    /// The same after `dialogTimeout`: the dialog late already, a while longer.
+    static let lateDialogAfterTimeoutWait: TimeInterval = 5
     /// While the dialog is open, how often it's looked at: still there, or
     /// closed by the user.
     static let dialogCheckInterval: TimeInterval = 0.3

@@ -1,5 +1,4 @@
 import Foundation
-@testable import AutoHushKit
 @testable import MenuPlayers
 
 /// Stands in for apps' menu bars, logging every read and press. Its

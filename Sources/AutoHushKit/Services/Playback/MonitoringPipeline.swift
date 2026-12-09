@@ -122,7 +122,9 @@ package final class MonitoringPipeline {
     /// the app's one, which every monitoring shares. `outputGonePresses`:
     /// the session's one, which every monitoring shares, so a player's real
     /// pause pressed as the output went away is pressed by one of them at a
-    /// time (R5 of the 1.4.12 fixes' review).
+    /// time (R5 of the 1.4.12 fixes' review). `debounceScheduler`: the
+    /// arbiter's waits before a deferred decision, real ones unless given
+    /// (tests end them themselves: B-1 of 12-08).
     package init(
         player: any MusicPlayer,
         hostedApp: @escaping @Sendable (pid_t) -> AudioSource? = { _ in nil },
@@ -135,6 +137,7 @@ package final class MonitoringPipeline {
         volumeLeveler: any ResumeLeveling? = nil,
         outputGonePresses: OutputGonePresses = OutputGonePresses(),
         readers: Readers = Readers(),
+        debounceScheduler: (any PlaybackArbiterDebounceScheduling)? = nil,
         onStatusUpdate: @escaping @MainActor (MonitoringStatusUpdate) -> Void
     ) {
         let (statusStream, statusUpdates) = AsyncStream.makeStream(of: StatusEvent.self)
@@ -148,6 +151,7 @@ package final class MonitoringPipeline {
         let arbiter = PlaybackArbiter(
             player: player,
             configuration: configuration,
+            debounceScheduler: debounceScheduler ?? TaskSleepDebounceScheduler(),
             uptime: Uptime.now,
             autoPauseEnabled: autoPauseEnabled,
             resumesHeld: resumesHeld,

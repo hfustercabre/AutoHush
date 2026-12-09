@@ -188,7 +188,10 @@ final class LearningSession {
             await sleep(wait)
             guard !Task.isCancelled, let learner = self?.learner else { return }
             // It's Paused may have come at the last moment: learned, nothing to say.
-            if await learner.restartLearning() { self?.setPause(deadline: nil, note: .timedOut, mode: .automatic) }
+            // Another player chosen meanwhile: not its note.
+            if await learner.restartLearning(), let self, self.isLearning(learner) {
+                self.setPause(deadline: nil, note: .timedOut, mode: .automatic)
+            }
         }
     }
 

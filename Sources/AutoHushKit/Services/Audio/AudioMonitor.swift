@@ -94,7 +94,7 @@ final class AudioMonitor: @unchecked Sendable {
     /// as playing (the user, 2026-10-26). Never in AntiDot mode, which taps
     /// nothing, nor for an app the user ignored, which can't pause the music
     /// (R1, the user, 2026-10-27: `quietProcessesToListen`); timed by
-    /// `clock`, at the ticks.
+    /// `uptime`, at the ticks.
     static let quietListenInterval: TimeInterval = 30
     /// How long each of those listens lasts: the recording indicator shows
     /// only meanwhile.
@@ -109,7 +109,8 @@ final class AudioMonitor: @unchecked Sendable {
     let onAssertionsLearned: @Sendable (String, AnnouncedAssertions) -> Void
     let clock: @Sendable () -> Date
     /// Seconds on a clock a wall-clock step doesn't move (`Uptime`): the
-    /// player's hearing is timed on it (`playerHearing`; C2-REF-3).
+    /// player's hearing is timed on it (`playerHearing`; C2-REF-3), and the
+    /// listens to the quiet apps and the apps' starts and stops (K1-1 of 12-08).
     let uptime: @Sendable () -> TimeInterval
     let onActiveSourcesChange: @Sendable ([AudioSource]) -> Void
     let onDetectionModeChange: @Sendable (DetectionMode) -> Void

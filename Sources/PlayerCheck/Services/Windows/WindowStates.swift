@@ -114,7 +114,8 @@ typealias WindowState = CheckResult.WindowState
         let event = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type, mouseCursorPosition: point,
                             mouseButton: .left)
         event?.flags = []
-        post(event)
+        // A stop waits for it, then lets the button go (`InputBlock.releaseDrag`).
+        InputBlock.mousePosting.withLock { post(event) }
     }
 
     /// The modifier keys a shortcut can hold, with their key codes.
@@ -235,6 +236,7 @@ typealias WindowState = CheckResult.WindowState
         inputBlock.dragging = true
         for grip in spots {
             mouse(.mouseMoved, at: grip)
+            inputBlock.holdsButton = true
             mouse(.leftMouseDown, at: grip)
             for step in 1...3 { mouse(.leftMouseDragged, at: CGPoint(x: grip.x + direction * CGFloat(step) * 4, y: grip.y)) }
             usleep(150_000)
@@ -261,9 +263,11 @@ typealias WindowState = CheckResult.WindowState
                     Thread.sleep(forTimeInterval: 0.9)
                 }
                 mouse(.leftMouseUp, at: at)
+                inputBlock.holdsButton = false
                 break
             }
             mouse(.leftMouseUp, at: CGPoint(x: grip.x + direction * 12, y: grip.y))
+            inputBlock.holdsButton = false
         }
         CGWarpMouseCursorPosition(pointer)
         CGAssociateMouseAndMouseCursorPosition(1)

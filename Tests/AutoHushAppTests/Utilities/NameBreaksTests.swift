@@ -43,4 +43,14 @@ struct NameBreaksTests {
     func leftAsItIs(name: String) {
         #expect(name.dashesKeptWithWordBefore == name)
     }
+
+    @Test("a name in Latin, Greek or Cyrillic letters alone is typeset as English, so never hyphenated (B2); one with another script's letters keeps that script's line height and breaks (K3-1 of 2026-12-08); letterlike symbols, fullwidth and mathematical Latin count as Latin (F5)", arguments: [
+        ("Jukebox", true), ("Café Müsik – Hi-Res", true), ("Łódź Radio 24", true), ("Ærø", true), ("Phở", true),
+        ("Cafe\u{0301}", true), ("1990–2000", true), ("", true), ("Радио", true), ("Radio Ελλάδα", true),
+        ("Ⓜusic Box", true), ("Ⅻ Radio", true), ("ℓive", true), ("Ｒａｄｉｏ", true), ("𝐑adio", true),
+        ("เพลงของฉัน", false), ("संगीत", false), ("東京ラジオ", false), ("Երևան", false), ("Radio 音乐", false),
+    ])
+    func typesetAsEnglish(name: String, asEnglish: Bool) {
+        #expect(name.hasOnlyLatinGreekOrCyrillicLetters == asEnglish)
+    }
 }

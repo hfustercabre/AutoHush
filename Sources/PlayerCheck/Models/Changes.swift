@@ -38,10 +38,6 @@ final class Changes: Sendable {
     }
     /// The switches this tool turned on: turned back off when it ends.
     var switchesOn: [String] { state.withLock { $0.switches } }
-    /// Notes a switch this tool turned on (once).
-    func noteOn(_ attribute: String) {
-        state.withLock { if !$0.switches.contains(attribute) { $0.switches.append(attribute) } }
-    }
     /// Notes that a switch this tool turned on is off again, or back as it was.
     func noteOff(_ attribute: String) {
         state.withLock { state in
@@ -73,9 +69,6 @@ final class Changes: Sendable {
     /// Notes a switch this tool set on, as it read just before: its own (off
     /// at the end) only if it was off; one on already, and not turned on by
     /// this tool, found on and left on (C-6 of 1.4.4's review: VoiceOver's).
-    func noteSetOn(_ attribute: String, wasOn: Bool) {
-        state.withLock { Self.noteSetOn(attribute, wasOn: wasOn, in: &$0) }
-    }
     private static func noteSetOn(_ attribute: String, wasOn: Bool, in state: inout State) {
         if wasOn { state.refused.remove(attribute) } // as `foundOn`
         guard !state.switches.contains(attribute) else { return }

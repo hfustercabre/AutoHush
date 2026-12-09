@@ -1,7 +1,6 @@
 import AppKit
 import Testing
 @testable import AutoHushApp
-import AutoHushKit
 import AutoHushTestSupport
 
 extension StatusMenuControllerTests {

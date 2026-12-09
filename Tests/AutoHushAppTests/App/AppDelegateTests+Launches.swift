@@ -255,6 +255,33 @@ extension AppDelegateTests {
     }
 
     @MainActor
+    @Test("while a player is reopened, its old copy still quitting, the card's Reopen and a menu opening start no other reopen, and nothing says it needs reopening (K2-1)")
+    func oneReopenAtATime() async {
+        let scratch = Scratch()
+        let tunes = MockMusicPlayer(bundleID: "com.example.tunes", name: "Tunes")
+        await tunes.setNeedsReopening(true) // until reopened
+        let quitting = Gate()
+        await tunes.setBeforeReopenEnds { await quitting.waitThroughCancel() }
+        scratch.players = MusicPlayerCatalog(players: [tunes])
+        scratch.installed = [tunes.bundleID]
+        ReopenChoices.setReopensAlways(tunes.bundleID, defaults: scratch.defaults)
+        let (sut, _) = makeSUT(scratch, chosenPlayer: tunes.bundleID)
+        await TestWait.until { await quitting.waiting == 1 } // reopened at once: the old copy quits
+        sut.reopenPlayer() // the card's Reopen
+        let asked = await tunes.needsReopenQueries
+        sut.handleApplicationDidLaunch(bundleIdentifier: tunes.bundleID) // followed, as when the menu opens
+        await TestWait.until { await tunes.needsReopenQueries > asked } // the old copy still runs without the option
+        #expect(await tunes.reopenCount == 1)
+        #expect(!sut.status.playerNeedsReopen)
+        #expect(sut.lastReopens[tunes.bundleID]?.gaveUp == false)
+
+        await quitting.open() // opened again, with the option
+        await TestWait.until { await tunes.needsReopenQueries >= asked + 2 } // read again as the reopen ends
+        #expect(await tunes.reopenCount == 1)
+        #expect(sut.lastReopens[tunes.bundleID]?.gaveUp == false)
+    }
+
+    @MainActor
     @Test("the card's Reopen reopens a player that needs it")
     func cardReopens() async {
         let (_, tunes, _, sut) = await reopenBench(chosen: "com.example.tunes")

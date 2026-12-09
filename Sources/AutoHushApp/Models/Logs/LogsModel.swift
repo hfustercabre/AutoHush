@@ -173,9 +173,10 @@ final class LogsModel {
         return "App"
     }
 
-    /// The engine's loggers about the player whose names don't say so: its
-    /// mute, an output going away, the volume's leveling, a press checked.
-    private static let playerCategories: Set = ["PlayerMute", "OutputDisconnects", "VolumeLeveler", "PressCheck"]
+    /// The loggers about the player whose names don't say so: its mute, an
+    /// output going away, the volume's leveling, a press checked, an added
+    /// app that's only muted.
+    private static let playerCategories: Set = ["PlayerMute", "OutputDisconnects", "VolumeLeveler", "PressCheck", "MutedApp"]
 }
 
 private extension LogEntry {

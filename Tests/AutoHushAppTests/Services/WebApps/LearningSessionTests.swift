@@ -162,6 +162,30 @@ struct LearningSessionTests {
         #expect(session.state == LearningSession.State())
     }
 
+    @Test("another player chosen while the minute's end starts learning over: no note that the minute went by under its step (K2-2)")
+    func timedOutAfterAnotherIsChosen() async {
+        let first = webApp()
+        let second = webApp(id: "com.apple.Safari.WebApp.OTHER", name: "Discs")
+        let clock = ManualSleep()
+        let session = LearningSession(sleep: clock.sleep)
+        session.follow(first)
+        session.step(.itsPlaying)
+        // Its learning followed this far: no update from before cancels the minute below.
+        await TestWait.until { session.state.pause.mode == .failed && session.state.status == .learning(hasPlayed: true) }
+        session.step(.pauseManually)
+        await TestWait.until { clock.durations.count == 1 } // its minute counts
+        let restarting = Gate()
+        first.holdRestarts(at: restarting)
+        let countdown = session.countdown
+        clock.timeIsUp()
+        await TestWait.until { await restarting.waiting == 1 } // starting over, behind the player's queue
+        session.follow(second)
+        await restarting.open()
+        await countdown?.value
+        #expect(first.restartCount == 1)
+        #expect(session.state == LearningSession.State(status: .learning(hasPlayed: false), pause: LearningPause()))
+    }
+
     @Test("another chosen player: what the last one was told goes, and its learning shows as it is")
     func anotherPlayer() async {
         let first = webApp()
