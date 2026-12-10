@@ -56,7 +56,9 @@ fi
 # Liquid Glass. Record the SDK it was really built with; older systems ignore
 # it. Signing comes after.
 MIN_MACOS="$(plist_value "$INFO_PLIST" LSMinimumSystemVersion)"
-SDK_VERSION="$(xcrun --show-sdk-version)"
+# The macOS SDK by name: xcrun's default can be the Command Line Tools' SDK,
+# which a runner image may lack (CI run 48527451698, 2026-12-10).
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 for binary in "$APP_BUNDLE/Contents/MacOS/$APP_NAME" "$HELPER"; do
     xcrun vtool -set-build-version macos "$MIN_MACOS" "$SDK_VERSION" -replace -output "$binary" "$binary"
 done
