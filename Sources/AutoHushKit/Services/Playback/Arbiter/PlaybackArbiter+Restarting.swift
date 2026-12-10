@@ -130,8 +130,8 @@ extension PlaybackArbiter {
         // it stood before the read that saw this start, which may end it
         // (R6-1, R7-2, R8-3 of rounds 16 to 18), or one a later press that
         // failed took back (`pauseFloorTakenBack`, R8-1). A time after now
-        // (a clock set back since) says nothing: left out, the window alone
-        // judges (R6-2, R7-1).
+        // (a clock set back since: a test's, the app's never steps back)
+        // says nothing: left out, the window alone judges (R6-2, R7-1).
         let now = clock()
         // That floor after now stands for no moment any more (input is timed
         // back from now): dropped, so it doesn't count again once the clock
@@ -258,8 +258,8 @@ extension PlaybackArbiter {
     /// after it was seen to start (#5 of the F2 fix's round 11). Only each
     /// kind of input's latest is known: one after that span hides one in it.
     func userPlayedJustNow(after date: Date, startedWithin: ClosedRange<Date>? = nil) -> Bool {
-        // A span after now (the clock set back since it was noted) is
-        // taken as now (R8-2 of the F2 fix's round 18).
+        // A span after now (the clock set back since it was noted: a test's,
+        // the app's never steps back) is taken as now (R8-2 of the F2 fix's round 18).
         let now = clock(), started = startedWithin.map { min($0.lowerBound, now)...min($0.upperBound, now) } ?? now...now
         guard inputToPlayer(max(date, started.lowerBound.addingTimeInterval(-Self.playInputWindow))) else { return false }
         return started.upperBound >= now || !inputToPlayer(started.upperBound)

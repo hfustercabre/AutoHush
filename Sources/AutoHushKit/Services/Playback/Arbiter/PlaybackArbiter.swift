@@ -81,8 +81,8 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// once it's seen playing: read so with no such pause under way
     /// (`pausingAsOutputWent`), or resumed. A report that it plays isn't
     /// enough: one can be stale, posted just before the "Paused" (D1 of its
-    /// round 2). Not timed against a stop, which a wall clock set back
-    /// would defeat (4).
+    /// round 2). Not timed against a stop, which a clock set back would
+    /// defeat (4; a test's: the app's `clock` never steps back).
     var pausedAsOutputWentAt: Date? {
         didSet { if pausedAsOutputWentAt != nil { pauseAsOutputWentMarks += 1 } }
     }
@@ -257,8 +257,9 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// 1.4.12's review).
     var outputGoneCheckJustEnded: Bool {
         guard let lastOutputGoneCheck, lastOutputGoneCheck.generation == mute.generation else { return false }
-        // Either way of it: a wall clock set back after the check (a time
-        // sync) stretches it no longer (F3 of the race fixes' review).
+        // Either way of it: a clock set back after the check (a test's: the
+        // app's `clock` never steps back) stretches it no longer (F3 of the
+        // race fixes' review).
         return CoreAudioOutputDisconnectWatcher.isSameDisconnect(clock().timeIntervalSince(lastOutputGoneCheck.ended))
     }
     /// The lifting of the last mute, under way (`publishPlaybackState`).

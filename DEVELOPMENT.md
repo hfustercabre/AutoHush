@@ -289,9 +289,10 @@ Sources/
     Utilities/           logging (AutoHushLogger) and small helpers: ToolRun (the one way a command-line
                          tool is run and waited for, with a timeout), DispatchQueue.run (blocking work off
                          Swift's shared threads), Polling (waiting on a thread until something holds, looking
-                         every so often), LateState (a state read set once its reader exists: a toggle's), Uptime and
-                         SteadyClock (seconds and a `Date` that a wall-clock step doesn't move: the playback
-                         pipeline's times, the arbiter's, the monitor's and the player's input); PrivateAPI/ (TCC, ProcessResponsibility,
+                         every so often), LateState (a state read set once its reader exists: a toggle's),
+                         Uptime (seconds a wall-clock step doesn't move: waits and spans) and SteadyClock (the
+                         same as a `Date`: the playback pipeline's times, the arbiter's, the monitor's and the
+                         player's input, and press checks' waits); PrivateAPI/ (TCC, ProcessResponsibility,
                          AccessibilityWindows, NowPlayingApp, Desktops: undocumented macOS functions, resolved at
                          runtime with fallbacks, through PrivateSymbol; check them, and those listed under
                          Where things go, after every major macOS release)

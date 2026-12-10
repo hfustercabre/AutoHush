@@ -31,7 +31,7 @@ package struct PressCheck: Sendable {
     /// `uncovered`: its pauses are ones no mute will stand in for
     /// (`MusicPlayer.pauseUncovered`).
     package init(player: any MusicPlayer, uncovered: Bool = false, sleep: @escaping VolumeFader.Sleep,
-                 now: @escaping @Sendable () -> Date = { Date() }) {
+                 now: @escaping @Sendable () -> Date = SteadyClock.now) {
         self.init(name: player.name, checksItself: player.checksItsPresses,
                   press: { target in
                       if target == .playing {
@@ -50,7 +50,7 @@ package struct PressCheck: Sendable {
     package init(name: String, checksItself: Bool = false, isToggle: Bool = false,
                  press: @escaping @Sendable (PlayerState) async throws -> Void,
                  state: @escaping @Sendable () async -> PlayerState, sleep: @escaping VolumeFader.Sleep,
-                 now: @escaping @Sendable () -> Date = { Date() }) {
+                 now: @escaping @Sendable () -> Date = SteadyClock.now) {
         self.name = name
         self.checksItself = checksItself
         self.isToggle = isToggle
@@ -75,8 +75,10 @@ package struct PressCheck: Sendable {
 
     /// Whether the player shows `target` within `wait`: paused or stopped
     /// for a pause, playing for a play. True when it never answers. The wait
-    /// is measured by the clock, so slow reads count, and by the sleeps
-    /// between them (a test's sleep that returns at once still ends it).
+    /// is measured by the clock (`SteadyClock`: a change of the Mac's time
+    /// doesn't end it; C-1 of the 1.4.16 review), so slow reads count, and
+    /// by the sleeps between them (a test's sleep that returns at once
+    /// still ends it).
     private func shows(_ target: PlayerState, within wait: TimeInterval) async -> Bool {
         let start = now()
         var slept: TimeInterval = 0

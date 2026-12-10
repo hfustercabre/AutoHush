@@ -159,8 +159,9 @@ extension PlaybackArbiter {
     /// goes, the music plays on; the mark it replaced, if any, stays the
     /// floor for judging a start (`pauseFloorTakenBack`; R8-1 of the F2
     /// fix's round 18), in place of an older one: marks are set one after
-    /// another, so it's the newest, though a clock set back since may date
-    /// the older after it (R19-2 of round 19).
+    /// another, so it's the newest, though a clock set back since (a test's:
+    /// the app's never steps back) may date the older after it (R19-2 of
+    /// round 19).
     func takeBackPauseMark(_ before: Date?) {
         pausedAsOutputWentAt = nil
         if let before { pauseFloorTakenBack = before }

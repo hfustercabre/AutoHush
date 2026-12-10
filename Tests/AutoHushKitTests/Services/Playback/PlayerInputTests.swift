@@ -90,6 +90,20 @@ struct PlayerInputTests {
         #expect(!input.since(front.addingTimeInterval(9.5)))
     }
 
+    @Test("the player coming forward is timed on the clock it's given (R-1 of the 1.4.16 review)")
+    func activationOnItsClock() {
+        let player = "com.example.jukebox", center = NotificationCenter()
+        let clock = ManualClock(start: front)
+        let input = PlayerInput(bundleID: player, secondsSince: { _ in 1 }, frontmost: { nil }, activations: center,
+                                clicks: noClicks, clock: { clock.now })
+        clock.advance(by: 10)
+        center.post(name: NSWorkspace.didActivateApplicationNotification, object: nil,
+                    userInfo: [NSWorkspace.applicationUserInfoKey: FakeRunningApplication(bundleID: player)])
+        clock.advance(by: 5) // a key a second ago: front + 14, in front since front + 10
+        #expect(input.since(front.addingTimeInterval(12)))
+        #expect(!input.since(front.addingTimeInterval(14.5)))
+    }
+
     /// Clicks in no player's window.
     private var noClicks: PlayerWindowClicks { PlayerWindowClicks(memory: PlayerInput.spanMemory) { _ in false } }
 
