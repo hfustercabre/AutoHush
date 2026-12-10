@@ -144,6 +144,9 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// (`resumesOutputGone`): told as such a hold, so a quit or take-back
     /// meanwhile doesn't resume it on the next output (R-3's residual).
     var resumeStoppedAsOutputWent: Bool { resumesOutputGone.values.contains { $0.gone.withLock { $0 } } }
+    /// The arbiter's times: the app gives `SteadyClock.now`, which never
+    /// steps back (R20-3); the guards against a clock set back are for the
+    /// clocks tests give.
     let clock: @Sendable () -> Date
     /// Seconds on a clock a wall-clock step doesn't move (`Uptime`), for the
     /// output-gone check's spans (`realPauseRefused`; R13-I1, C2-REF-3).

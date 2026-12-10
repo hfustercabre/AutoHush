@@ -129,7 +129,7 @@ extension AudioMonitor {
             logger.debug("[monitor] +[\(started.sorted().joined(separator: ","), privacy: .public)] -[\(stopped.sorted().joined(separator: ","), privacy: .public)]")
         }
         for id in started.sorted() where !ignoredSourceIDs.contains(id) {
-            // On the wall clock, as it reads now: the arbiter's (`clock`).
+            // On the arbiter's clock (`clock`; the app gives both `SteadyClock`).
             let heardSince = tracker.firstHeard(id).map { now.addingTimeInterval($0 - up) }
             events.yield(.source(id: id, isPlaying: true, heardSince: heardSince))
         }

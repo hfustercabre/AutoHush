@@ -24,8 +24,8 @@ package final class PlayerWindowClicks: @unchecked Sendable {
     private var monitor: Any?
 
     /// Watching the clicks in the windows of the app `bundleID`, each kept
-    /// for `memory`.
-    package convenience init(bundleID: String, memory: TimeInterval) {
+    /// for `memory`, timed on `clock` (`PlayerInput`'s).
+    package convenience init(bundleID: String, memory: TimeInterval, clock: @escaping @Sendable () -> Date = { Date() }) {
         self.init(memory: memory) { NSRunningApplication.running(bundleID)?.processIdentifier == $0 }
         let start: @Sendable () -> Void = { [weak self] in
             MainActor.assumeIsolated {
@@ -35,7 +35,7 @@ package final class PlayerWindowClicks: @unchecked Sendable {
                     // windows go unlisted (K1-5 of 11-11).
                     guard NSRunningApplication.running(bundleID) != nil, let location = event.cgEvent?.location else { return }
                     let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
-                    self?.take(at: location, windows: windows, date: Date())
+                    self?.take(at: location, windows: windows, date: clock())
                 }
             }
         }

@@ -99,7 +99,7 @@ struct MonitoringPipelineTests {
         await TestWait.until { answers.sleeping == 1 }
         await player.userSets(.playing) // it starts: its report queued behind the press
         try await Task.sleep(for: .milliseconds(300))
-        inputAt.value = Date() // the user's click, after that report
+        inputAt.value = SteadyClock.now() // the user's click, after that report, on the pipeline's clock
         try await Task.sleep(for: .milliseconds(300))
         answers.step()
         await TestWait.until { await player.pauseCallCount == 1 }

@@ -241,7 +241,7 @@ extension PlaybackArbiter {
         let heardFrom = max(since, answered + Self.pauseTail)
         var looksLeft = Self.quietPauseLooks, earlyLookFree = true
         while true {
-            var hearing = await hearsPlayer(wallTime(ofUptime: heardFrom))
+            var hearing = await hearsPlayer(clockTime(ofUptime: heardFrom))
             let early = judgedFrom - uptime()
             if hearing == .silent || hearing == .unknown, early > 0 {
                 hearing = .measuring(remaining: early)
@@ -287,9 +287,9 @@ extension PlaybackArbiter {
         return (at, up, refusal)
     }
 
-    /// The wall-clock time `uptime` read `up` at, as the wall clock reads
+    /// The time on `clock` that `uptime` read `up` at, as `clock` reads
     /// now: what the monitor is asked with (`hearsPlayer`).
-    private func wallTime(ofUptime up: TimeInterval) -> Date {
+    private func clockTime(ofUptime up: TimeInterval) -> Date {
         clock().addingTimeInterval(up - uptime())
     }
 

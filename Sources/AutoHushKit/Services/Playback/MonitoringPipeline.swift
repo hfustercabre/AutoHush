@@ -101,7 +101,7 @@ package final class MonitoringPipeline {
                 ProcessPlayerMute(bundleID: $0, tapsAllowed: $1)
             },
             playerInput: @escaping @Sendable (String) -> @Sendable (Date) -> Bool = { bundleID in
-                let input = PlayerInput(bundleID: bundleID)
+                let input = PlayerInput(bundleID: bundleID, clock: SteadyClock.now)
                 return { input.since($0) }
             }
         ) {
@@ -152,6 +152,9 @@ package final class MonitoringPipeline {
             player: player,
             configuration: configuration,
             debounceScheduler: debounceScheduler ?? TaskSleepDebounceScheduler(),
+            // Times that never step back, for the arbiter and what hands it
+            // times (the monitor, the player's input, its reports): R20-3.
+            clock: SteadyClock.now,
             uptime: Uptime.now,
             autoPauseEnabled: autoPauseEnabled,
             resumesHeld: resumesHeld,
@@ -181,6 +184,7 @@ package final class MonitoringPipeline {
             onAssertionsLearned: { statusUpdates.yield(.update(.learnedAssertions($0, $1))) },
             detectionMethod: detectionMethod,
             audioLevelsNeeded: false, // until the arbiter knows the player's state
+            clock: SteadyClock.now,
             uptime: Uptime.now,
             onActiveSourcesChange: { statusUpdates.yield(.update(.activeSources($0))) },
             onDetectionModeChange: { statusUpdates.yield(.update(.detection($0))) }
@@ -192,7 +196,7 @@ package final class MonitoringPipeline {
         self.playerReports = playerReports
         self.playerObserver = player.makeStateObserver { [weak monitor] state in
             playerReports.withLock { $0 += 1 }
-            arbiterCommands.yield(.playerState(state, at: Date()))
+            arbiterCommands.yield(.playerState(state, at: SteadyClock.now()))
             monitor?.setPlayerPlaying(state == .playing)
         }
         self.arbiter = arbiter

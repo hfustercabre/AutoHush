@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- Changing the Mac’s time no longer confuses AutoHush about whether you or
+  the player started the music.
+
 ## [1.4.15] — 2026-12-09
 
 ### Fixed

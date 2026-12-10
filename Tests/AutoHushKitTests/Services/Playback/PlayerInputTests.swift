@@ -80,6 +80,16 @@ struct PlayerInputTests {
         #expect(!input.since(before)) // input now is the other app's
     }
 
+    @Test("its times are kept and compared on the clock it's given, the arbiter's (R20-3), not the wall clock")
+    func timesOnItsClock() {
+        let clock = ManualClock(start: front)
+        let input = PlayerInput(bundleID: "org.example.viewer", secondsSince: { _ in 1 }, frontmost: { "org.example.viewer" },
+                                activations: NotificationCenter(), clicks: noClicks, clock: { clock.now })
+        clock.advance(by: 10) // a key a second ago: front + 9, in front since front
+        #expect(input.since(front.addingTimeInterval(5)))
+        #expect(!input.since(front.addingTimeInterval(9.5)))
+    }
+
     /// Clicks in no player's window.
     private var noClicks: PlayerWindowClicks { PlayerWindowClicks(memory: PlayerInput.spanMemory) { _ in false } }
 

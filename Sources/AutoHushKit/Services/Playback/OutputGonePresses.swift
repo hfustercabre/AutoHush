@@ -17,7 +17,7 @@ import Foundation
 /// check's waits would end at once, a press only slow to show taken as
 /// ignored and the next way pressed over it (R5 of the 1.4.12 fixes' review).
 package actor OutputGonePresses {
-    /// When a press began, on the wall clock and on `Uptime`'s, and its
+    /// When a press began, on the arbiter's clock and on `Uptime`'s, and its
     /// refusal: `nil` once paused.
     typealias Pressed = (at: Date, up: TimeInterval, refusal: MusicPlayerError?)
 

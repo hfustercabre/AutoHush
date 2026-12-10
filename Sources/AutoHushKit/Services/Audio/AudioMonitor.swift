@@ -107,6 +107,8 @@ final class AudioMonitor: @unchecked Sendable {
     let permission: any AudioCapturePermissionChecking?
     let sourceIdentifier: any AudioSourceIdentifying?
     let onAssertionsLearned: @Sendable (String, AnnouncedAssertions) -> Void
+    /// The arbiter's clock (the app gives `SteadyClock.now` to both): the
+    /// times it hands the arbiter (`heardSince`) and reads from it (`since`).
     let clock: @Sendable () -> Date
     /// Seconds on a clock a wall-clock step doesn't move (`Uptime`): the
     /// player's hearing is timed on it (`playerHearing`; C2-REF-3), and the

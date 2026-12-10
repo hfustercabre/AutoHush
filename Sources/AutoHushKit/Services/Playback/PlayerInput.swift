@@ -27,22 +27,27 @@ package final class PlayerInput: NSObject, Sendable {
     private let secondsSince: @Sendable (CGEventType) -> Double
     /// Clicks in the player's own windows while another app is in front.
     private let clicks: PlayerWindowClicks
+    /// The times kept and compared: the arbiter's (the app gives
+    /// `SteadyClock.now` to both, R20-3).
+    private let clock: @Sendable () -> Date
 
     /// `frontmost`, the frontmost app's bundle ID, `activations`, where
     /// macOS says an app came forward, and `clicks` in its own windows
     /// (`nil`: watched for real): tests give their own (1.2.1's review:
-    /// these were never tested).
+    /// these were never tested); `clock`, the arbiter's.
     package init(bundleID: String,
                  secondsSince: @escaping @Sendable (CGEventType) -> Double = UserInput.secondsSince,
                  frontmost: () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
                  activations: NotificationCenter = NSWorkspace.shared.notificationCenter,
-                 clicks: PlayerWindowClicks? = nil) {
+                 clicks: PlayerWindowClicks? = nil,
+                 clock: @escaping @Sendable () -> Date = { Date() }) {
         self.bundleID = bundleID
         self.secondsSince = secondsSince
-        self.clicks = clicks ?? PlayerWindowClicks(bundleID: bundleID, memory: Self.spanMemory)
+        self.clock = clock
+        self.clicks = clicks ?? PlayerWindowClicks(bundleID: bundleID, memory: Self.spanMemory, clock: clock)
         super.init()
         if frontmost() == bundleID {
-            spans.withLock { $0 = [(Date(), nil)] }
+            spans.withLock { $0 = [(clock(), nil)] }
         }
         activations.addObserver(
             self, selector: #selector(activated(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil
@@ -51,7 +56,7 @@ package final class PlayerInput: NSObject, Sendable {
 
     @objc private func activated(_ note: Notification) {
         let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-        let id = app?.bundleIdentifier, date = Date()
+        let id = app?.bundleIdentifier, date = clock()
         spans.withLock { $0 = Self.spans($0, afterActivating: id, player: bundleID, at: date) }
     }
 
@@ -84,7 +89,7 @@ package final class PlayerInput: NSObject, Sendable {
     /// Each kind's latest is read on its own, so a key pressed elsewhere
     /// since doesn't hide a click in the player.
     package func since(_ date: Date) -> Bool {
-        Self.played(since: date, now: Date(), spans: spans.withLock { $0 }, secondsSince: secondsSince) || clicks.since(date)
+        Self.played(since: date, now: clock(), spans: spans.withLock { $0 }, secondsSince: secondsSince) || clicks.since(date)
     }
 
     /// `since`, from the spans the player was in front and each kind of

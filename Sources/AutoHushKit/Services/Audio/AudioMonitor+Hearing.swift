@@ -20,9 +20,9 @@ extension AudioMonitor {
         guard !playerProcesses.isEmpty else { return .silent }
         // As of the latest look: what was measured, however long ago it ran.
         guard let playerMeasuredSince, let playerMeasuredAt else { return .unknown }
-        // Timed on `uptime`: `since`, a wall-clock time, is read as that
-        // clock reads now, so a step of it since the sound was measured
-        // doesn't shift what counts (C2-REF-3).
+        // Timed on `uptime`: `since`, a time on the arbiter's clock, is read
+        // as that clock reads now, so a step of it (a test's; the app's
+        // `SteadyClock` has none) doesn't shift what counts (C2-REF-3).
         let sinceUp = since.map { uptime() - clock().timeIntervalSince($0) }
         let from = max(playerMeasuredSince, sinceUp ?? -.infinity)
         if let playerHeardAt, playerHeardAt >= from,
