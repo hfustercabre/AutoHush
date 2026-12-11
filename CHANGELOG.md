@@ -13,8 +13,6 @@ This project follows [Semantic Versioning](https://semver.org/).
   entry.
 - The Logs window, opened again while following new entries, shows the
   newest entry, not where it was left.
-- On macOS 15 and later, Home and Page Up in the Logs window no longer
-  jump back to the newest entry as lines load.
 
 ## [1.4.17] — 2026-12-11
 

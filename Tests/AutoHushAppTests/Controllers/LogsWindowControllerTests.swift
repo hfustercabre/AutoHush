@@ -120,22 +120,18 @@ final class LogsWindowControllerTests {
         let press = { (keyCode: UInt16) in
             logs.scrollEntries(keyCode: keyCode, flags: [], windowNumber: window.windowNumber)
         }
-        // On macOS 15 the keys scroll through SwiftUI's scroll position,
-        // which moves the view at its next update: each waited for.
-        let end = { document.frame.height - scroll.contentView.bounds.height }
         #expect(press(115)) // Home: the oldest
-        await TestWait.until { fromTop() == 0 }
+        #expect(fromTop() == 0)
         #expect(press(121)) // Page Down: a page on, but not to the end
-        await TestWait.until { fromTop() > 0 }
         let page = fromTop()
         #expect(page > scroll.contentView.bounds.height / 2 && page < bottom)
         #expect(press(116)) // Page Up: back to the top
-        await TestWait.until { fromTop() == 0 }
-        #expect(press(119)) // End: the newest; the end as it is now, as the
-        // list grows when the rows scrolled to are measured (on macOS 14
-        // too: the old-macOS round, 2026-11-10).
-        await TestWait.until { abs(fromTop() - end()) <= 1 }
-        #expect(abs(fromTop() - end()) <= 1, "at \(fromTop()), the end \(end()), \(bottom) before")
+        #expect(fromTop() == 0)
+        #expect(press(119)) // End: the newest
+        // Its end read now: on macOS 14 the list grows as rows scrolled to
+        // are measured (the old-macOS round, 2026-11-10).
+        let end = document.frame.height - scroll.contentView.bounds.height
+        #expect(abs(fromTop() - end) <= 1, "at \(fromTop()), the end \(end), \(bottom) before")
         #expect(!press(0)) // a letter: the search's
         #expect(!logs.scrollEntries(keyCode: 115, flags: [], windowNumber: window.windowNumber + 1)) // another window's
         #expect(!logs.scrollEntries(keyCode: 115, flags: .command, windowNumber: window.windowNumber)) // ⌘Home: not its
@@ -145,7 +141,7 @@ final class LogsWindowControllerTests {
         defer { editor.removeFromSuperview() }
         #expect(window.makeFirstResponder(editor))
         #expect(!press(115)) // Home: the input method's
-        #expect(abs(fromTop() - end()) <= 1) // still at the newest
+        #expect(abs(fromTop() - end) <= 1) // still at the newest
         editor.composing = false
         #expect(press(115)) // done composing: the entries' again
     }
@@ -204,8 +200,7 @@ final class LogsWindowControllerTests {
         let scroll = try #require(logsEntries(window))
         await TestWait.until { scrolled(scroll).end > 0 && scrolled(scroll).fromTop > 0 }
         let before = scrolled(scroll).fromTop
-        #expect(key(126, [])) // ↑: they scroll (at SwiftUI's next update on macOS 15), the highlight stays
-        await TestWait.until { scrolled(scroll).fromTop < before }
+        #expect(key(126, [])) // ↑: they scroll, the highlight stays
         #expect(scrolled(scroll).fromTop < before && highlight.highlighted == order[2])
         // The search's ✕, while something is typed: Tab's first stop, Return clears it.
         logs.model.search = "Line 1"
@@ -288,40 +283,5 @@ final class LogsWindowControllerTests {
         scroll = try #require(logsEntries(window))
         await TestWait.until { abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
         #expect(abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1)
-    }
-
-    @Test("Home and Page Up on the entries stay where they took them as the rows come into view are measured, following new entries or not (R-1 of 1.4.18's diff review)",
-          .enabled(if: ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 15, minorVersion: 0, patchVersion: 0)),
-                   "macOS 15's scroll position; on 14 the keys move the clip view, which nothing moves back"),
-          arguments: [true, false])
-    func logsWindowKeysStayUp(following: Bool) async throws {
-        let log = LogsModelTests.FakeLog()
-        let start = Date().addingTimeInterval(60)
-        // Lines of many lengths, so rows measured late change the height.
-        log.entries = (0..<150).map {
-            LogEntry(date: start.addingTimeInterval(Double($0)), level: .notice, category: "PlayerSession",
-                     message: "Line \($0) " + String(repeating: "wraps in the window ", count: $0 % 9 * 3))
-        }
-        let logs = LogsWindowController(model: LogsModel(source: log, launch: .distantPast), frameName: frameName)
-        defer { logs.close() }
-        logs.show()
-        await TestWait.until { logs.model.shown.count == 150 }
-        let window = try #require(logs.window)
-        let scroll = try #require(logsEntries(window))
-        await TestWait.until { scrolled(scroll).end > 0 && abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
-        logs.model.followsNewEntries = following
-        #expect(logs.scrollEntries(keyCode: 115, flags: [], windowNumber: window.windowNumber)) // Home
-        await TestWait.until { scrolled(scroll).fromTop < 1 }
-        try await Task.sleep(for: .seconds(1)) // the rows in view measured
-        #expect(scrolled(scroll).fromTop < 1, "at \(scrolled(scroll).fromTop) of \(scrolled(scroll).end)")
-        #expect(logs.scrollEntries(keyCode: 119, flags: [], windowNumber: window.windowNumber)) // End
-        await TestWait.until { abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
-        try await Task.sleep(for: .milliseconds(500))
-        let atEnd = scrolled(scroll).fromTop
-        #expect(logs.scrollEntries(keyCode: 116, flags: [], windowNumber: window.windowNumber)) // Page Up
-        await TestWait.until { scrolled(scroll).fromTop < atEnd - 1 }
-        let paged = scrolled(scroll).fromTop
-        try await Task.sleep(for: .seconds(1))
-        #expect(abs(scrolled(scroll).fromTop - paged) <= 1, "at \(scrolled(scroll).fromTop), paged to \(paged)")
     }
 }

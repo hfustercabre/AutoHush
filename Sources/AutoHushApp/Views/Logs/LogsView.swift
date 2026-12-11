@@ -135,8 +135,7 @@ struct LogsView: View {
                 Color.clear.frame(height: 0).id(Self.bottom)
             }
         }
-        .modifier(FollowsNewest(newest: FollowsNewest.Newest(shown, opening: model.openings), follows: model.followsNewEntries,
-                                 keyScroll: model.keyScroll))
+        .modifier(FollowsNewest(newest: FollowsNewest.Newest(shown, opening: model.openings), follows: model.followsNewEntries))
         // One stop for the keys: ↑ and ↓ scroll them, then go on at their ends.
         .overlay { EntriesRing() }
         .modifier(Highlightable(lightsItself: true, scroll: scrollEntries))
@@ -209,12 +208,10 @@ struct LogsView: View {
 
         let newest: Newest
         let follows: Bool
-        /// Where the keys last scrolled the entries (macOS 15's position).
-        var keyScroll: LogsModel.KeyScroll?
 
         func body(content: Content) -> some View {
             if #available(macOS 15, *) {
-                content.modifier(FollowsNewestByPosition(newest: newest, follows: follows, keyScroll: keyScroll))
+                content.modifier(FollowsNewestByPosition(newest: newest, follows: follows))
             } else {
                 ScrollViewReader { proxy in
                     content
@@ -230,7 +227,6 @@ struct LogsView: View {
     private struct FollowsNewestByPosition: ViewModifier {
         let newest: FollowsNewest.Newest
         let follows: Bool
-        let keyScroll: LogsModel.KeyScroll?
         /// Where the entries are scrolled to: the newest, at first.
         @State private var position = ScrollPosition(edge: .bottom)
         /// The end asked for and not reached yet (`Extent.follow`).
@@ -252,16 +248,6 @@ struct LogsView: View {
                     let step = new.follow(from: old, wanted: endWanted)
                     endWanted = step.wanted
                     if follows && step.scroll { position.scrollTo(edge: .bottom) }
-                }
-                // The keys say where they go (`ScrollKeys.target`) and the
-                // position moves there: SwiftUI would undo a move of the clip
-                // view, putting back its own place (the end) as the rows come
-                // into view are measured (R-1 of 1.4.18's diff review,
-                // 2026-12-11). End is wanted, as an opening's, so a landing
-                // short of it scrolls again while following (its E-1).
-                .onChange(of: keyScroll) {
-                    guard let keyScroll else { return }
-                    if let fromTop = keyScroll.fromTop { position.scrollTo(y: fromTop) } else { toEnd() }
                 }
         }
 

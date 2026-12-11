@@ -36,7 +36,7 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         self.model = model
         let entriesWindow = EntriesWindow()
         let hosting = NSHostingController(rootView: LogsView(model: model) { step in
-            entriesWindow.window.map { Self.scrollEntries(in: $0, step > 0 ? .down : .up, model: model) } ?? false
+            entriesWindow.window.map { Self.scrollEntries(in: $0, step > 0 ? .down : .up) } ?? false
         }.environment(keys.highlight))
         hosting.sizingOptions = []
         // As AutoHush's other windows: the title bar part of the window, its title in bold.
@@ -111,19 +111,13 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         guard let window, windowNumber == window.windowNumber, window.attachedSheet == nil,
               (window.firstResponder as? NSTextView)?.hasMarkedText() != true,
               let key = HighlightKey(keyCode: keyCode, modifiers: flags), key.jump != nil else { return false }
-        return Self.scrollEntries(in: window, key, model: model)
+        return Self.scrollEntries(in: window, key)
     }
 
     /// The entries scrolled for `key` (`ScrollKeys`); `false` at that end.
-    /// On macOS 15 through the view's scroll position, which `model` tells:
-    /// SwiftUI keeps its own place there and would undo a move of the clip
-    /// view (R-1 of 1.4.18's diff review, 2026-12-11).
-    private static func scrollEntries(in window: NSWindow, _ key: HighlightKey, model: LogsModel) -> Bool {
+    private static func scrollEntries(in window: NSWindow, _ key: HighlightKey) -> Bool {
         guard let scrollView = window.contentView.flatMap(entries(in:)) else { return false }
-        guard #available(macOS 15, *) else { return ScrollKeys.scroll(scrollView, key) }
-        guard let fromTop = ScrollKeys.target(scrollView, key) else { return false }
-        model.keysScrolled(to: key == .end ? nil : fromTop)
-        return true
+        return ScrollKeys.scroll(scrollView, key)
     }
 
     /// The entries' scroll view: the window's tallest.

@@ -13,15 +13,7 @@ enum ScrollKeys {
     /// Scrolls `scrollView` for `key`; `false` for a key it doesn't take,
     /// or ↑ or ↓ already at that end, so the key can go on.
     @discardableResult static func scroll(_ scrollView: NSScrollView, _ key: HighlightKey) -> Bool {
-        scrolled(scrollView, key) != nil
-    }
-
-    /// Where `key` takes `scrollView`, from the top, without moving it; `nil`
-    /// as `scroll`'s `false`. For a scroll view SwiftUI keeps its own place
-    /// in, which a move of its clip view would be undone by (the logs'
-    /// entries on macOS 15: R-1 of 1.4.18's diff review, 2026-12-11).
-    static func target(_ scrollView: NSScrollView, _ key: HighlightKey) -> CGFloat? {
-        guard let document = scrollView.documentView else { return nil }
+        guard let document = scrollView.documentView else { return false }
         let clip = scrollView.contentView
         let visible = clip.documentVisibleRect
         let range = max(0, document.frame.height - visible.height)
@@ -31,28 +23,20 @@ enum ScrollKeys {
         let target: CGFloat
         switch key {
         case .up:
-            guard fromTop > 0.5 else { return nil }
+            guard fromTop > 0.5 else { return false }
             target = fromTop - line
         case .down:
-            guard fromTop < range - 0.5 else { return nil }
+            guard fromTop < range - 0.5 else { return false }
             target = fromTop + line
         case .pageUp: target = fromTop - page
         case .pageDown: target = fromTop + page
         case .home: target = 0
         case .end: target = range
-        default: return nil
+        default: return false
         }
-        return min(max(target, 0), range)
-    }
-
-    /// Scrolls `scrollView` for `key` and says where to, from the top; `nil`
-    /// as `scroll`'s `false`.
-    private static func scrolled(_ scrollView: NSScrollView, _ key: HighlightKey) -> CGFloat? {
-        guard let document = scrollView.documentView, let fromTop = target(scrollView, key) else { return nil }
-        let clip = scrollView.contentView
-        let range = max(0, document.frame.height - clip.documentVisibleRect.height)
-        clip.scroll(to: NSPoint(x: clip.documentVisibleRect.minX, y: document.isFlipped ? fromTop : range - fromTop))
+        let clamped = min(max(target, 0), range)
+        clip.scroll(to: NSPoint(x: visible.minX, y: document.isFlipped ? clamped : range - clamped))
         scrollView.reflectScrolledClipView(clip)
-        return fromTop
+        return true
     }
 }

@@ -42,22 +42,6 @@ final class LogsModel {
     /// How many times the window opened: each opening shows the newest
     /// entry while following (`LogsView.FollowsNewest`).
     private(set) var openings = 0
-    /// Where the keys last scrolled the entries, from the top, for the
-    /// view's scroll position (R-1 of 1.4.18's diff review, 2026-12-11).
-    private(set) var keyScroll: KeyScroll?
-
-    /// A scroll of the keys, to `fromTop` or, `nil`, the end (which stays
-    /// the end as the rows there are measured); `count` tells one to the
-    /// same place again.
-    struct KeyScroll: Equatable {
-        let fromTop: CGFloat?
-        let count: Int
-    }
-
-    /// The keys scrolled the entries to `fromTop`, `nil` for the end.
-    func keysScrolled(to fromTop: CGFloat?) {
-        keyScroll = KeyScroll(fromTop: fromTop, count: (keyScroll?.count ?? 0) + 1)
-    }
 
     /// When this copy of AutoHush opened.
     @ObservationIgnored let launch: Date
