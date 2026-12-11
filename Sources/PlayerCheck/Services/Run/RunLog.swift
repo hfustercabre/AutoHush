@@ -1,5 +1,6 @@
 import Foundation
 import os
+import AutoHushKit
 import PlayerCheckKit
 
 /// Each check or press of an app (and each relaunch) is also written, whole
@@ -13,8 +14,9 @@ final class RunLog: Sendable {
     static let kept = 50
     private struct State {
         var file: FileHandle?
-        /// When the check last wrote a line of its own (not the input block's).
-        var last = Date()
+        /// When the check last wrote a line of its own (not the input block's),
+        /// on `SteadyClock`, as `InputBlock`'s watchdog (P-2 of the 1.4.17 review).
+        var last = SteadyClock.now()
         var discard: @Sendable (URL) -> Void = { try? FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -35,7 +37,7 @@ final class RunLog: Sendable {
     func write(_ line: String, progress: Bool = true) {
         let line = PrivateText.redacted(line)
         state.withLock {
-            if progress { $0.last = Date() }
+            if progress { $0.last = SteadyClock.now() }
             // Throws on failure (a full disk), where `write(_:)` raises an exception.
             try? $0.file?.write(contentsOf: Data("\(time.string(from: Date()))  \(line)\n".utf8))
         }

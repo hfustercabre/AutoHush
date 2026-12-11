@@ -43,6 +43,16 @@ struct SteadyClockTests {
         #expect(looks > 2)
     }
 
+    @Test("Polling's run of the run loop for a time is timed on it: with each read of it a minute later, a second's run ends at once, though the run loop has a timer to wait for (R2-3 of the 1.4.17 fixes' diff review)")
+    func runLoopForOnIt() {
+        let timer = Timer(timeInterval: 60, repeats: false) { _ in }
+        RunLoop.current.add(timer, forMode: .default)
+        defer { timer.invalidate() }
+        let shift = Locked<TimeInterval>(0), start = Uptime.now()
+        SteadyClock.$testShift.withValue({ shift.withLock { $0 += 60; return $0 } }) { Polling.runLoop(for: 1) }
+        #expect(Uptime.now() - start < 0.5) // run(until:) on the wall clock: a second
+    }
+
     @Test("Polling's run-loop pauses are timed on it too: with each read of it a minute later, a pause of a second ends at once, though the run loop has a timer to wait for (P-1 of the 1.4.16 release's fixes)")
     func runLoopPauseOnIt() {
         let timer = Timer(timeInterval: 60, repeats: false) { _ in }

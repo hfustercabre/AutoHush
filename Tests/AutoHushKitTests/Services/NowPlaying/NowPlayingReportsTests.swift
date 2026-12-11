@@ -5,6 +5,14 @@ import AutoHushTestSupport
 
 @Suite("NowPlayingReports", .waitsTimeLimit)
 struct NowPlayingReportsTests {
+    @Test("its rest and idle time are timed by SteadyClock unless it's given a clock (C-3 of the 1.4.17 review)")
+    func steadyClockByDefault() {
+        SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            let reports = NowPlayingReports(clients: [:], processRuns: { _ in true })
+            #expect(abs(reports.clock().timeIntervalSinceNow - 86_400) < 60)
+        }
+    }
+
     @Test("the daemon's lines: each client created, its state changes, removed")
     func lines() {
         var clients: [pid_t: NowPlayingReports.Client] = [:]

@@ -76,7 +76,7 @@ extension AddAppModel {
         // The model's polls a moment apart, not spinning on the main actor,
         // which every main-actor test shares; or held, when a test ends them
         // itself.
-        self.init(reader: world, helper: world, host: world, presenter: world, keptChecks: world.kept, now: { world.now },
+        self.init(reader: world, helper: world, host: world, presenter: world, keptChecks: world.kept, now: { world.now }, waitClock: { world.now },
                   sleep: { duration in
                       if let held = world.heldSleep { await held.sleep(duration) } else { try? await Task.sleep(for: .milliseconds(5)) }
                   })

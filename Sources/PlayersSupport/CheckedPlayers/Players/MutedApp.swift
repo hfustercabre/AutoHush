@@ -26,8 +26,9 @@ actor MutedApp: AddedAppPlayer, FadelessMusicPlayer, PolledMusicPlayer {
     private var hush = MutedAppState()
     private var mutedPID: pid_t?
     private let assertions: PlaybackAssertions
-    /// What a stop is timed by (`MutedAppState.stopTime`).
-    private let clock: @Sendable () -> Date
+    /// What a stop is timed by (`MutedAppState.stopTime`; `SteadyClock`, as
+    /// `BackedUpPlayer`'s).
+    let clock: @Sendable () -> Date
     private nonisolated let tapsAllowed = OSAllocatedUnfairLock(initialState: true)
     /// Whether Audio Recording lets a tap mute it (`AudioCapturePermission.allowsTaps`).
     private let audioRecordingAllowed: @Sendable () -> Bool
@@ -41,7 +42,7 @@ actor MutedApp: AddedAppPlayer, FadelessMusicPlayer, PolledMusicPlayer {
          muter: any AudioMuting = ProcessTapMuter(),
          soundOn: (@Sendable (pid_t) -> Bool)? = nil,
          assertionsHeld: @escaping @Sendable (pid_t) -> Set<PowerAssertion> = PlaybackAssertions.read,
-         clock: @escaping @Sendable () -> Date = { Date() },
+         clock: @escaping @Sendable () -> Date = SteadyClock.now,
          audioRecordingAllowed: @escaping @Sendable () -> Bool = { AudioCapturePermission.allowsTaps }) {
         self.setup = setup
         self.audioRecordingAllowed = audioRecordingAllowed

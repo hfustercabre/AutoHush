@@ -48,6 +48,9 @@ package actor SafariWebAppPlayer: LearningMusicPlayer, MutingMusicPlayer, Fadele
     /// again: asked off `queue`, since a fresh process answers.
     private let nowPlaying: @Sendable () -> NowPlayingApp.Answer
     private let sleep: @Sendable (TimeInterval) -> Void
+    /// What its waits and its control's are timed by (`SteadyClock`: a
+    /// change of the Mac's time doesn't cut them short or stretch them; C-1
+    /// of the 1.4.17 review).
     private let clock: @Sendable () -> Date
     /// Waits while its other signs are asked again (`otherSignsSay`).
     private let asyncSleep: @Sendable (TimeInterval) async -> Void
@@ -72,7 +75,7 @@ package actor SafariWebAppPlayer: LearningMusicPlayer, MutingMusicPlayer, Fadele
         muter: any AudioMuting = ProcessTapMuter(),
         levelProbe: any AudioLevelProbing = ProcessTapLevelProbe(),
         processIdentifier: (@Sendable () -> pid_t?)? = nil,
-        clock: @escaping @Sendable () -> Date = { Date() },
+        clock: @escaping @Sendable () -> Date = SteadyClock.now,
         sleep: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
         asyncSleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
         pressKey: @escaping @Sendable () -> Void = { DispatchQueue.main.async { PlayPauseKey.press() } },

@@ -234,11 +234,18 @@ extension AddAppModel {
         waitForPlaying()
     }
 
+    /// How long is left of the wait for the app to play that began at `since`,
+    /// on `waitClock`, as the wait itself (the countdown; R2-1 of the 1.4.17
+    /// fixes' diff review).
+    func playTimeLeft(since: Date) -> TimeInterval {
+        Self.playWait - waitClock().timeIntervalSince(since)
+    }
+
     /// Waits for the chosen app to play, up to `playWait`; it quitting ends
     /// the wait (`appQuit`).
     func waitForPlaying() {
         guard let app = chosen, let traits else { return }
-        let since = now()
+        let since = waitClock()
         appQuit = false
         appNotFound = false
         failureReason = nil
@@ -263,7 +270,7 @@ extension AddAppModel {
                     await self.watchUntilStart(app)
                     return
                 }
-                if self.now().timeIntervalSince(since) >= Self.playWait {
+                if self.waitClock().timeIntervalSince(since) >= Self.playWait {
                     self.stage = .playTimedOut
                     return
                 }

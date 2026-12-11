@@ -101,9 +101,9 @@ import AutoHushKit
     if readableAlready, action == nil, let attribute = PageState.shownBySwitch, !showsPlayerBar(pid) {
         rebuildPage(with: attribute, pid: pid)
     }
-    let readStart = Date()
+    let readStart = SteadyClock.now()
     let buttons = pageButtons(pid: pid) ?? []
-    let readTime = Date().timeIntervalSince(readStart)
+    let readTime = SteadyClock.now().timeIntervalSince(readStart)
     let toggle = playerButton(pid: pid, named: playPauseWords)
     page = PageCheck(buttons: buttons.count, toggle: toggle?.button, withControls: toggle?.withControls ?? false)
     if let toggle, toggle.withControls {
@@ -151,13 +151,13 @@ import AutoHushKit
         if wordSays(words) != nil { return words }
         barToggle = nil // gone, or redrawn as another element
     }
-    guard Date().timeIntervalSince(lastSearch) >= 2 else { return lastSearchLabel }
+    guard SteadyClock.now().timeIntervalSince(lastSearch) >= 2 else { return lastSearchLabel }
     let found = playerButton(pid: pid, named: playPauseWords)
     if let found, found.withControls {
         barToggle = found.button.element
         return found.button.label
     }
-    lastSearch = Date()
+    lastSearch = SteadyClock.now()
     lastSearchLabel = found?.button.label
     return lastSearchLabel
 }

@@ -175,6 +175,6 @@ final class Changes: Sendable {
         set { state.withLock { $0.front = newValue } }
     }
     /// When this tool last turned `attribute` on (`waitForFullerMode`).
-    func switchSetOn(_ attribute: String) { state.withLock { $0.setOnTimes[attribute] = Date() } }
+    func switchSetOn(_ attribute: String) { state.withLock { $0.setOnTimes[attribute] = SteadyClock.now() } }
     func switchSetOnAt(_ attribute: String) -> Date? { state.withLock { $0.setOnTimes[attribute] } }
 }

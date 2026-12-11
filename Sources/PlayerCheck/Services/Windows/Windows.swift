@@ -16,12 +16,12 @@ import WebAppPlayers
 @MainActor func appWindows(of pid: pid_t) -> (windows: [AXUIElement], onThisDesktop: Bool) {
     AccessibilityWebPage.windows(of: pid, timeout: 1) { pid in
         guard AccessibilityWindows.isAvailable else { return nil }
-        if let kept = otherDesktopWindows, kept.pid == pid, Date().timeIntervalSince(kept.found) < 10,
+        if let kept = otherDesktopWindows, kept.pid == pid, SteadyClock.now().timeIntervalSince(kept.found) < 10,
            !kept.windows.isEmpty, kept.windows.allSatisfy({ $0.text(kAXRoleAttribute) == kAXWindowRole }) {
             return kept.windows
         }
         let found = AccessibilityWindows.windows(ofProcess: pid) ?? []
-        otherDesktopWindows = (pid, found, Date())
+        otherDesktopWindows = (pid, found, SteadyClock.now())
         return found
     }
 }

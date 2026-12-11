@@ -293,8 +293,10 @@ Sources/
                          Uptime (seconds a wall-clock step doesn't move: waits and spans) and SteadyClock (the
                          same as a `Date`: the playback pipeline's times, the arbiter's, the monitor's and the
                          player's input, press checks' waits, Polling's, the Now Playing reports' rest and idle
-                         time, and the output disconnects' window); PrivateAPI/ (TCC, ProcessResponsibility,
-                         AccessibilityWindows, NowPlayingApp, Desktops: undocumented macOS functions, resolved at
+                         time, the output disconnects' window, the players' own waits, AccessibilityWindows'
+                         search, Add an App's wait for the app to play and its check's waits);
+                         PrivateAPI/ (TCC, ProcessResponsibility, AccessibilityWindows, NowPlayingApp, Desktops:
+                         undocumented macOS functions, resolved at
                          runtime with fallbacks, through PrivateSymbol; check them, and those listed under
                          Where things go, after every major macOS release)
   AutoHushPlayers/       the supported players, by kind of code: Players/ (SupportedPlayers, the catalog;
@@ -402,7 +404,7 @@ AUTOHUSH_TEST_WAIT=90 swift test    # on a slow machine: each wait 90 s instead 
 bash Scripts/build-app.sh release   # build and sign AutoHush.app
 ```
 
-The tests use mock CoreAudio, level meter, power assertion and player implementations, so they never create real taps, script a real player or trigger permission prompts. A suite's tests run at once unless it says why they can't (`.serialized`), and a suite whose tests wait at a gate has a time limit, as long as two waits, so a change that breaks one fails instead of hanging.
+The tests use mock CoreAudio, level meter, power assertion and player implementations, so they never create real taps, script a real player or trigger permission prompts. A test tells what's timed by SteadyClock from what's timed by `Date()` by moving it (`SteadyClock.testShift`, debug builds only): that reaches only reads on the test's own task and the tasks it starts, not a Dispatch queue's. A suite's tests run at once unless it says why they can't (`.serialized`), and a suite whose tests wait at a gate has a time limit, as long as two waits, so a change that breaks one fails instead of hanging.
 
 The package builds in Swift 6's language mode with five of Swift 7's rules on ahead of it (`Package.swift`): an async function that isn't isolated runs on its caller's actor, the main actor when the app calls it; a main-actor type's conformances are main-actor ones; a `weak` capture can't be reassigned; a protocol used as a type is written `any P`; and a file sees only the members of the modules it imports itself. So work that blocks (Accessibility, Apple events, Core Audio, the disk) goes through a queue of its own (`DispatchQueue.run`), the players are actors, and `@concurrent` marks only a function that blocks between its awaits (making a web app, preparing an update, listing the apps to check) or one a framework calls through Objective-C.
 

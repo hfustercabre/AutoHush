@@ -199,7 +199,7 @@ import WebAppPlayers
                           whilePaused: firstState ? { [self] in checkVolume(); learnPageButton(pid: pid) } : nil)
                 })
                 stopIfRequestedHere()
-                RunLoop.main.run(until: Date().addingTimeInterval(1))
+                Polling.runLoop(for: 1)
             }
             if menu != nil, ready() {
                 record(.menu, trialAgainIfEnded(.menu) {
@@ -208,7 +208,7 @@ import WebAppPlayers
                           whilePaused: firstState ? { [self] in learnPageButton(pid: pid) } : nil)
                 })
                 stopIfRequestedHere()
-                RunLoop.main.run(until: Date().addingTimeInterval(1))
+                Polling.runLoop(for: 1)
             }
             // No other way paused it and no button is named Play or Pause: as
             // AutoHush asks ("It's Paused"), whoever runs the check pauses it, and
@@ -245,7 +245,7 @@ import WebAppPlayers
                 }
                 record(.page, result)
                 stopIfRequestedHere()
-                RunLoop.main.run(until: Date().addingTimeInterval(1))
+                Polling.runLoop(for: 1)
             }
             if !canBeNowPlaying {
                 if firstState { say("  the Now Playing panel: not pressed: \(notNowPlaying)") }

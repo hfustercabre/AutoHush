@@ -29,6 +29,8 @@ package actor BackedUpPlayer<Inner: MusicPlayer>: MusicPlayer, TapsAllowingPlaye
     let processIdentifier: @Sendable () -> pid_t?
     let windowState: @Sendable (pid_t) async -> CheckResult.WindowState
     let backupAllowed: @Sendable (WayOrder.Kind, pid_t) async -> Bool
+    /// What its waits are timed by (`SteadyClock`: a change of the Mac's
+    /// time doesn't cut them short or stretch them; C-1 of the 1.4.17 review).
     let now: @Sendable () -> Date
     let logger = AutoHushLogger(category: "BackedUpPlayer")
     /// Only its own player and its backups tell its state.
@@ -72,7 +74,7 @@ package actor BackedUpPlayer<Inner: MusicPlayer>: MusicPlayer, TapsAllowingPlaye
          audioRecordingAllowed: @escaping @Sendable () -> Bool = { AudioCapturePermission.allowsTaps },
          pressSleep: @escaping VolumeFader.Sleep = { try? await Task.sleep(for: .seconds($0)) },
          pollSleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-         now: @escaping @Sendable () -> Date = { Date() }) {
+         now: @escaping @Sendable () -> Date = SteadyClock.now) {
         self.inner = inner
         self.backups = backups
         ownResult = own

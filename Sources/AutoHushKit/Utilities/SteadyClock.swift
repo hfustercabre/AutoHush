@@ -8,7 +8,10 @@ import Foundation
 /// round 20, where a clock set back dropped a pause's mark. Press checks'
 /// waits too (`PressCheck`; C-1 of the 1.4.16 review), and the short waits
 /// outside it (`Polling`, `NowPlayingReports`' rest and idle time, the
-/// output disconnects' window; C-2 of the 1.4.16 review).
+/// output disconnects' window; C-2 of the 1.4.16 review), the players' own
+/// (web apps', added and muted apps'), `AccessibilityWindows`' search,
+/// Add an App's wait for the app to play and its check's waits (C-1, P-2,
+/// L-1 and R2-3 of the 1.4.17 review and its fixes' diff review).
 package enum SteadyClock {
     private static let origin = Date().timeIntervalSinceReferenceDate - Uptime.now()
 
@@ -25,7 +28,10 @@ package enum SteadyClock {
     /// Tests only: how far ahead this clock reads, asked at each read. In a
     /// short run it reads as the wall clock does, so a test moves it to
     /// tell what's timed by it from what's timed by `Date()` (F1 and F3 of
-    /// the 1.4.16 review).
+    /// the 1.4.16 review). A task-local: it reaches reads on the task that
+    /// sets it, its child tasks and the `Task {}`s it starts, never a
+    /// Dispatch queue's, a listener's or a detached task's, which read the
+    /// clock unshifted (R-2 of the 1.4.17 review).
     @TaskLocal package static var testShift: (@Sendable () -> TimeInterval)?
     #endif
 }

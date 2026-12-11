@@ -38,7 +38,7 @@ final class NotificationLog: NSObject, Sendable {
         let said = PlayerStateObserver.playerState(from: notification.userInfo), name = notification.name.rawValue
         state.withLock {
             $0.seenKeys[name, default: []].formUnion(keys)
-            if said != .unknown { $0.announcements.append((name, said, Date())) }
+            if said != .unknown { $0.announcements.append((name, said, SteadyClock.now())) }
         }
     }
     /// The notifications seen, with their userInfo keys.

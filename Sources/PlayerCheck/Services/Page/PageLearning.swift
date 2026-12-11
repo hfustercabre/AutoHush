@@ -135,7 +135,7 @@ let outOfSightWhy = "its window is out of sight, where a Chromium or Flutter pag
     let look = learningButtons(pid)
     learningOutOfSight = look.outOfSight
     guard !look.outOfSight else { return }
-    learner.notePlaying(look.buttons, at: Date())
+    learner.notePlaying(look.buttons, at: SteadyClock.now())
 }
 
 /// Once a test paused it (by any way): the button whose words changed is

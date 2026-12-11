@@ -96,6 +96,7 @@ package actor CheckedPlayer: AddedAppPlayer {
     /// Its backup switches as they are now: its setup's, until Settings
     /// changes them (`setSwitches`).
     nonisolated let switches: OSAllocatedUnfairLock<BackupSwitches>
+    /// What its waits are timed by (`SteadyClock`, as `BackedUpPlayer`'s).
     let now: @Sendable () -> Date
 
     package init(setup: PlayerSetup, reports: NowPlayingReports? = CheckedPlayer.sharedReports, store: any PlayerSetupStore = DefaultsPlayerSetupStore()) {
@@ -115,7 +116,7 @@ package actor CheckedPlayer: AddedAppPlayer {
          audioRecordingAllowed: @escaping @Sendable () -> Bool = { AudioCapturePermission.allowsTaps },
          windowState: @escaping @Sendable (pid_t) async -> CheckResult.WindowState = CheckedPlayer.readWindowState(of:),
          backupAllowed: @escaping @Sendable (WayOrder.Kind, pid_t) async -> Bool = CheckedPlayer.mayPressBackup(_:pid:),
-         now: @escaping @Sendable () -> Date = { Date() }) {
+         now: @escaping @Sendable () -> Date = SteadyClock.now) {
         self.setup = setup
         self.parts = parts
         self.switches = switches ?? OSAllocatedUnfairLock(initialState: setup.switches)

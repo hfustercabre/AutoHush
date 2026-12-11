@@ -1,4 +1,6 @@
+import Foundation
 import Testing
+import AutoHushKit
 @testable import PlayerCheckKit
 
 @Suite("StopState")
@@ -24,6 +26,14 @@ struct StopStateTests {
         #expect(moving.request() && moving.since == first) // the first stop's time is kept
         moving.windowBack()
         #expect(!moving.isWindowAway && !moving.request())
+    }
+
+    @Test("a stop's time is SteadyClock's, as the input block's watchdog reads it (P-2 of the 1.4.17 review)")
+    func stopTimeOnSteadyClock() throws {
+        let stop = StopState()
+        SteadyClock.$testShift.withValue({ 86_400 }) { _ = stop.request() } // a day ahead of the wall clock
+        let since = try #require(stop.since)
+        #expect(abs(since.timeIntervalSinceNow - 86_400) < 60)
     }
 
     @Test("a press test with no window trip holds a stop between its trials, so the app a trial left paused is played again first; once it ends, a stop ends the check at once")

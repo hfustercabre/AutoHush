@@ -86,7 +86,7 @@ package final class NowPlayingReports: @unchecked Sendable {
     /// (`SteadyClock`: a change of the Mac's time doesn't stretch or end
     /// them, C-2 of the 1.4.16 review; tests stand in). The reports' own
     /// times stay the wall clock's, as the log's.
-    private let clock: @Sendable () -> Date
+    let clock: @Sendable () -> Date
     private var ready = false
     private var starting = false
     /// The log couldn't be opened: it isn't asked again.

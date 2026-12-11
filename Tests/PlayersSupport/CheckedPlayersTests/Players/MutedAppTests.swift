@@ -117,4 +117,14 @@ struct MutedAppTests {
         running.value = nil
         await #expect(throws: MusicPlayerError.playerNotRunning) { try await player.verifyControlAccess() }
     }
+
+    @Test("its stop is timed by SteadyClock unless it's given a clock (C-1 of the 1.4.17 review)")
+    func steadyClockByDefault() async {
+        await SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            let player = MutedApp(setup: muted, processIdentifier: { 4242 }, muter: FakeMuter(),
+                                  assertionsHeld: { _ in [] }, audioRecordingAllowed: { true })
+            let clock = await player.clock
+            #expect(abs(clock().timeIntervalSinceNow - 86_400) < 60)
+        }
+    }
 }

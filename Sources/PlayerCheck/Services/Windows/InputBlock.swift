@@ -1,4 +1,5 @@
 import AppKit
+import AutoHushKit
 import PlayerCheckKit
 
 // MARK: - Blocking whoever runs the check
@@ -44,8 +45,10 @@ final class InputBlock: @unchecked Sendable {
     /// came before the loop ran.
     private var ended = false
     /// When the watchdog's minute starts: the last line the check wrote, or
-    /// the block's start or resumption, whichever is later.
-    private var since = Date()
+    /// the block's start or resumption, whichever is later. Its times are
+    /// `SteadyClock`'s, as the run log's and the stop's: a change of the
+    /// Mac's time doesn't hold the block longer (P-2 of the 1.4.17 review).
+    private var since = SteadyClock.now()
     private var panels: [CGRect] = []
     /// The mouse buttons pressed on the panel: their drags and ups go through too.
     private var pressedOnPanel: Set<Int64> = []
@@ -92,7 +95,7 @@ final class InputBlock: @unchecked Sendable {
                 self.loop = loop
                 active = true
                 ended = false
-                since = Date()
+                since = SteadyClock.now()
             }
             // Said once the loop runs, so an `end` right after `start` stops it.
             CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { made.signal() }
@@ -107,7 +110,7 @@ final class InputBlock: @unchecked Sendable {
 
     /// While the check asks something of whoever runs it.
     func pause() { lock.withLock { if active { paused = true; pressedOnPanel = [] } } }
-    func resume() { lock.withLock { if active { paused = false; since = Date() } } }
+    func resume() { lock.withLock { if active { paused = false; since = SteadyClock.now() } } }
 
     /// Ends the block; whether it was on. The modifiers are then said as they
     /// are now: an app that saw one go down before the block, and not its
@@ -265,11 +268,11 @@ final class InputBlock: @unchecked Sendable {
         let why = lock.withLock { () -> String? in
             panels = frames
             guard active else { return nil }
-            if let stopSince, Date().timeIntervalSince(stopSince) > Self.stopWait {
+            if let stopSince, SteadyClock.now().timeIntervalSince(stopSince) > Self.stopWait {
                 return "the check is stopping, at its next step"
             }
             guard !paused else { return nil }
-            return Date().timeIntervalSince(max(since, runLog.lastWrite)) > Self.watchdog
+            return SteadyClock.now().timeIntervalSince(max(since, runLog.lastWrite)) > Self.watchdog
                 ? "the check wrote nothing for \(Int(Self.watchdog)) s, so it stops at its next step" : nil
         }
         if let why, end() {

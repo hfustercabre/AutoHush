@@ -152,6 +152,11 @@ final class AddAppModel {
     /// (a reopen of AutoHush, or the window closed, doesn't lose it).
     @ObservationIgnored let keptChecks: KeptCheckStore
     @ObservationIgnored let now: @MainActor () -> Date
+    /// What the wait for the app to play is timed by (`SteadyClock`: a
+    /// change of the Mac's time doesn't cut it short or stretch it; L-1 of
+    /// the 1.4.17 review's fixes). `now` stays the wall clock's: it dates
+    /// the kept check.
+    @ObservationIgnored let waitClock: @MainActor () -> Date
     @ObservationIgnored let sleep: @MainActor (Duration) async -> Void
     @ObservationIgnored var run: any CheckRunning?
     /// A stopped check still putting things back.
@@ -164,6 +169,7 @@ final class AddAppModel {
 
     init(reader: any AppReading, helper: any CheckHelping?, host: any AddAppHost?, presenter: any AddAppPresenting,
          keptChecks: KeptCheckStore = KeptCheckStore(), now: @escaping @MainActor () -> Date = { Date() },
+         waitClock: @escaping @MainActor () -> Date = SteadyClock.now,
          sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
         self.reader = reader
         self.helper = helper
@@ -171,6 +177,7 @@ final class AddAppModel {
         self.presenter = presenter
         self.keptChecks = keptChecks
         self.now = now
+        self.waitClock = waitClock
         self.sleep = sleep
     }
 

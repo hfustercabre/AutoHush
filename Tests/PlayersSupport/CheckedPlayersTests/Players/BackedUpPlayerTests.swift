@@ -34,6 +34,14 @@ struct BackedUpPlayerTests {
         MockMusicPlayer(state: state, checksItsPresses: true)
     }
 
+    @Test("its waits are timed by SteadyClock unless it's given a clock (C-1 of the 1.4.17 review)")
+    func steadyClockByDefault() async {
+        await SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            let now = await backed(MockMusicPlayer(), []).now
+            #expect(abs(now().timeIntervalSinceNow - 86_400) < 60)
+        }
+    }
+
     @Test("everything but its presses is its own player's")
     func forwards() async throws {
         let inner = MockMusicPlayer(bundleID: "com.example.jukebox", name: "Jukebox", state: .paused, canFade: false,

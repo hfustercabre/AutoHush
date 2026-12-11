@@ -54,8 +54,8 @@ enum LaunchOption {
         // It may come forward a few seconds after its window shows (one did
         // once its page loaded): watched for 12 s, sent back each time.
         if let front, front.processIdentifier != app?.processIdentifier {
-            let deadline = Date().addingTimeInterval(12)
-            while Date() < deadline {
+            let deadline = SteadyClock.now().addingTimeInterval(12)
+            while SteadyClock.now() < deadline {
                 if WindowStates.frontPID() == new.processIdentifier {
                     Thread.sleep(forTimeInterval: 0.3)
                     WindowStates.activate(front)

@@ -81,7 +81,7 @@ func waitForFullerMode(pid: pid_t) {
     if isElectron {
         guard AXUIElement.application(pid, timeout: 1).value(manualAccessibility) as? Bool != true else { return }
     }
-    let wait = 2.2 - Date().timeIntervalSince(since)
+    let wait = 2.2 - SteadyClock.now().timeIntervalSince(since)
     guard wait > 0 else { return }
     log(String(format: "  waited %.1f s for %@'s fuller mode: its page takes presses only 2 s after its switch goes on",
                wait, webAppBrowser ?? "Electron"))
@@ -197,10 +197,10 @@ func waitForFullerMode(pid: pid_t) {
         }
     }
     say("  no player's Play/Pause in it: it may be a leftover, so it's built again (\(switchName(attribute)) turned off and on)")
-    let start = Date()
+    let start = SteadyClock.now()
     switchAgain()
     if waitForBar(4) {
-        say(String(format: "  its player bar showed after %.1f s", Date().timeIntervalSince(start)))
+        say(String(format: "  its player bar showed after %.1f s", SteadyClock.now().timeIntervalSince(start)))
         return
     }
     let shown = inFront(pid: pid) {
@@ -208,7 +208,7 @@ func waitForFullerMode(pid: pid_t) {
         return waitForBar(6)
     }
     say("  not in place: brought it forward a moment, with the switch turned off and on there"
-        + (shown ? String(format: "; its player bar showed (%.1f s in all)", Date().timeIntervalSince(start))
+        + (shown ? String(format: "; its player bar showed (%.1f s in all)", SteadyClock.now().timeIntervalSince(start))
                  : "; still no player's Play/Pause"))
 }
 

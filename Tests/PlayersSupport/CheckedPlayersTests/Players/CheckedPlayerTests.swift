@@ -21,6 +21,14 @@ struct CheckedPlayerTests {
                       processIdentifier: { running ? 4242 : nil }, pressSleep: { _ in }, audioRecordingAllowed: { true })
     }
 
+    @Test("its waits are timed by SteadyClock unless it's given a clock (C-1 of the 1.4.17 review)")
+    func steadyClockByDefault() async {
+        await SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            let now = await player(ways: [], signs: []).now
+            #expect(abs(now().timeIntervalSinceNow - 86_400) < 60)
+        }
+    }
+
     @Test("the panel's row is kept only once the app's signs show its press took; a press they show refused keeps none (K4-1 of 11-11)",
           arguments: [true, false])
     func panelRowKeptOnceJudged(took: Bool) async throws {

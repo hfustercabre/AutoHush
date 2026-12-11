@@ -1,5 +1,6 @@
 import Foundation
 import os
+import AutoHushKit
 
 /// A stop (Ctrl-C, Stop in AutoHush's panel or the Player Check app, or
 /// Escape while input is blocked: `InputBlock`) arrives on another thread. While the app's window
@@ -33,7 +34,7 @@ package final class StopState: Sendable {
     /// it (`setHolding`).
     package func request() -> Bool {
         state.withLock {
-            if $0.requestedAt == nil { $0.requestedAt = Date() }
+            if $0.requestedAt == nil { $0.requestedAt = SteadyClock.now() }
             return $0.inTrial || $0.away || $0.holding
         }
     }
@@ -54,7 +55,8 @@ package final class StopState: Sendable {
         }
     }
     /// When the first stop came, while the check is to stop itself
-    /// (`InputBlock` frees the mouse and keyboard if it takes long).
+    /// (`InputBlock` frees the mouse and keyboard if it takes long), on
+    /// `SteadyClock`, as `InputBlock`'s (P-2 of the 1.4.17 review).
     package var since: Date? { state.withLock { $0.requestedAt } }
     /// Before the window is first moved; false when a stop came first (then
     /// nothing may move).

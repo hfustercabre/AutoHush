@@ -45,7 +45,7 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
     /// (`nil` for one without a jack to tell).
     private var output: AudioObjectID?
     private var jackConnected: Bool?
-    private let clock: @Sendable () -> Date
+    let clock: @Sendable () -> Date
     private var told = DisconnectsTold()
     /// The output in use and the one just left (`check`).
     private var loss = OutputLoss()

@@ -10,6 +10,13 @@ struct OutputLossTests {
     private let headphones: AudioObjectID = 7, speakers: AudioObjectID = 3
     private let start = Date(timeIntervalSinceReferenceDate: 0)
 
+    @Test("the watcher times its signs by SteadyClock unless it's given a clock (C-3 of the 1.4.17 review)")
+    func watcherOnSteadyClock() {
+        SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            #expect(abs(CoreAudioOutputDisconnectWatcher().clock().timeIntervalSinceNow - 86_400) < 60)
+        }
+    }
+
     @Test("the output in use leaving the devices is a disconnect")
     func leaves() {
         var loss = OutputLoss()

@@ -106,6 +106,16 @@ struct PlayerCheckTests {
         #expect(text.contains("Calculator ") && text.contains("music in ~/Music") && !text.contains(NSHomeDirectory()))
     }
 
+    @Test("the check's last line is timed by SteadyClock, as the input block's watchdog reads it; the block's own lines don't count (P-2 of the 1.4.17 review)")
+    func lastWriteOnSteadyClock() {
+        let log = RunLog()
+        log.discard = { _ in } // the other tests' logs stay
+        SteadyClock.$testShift.withValue({ 86_400 }) { log.write("the mouse and keyboard free again", progress: false) }
+        #expect(abs(log.lastWrite.timeIntervalSinceNow) < 60)
+        SteadyClock.$testShift.withValue({ 86_400 }) { log.write("a step") } // a day ahead of the wall clock
+        #expect(abs(log.lastWrite.timeIntervalSinceNow - 86_400) < 60)
+    }
+
     @Test("a log line that can't be written is left out, and the run goes on (no exception under the log's lock)")
     func logLineNotWritten() throws {
         let log = RunLog()

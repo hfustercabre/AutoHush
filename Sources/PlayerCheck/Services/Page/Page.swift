@@ -129,12 +129,12 @@ func hitShowsUncovered(_ button: AXUIElement, hit: AXUIElement, parent: (AXUIEle
 /// Waits up to `seconds` until the page's count of buttons holds for 0.75 s:
 /// the count, and how long it took to settle.
 @MainActor func waitForPage(_ pid: pid_t, seconds: Double) -> (count: Int, after: TimeInterval) {
-    let start = Date()
+    let start = SteadyClock.now()
     var count = 0, changed = start
-    while Date().timeIntervalSince(start) < seconds, count == 0 || Date().timeIntervalSince(changed) < 0.75 {
+    while SteadyClock.now().timeIntervalSince(start) < seconds, count == 0 || SteadyClock.now().timeIntervalSince(changed) < 0.75 {
         Thread.sleep(forTimeInterval: 0.25)
         let now = pageButtons(pid: pid)?.count ?? 0
-        if now != count { count = now; changed = Date() }
+        if now != count { count = now; changed = SteadyClock.now() }
     }
     return (count, changed.timeIntervalSince(start))
 }

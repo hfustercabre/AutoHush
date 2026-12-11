@@ -1,4 +1,5 @@
 import AppKit
+import AutoHushKit
 
 /// An opaque window over the app's, from this tool: another window covering
 /// it, as Chromium counts one (an Electron player's page took no presses under it, as
@@ -37,7 +38,7 @@ import AppKit
     /// don't turn it.
     private func settle() {
         CATransaction.flush()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        Polling.runLoop(for: 0.3)
     }
 
     func remove() {

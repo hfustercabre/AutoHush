@@ -59,10 +59,10 @@ final class TestMute: @unchecked Sendable {
 
     /// Until it's muted: the muter keeps it so from then on.
     private func refresh() {
-        guard !muted, Date() >= retryAt, hasSound(pid) else { return }
+        guard !muted, SteadyClock.now() >= retryAt, hasSound(pid) else { return }
         guard muter.mute(appPID: pid) else {
             failed = true
-            retryAt = Date().addingTimeInterval(0.5)
+            retryAt = SteadyClock.now().addingTimeInterval(0.5)
             return
         }
         muted = true

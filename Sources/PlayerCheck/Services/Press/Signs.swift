@@ -76,13 +76,13 @@ let scriptSettle: TimeInterval = 1
 let scriptRecheck: TimeInterval = 2
 
 @MainActor func noteScriptWord(_ said: PlayerState) {
-    if said == .playing { scriptQuietSince = nil } else if scriptQuietSince == nil { scriptQuietSince = Date() }
+    if said == .playing { scriptQuietSince = nil } else if scriptQuietSince == nil { scriptQuietSince = SteadyClock.now() }
 }
 
 /// Whether the script's "not playing" is to be checked against the app's
 /// sound now: said for `scriptSettle`, not checked in the last `scriptRecheck`.
 @MainActor func scriptWordToCheck() -> Bool {
-    let now = Date()
+    let now = SteadyClock.now()
     guard let since = scriptQuietSince, now.timeIntervalSince(since) >= scriptSettle,
           scriptWordCheckedAt.map({ now.timeIntervalSince($0) >= scriptRecheck }) ?? true else { return false }
     scriptWordCheckedAt = now
@@ -95,7 +95,7 @@ let scriptRecheck: TimeInterval = 2
 /// in trials and plays, whose end it waits for anyway.
 @MainActor func waitFor(_ seconds: Double, pid: pid_t, level: Bool = false, until done: (Look) -> Bool) -> Look {
     let current = Polling.wait(seconds: seconds, every: 0.25, runLoop: true, reading: { look(pid, level: level) }, until: done)
-    RunLoop.main.run(until: Date().addingTimeInterval(1))
+    Polling.runLoop(for: 1)
     return current
 }
 
@@ -120,7 +120,7 @@ let scriptRecheck: TimeInterval = 2
     }, until: { $0 || stopState.isRequested })
     guard plays else { return false }
     say("  it plays: testing")
-    RunLoop.main.run(until: Date().addingTimeInterval(1.5)) // it settles, and reports to Now Playing
+    Polling.runLoop(for: 1.5) // it settles, and reports to Now Playing
     countOtherPages(pid)
     return true
 }
@@ -152,7 +152,7 @@ let scriptRecheck: TimeInterval = 2
     let before = reading.look(pid, true)
     let sign = Sign(before: before)
     say("  \(label): before, \(before.line)")
-    let pausedAt = Date()
+    let pausedAt = SteadyClock.now()
     guard pause(before.audible) else { say("    couldn't send it"); return .didNotPause }
     let after = reading.waitFor(4, pid, sign.byLevel, sign.paused)
     guard sign.paused(after) else {
@@ -190,7 +190,7 @@ let scriptRecheck: TimeInterval = 2
         }
         return .pausedOnly
     }
-    let playedAt = Date()
+    let playedAt = SteadyClock.now()
     guard play(after.audible) else {
         say("    couldn't play it again")
         return pressedOnceMore()

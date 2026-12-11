@@ -45,7 +45,7 @@ import PlayerCheckKit
             // Its state notification, as AutoHush follows it, confirms as
             // soon as it comes; else its asked state does.
             let announced = NotificationLog(bundleID: bundleID)
-            let sentAt = Date()
+            let sentAt = SteadyClock.now()
             let byNotification = { announced.lastState(since: sentAt).map { pausing ? $0 != .playing : $0 == .playing } == true }
             guard sendScript(command) else {
                 tried.append(scriptProblem ?? "AppleScript \(command.name) failed")

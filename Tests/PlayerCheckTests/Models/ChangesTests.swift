@@ -2,11 +2,20 @@ import Foundation
 import os
 import Testing
 @testable import PlayerCheck
+import AutoHushKit
 import AutoHushTestSupport
 
 /// What the check changed, which a stop on another thread puts back.
 @Suite("playercheck: what it changed", .readOnlyRun, .waitsTimeLimit)
 struct ChangesTests {
+    @Test("when a switch went on is SteadyClock's, as the wait for its page's fuller mode reads it (R2-3 of the 1.4.17 fixes' diff review)")
+    func switchTimeOnSteadyClock() throws {
+        let changes = Changes()
+        SteadyClock.$testShift.withValue({ 86_400 }) { changes.switchSetOn("AXManualAccessibility") } // a day ahead of the wall clock
+        let on = try #require(changes.switchSetOnAt("AXManualAccessibility"))
+        #expect(abs(on.timeIntervalSinceNow - 86_400) < 60)
+    }
+
     @Test("a switch is noted once, and each change is made whole: a stop takes them all and leaves none")
     func switches() {
         let changes = Changes()

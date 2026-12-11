@@ -1,20 +1,21 @@
 import Foundation
 import Testing
 @testable import AutoHushKit
+import AutoHushTestSupport
 
 @Suite("AccessibilityWindows")
 struct AccessibilityWindowsTests {
     /// Runs the search over windows at `numbers`, recording every number tried.
     private func search(
-        windowsAt numbers: Set<UInt64>, outOfSight: Bool = true, farStart: UInt64? = nil, deadline: Date = .distantFuture,
-        now: () -> Date = Date.init
+        windowsAt numbers: Set<UInt64>, outOfSight: Bool = true, farStart: UInt64? = nil, budget: TimeInterval = 3600,
+        now: () -> Date = SteadyClock.now
     ) -> (found: [UInt64], tried: [UInt64], askedOutOfSight: Bool) {
         var tried: [UInt64] = []
         var asked = false
         let found = AccessibilityWindows.windowNumbers(
             farStart: farStart,
             hasWindowOutOfSight: { asked = true; return outOfSight },
-            deadline: deadline,
+            budget: budget,
             now: now
         ) { number in
             tried.append(number)
@@ -78,20 +79,33 @@ struct AccessibilityWindowsTests {
         #expect(result.tried.max() == AccessibilityWindows.farLimit - 1)
     }
 
-    @Test("the search stops at its deadline: in the numbers above, or already below, asking nothing more")
+    @Test("the search stops at its budget: in the numbers above, or already below, asking nothing more")
     func deadline() {
-        // A clock that moves a millisecond each time it's read: once for
-        // each number, and once before going above.
+        // A clock that moves a millisecond each time it's read: once at the
+        // start, once for each number, and once before going above.
         let start = Date(timeIntervalSinceReferenceDate: 0)
         var ticks = 0
         let clock: () -> Date = { ticks += 1; return start.addingTimeInterval(Double(ticks) / 1000) }
-        let above = search(windowsAt: [], deadline: start.addingTimeInterval(1.5), now: clock)
+        let above = search(windowsAt: [], budget: 1.5, now: clock)
         #expect(above.found.isEmpty)
         #expect(above.tried.last == 1497)
 
         ticks = 0
-        let below = search(windowsAt: [], deadline: start.addingTimeInterval(0.5), now: clock)
+        let below = search(windowsAt: [], budget: 0.5, now: clock)
         #expect(below.tried.last == 498)
         #expect(!below.askedOutOfSight)
+    }
+
+    @Test("the search is timed by SteadyClock by default: a jump of the clock it reads ends it (C-1 of the 1.4.17 review)")
+    func steadyClockByDefault() {
+        // Each SteadyClock read a minute later than the last: past the
+        // budget by the first number, which the Mac's own time never is.
+        let shift = Locked<TimeInterval>(0)
+        let tried = SteadyClock.$testShift.withValue({ shift.withLock { $0 += 60; return $0 } }) {
+            var tried: [UInt64] = []
+            _ = AccessibilityWindows.windowNumbers(farStart: nil, hasWindowOutOfSight: { false }, budget: 1) { tried.append($0); return false }
+            return tried
+        }
+        #expect(tried.isEmpty)
     }
 }

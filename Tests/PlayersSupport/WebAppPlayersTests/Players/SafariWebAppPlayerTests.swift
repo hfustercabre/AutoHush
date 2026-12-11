@@ -59,6 +59,14 @@ struct SafariWebAppPlayerTests {
         }
     }
 
+    @Test("its control's waits are timed by SteadyClock unless it's given a clock (C-1 of the 1.4.17 review)")
+    func steadyClockByDefault() {
+        SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            let player = SafariWebAppPlayer(app: Self.app, page: FakeWebPage(), store: MemoryRecipeStore())
+            #expect(abs(player.control.clock().timeIntervalSinceNow - 86_400) < 60)
+        }
+    }
+
     @Test("it's a Safari web app, controlled through Accessibility, without fades, read about once a second, checking its own presses")
     func basics() async throws {
         let setup = Setup()

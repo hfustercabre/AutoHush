@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import AutoHushApp
+import AutoHushKit
 import AutoHushTestSupport
 import CheckedPlayers
 import WebAppPlayers
@@ -350,6 +351,18 @@ struct AddAppModelTests {
         await TestWait.until { skipping.stage == .reopenAsked }
         skipping.skipReopen()
         #expect(skipping.reopenOutcome == .skipped && skipping.currentStep == .play && other.reopened == 0)
+    }
+
+    @Test("its wait for the app to play is timed by SteadyClock unless it's given a clock; the kept check's dates stay the wall clock's (L-1 of the 1.4.17 review's fixes)")
+    func playWaitOnSteadyClock() {
+        let world = World()
+        let model = AddAppModel(reader: world, helper: world, host: world, presenter: world, keptChecks: world.kept)
+        SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            #expect(abs(model.waitClock().timeIntervalSinceNow - 86_400) < 60)
+            #expect(abs(model.now().timeIntervalSinceNow) < 60)
+            // The countdown reads the wait's clock: a full wait left at its start (R2-1).
+            #expect(abs(model.playTimeLeft(since: model.waitClock()) - AddAppModel.playWait) < 5)
+        }
     }
 
     @Test("it gives up waiting for the app to play after 2 minutes, as the window says; Try Again waits again")

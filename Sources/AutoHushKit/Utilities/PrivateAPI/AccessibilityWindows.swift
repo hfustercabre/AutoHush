@@ -76,7 +76,7 @@ package enum AccessibilityWindows {
         let numbers = windowNumbers(
             farStart: farStart.withLock { $0[pid] }?.number(inProcessStartedAt: processStart),
             hasWindowOutOfSight: { hasWindowOutOfSight(pid: pid) },
-            deadline: Date().addingTimeInterval(budget)
+            budget: budget
         ) { number in
             token.replaceSubrange(12..<20, with: withUnsafeBytes(of: number) { Data($0) })
             guard let element = function(token as CFData)?.takeRetainedValue() else { return false }
@@ -106,14 +106,17 @@ package enum AccessibilityWindows {
     /// second's search for nothing) are the numbers above tried, from
     /// `farStart` (where one was found before) or `elementLimit`, up to
     /// `farLimit`, ending `gapAfterWindow` past the last one found. Never past
-    /// `deadline`.
+    /// `budget` from its start, timed by `now` (`SteadyClock`: a change of
+    /// the Mac's time doesn't cut it short or stretch it; C-1 of the 1.4.17
+    /// review).
     static func windowNumbers(
         farStart: UInt64?,
         hasWindowOutOfSight: () -> Bool,
-        deadline: Date,
-        now: () -> Date = Date.init,
+        budget: TimeInterval,
+        now: () -> Date = SteadyClock.now,
         isWindow: (UInt64) -> Bool
     ) -> [UInt64] {
+        let deadline = now().addingTimeInterval(budget)
         var windows: [UInt64] = []
         for number in 0..<elementLimit where now() < deadline {
             if isWindow(number) { windows.append(number) }

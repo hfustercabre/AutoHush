@@ -128,13 +128,13 @@ struct PlayerInputTests {
         let windows = [PlayerWindowClicksTests.window(CGRect(x: 1100, y: 0, width: 24, height: 24), owner: 42, layer: 25),
                        PlayerWindowClicksTests.window(CGRect(x: 1200, y: 100, width: 300, height: 300), owner: 42),
                        PlayerWindowClicksTests.window(CGRect(x: 0, y: 0, width: 1600, height: 1000), owner: 99)]
-        clicks.take(at: CGPoint(x: 300, y: 300), windows: windows, date: Date()) // another app's window
+        clicks.take(at: CGPoint(x: 300, y: 300), windows: windows, date: SteadyClock.now()) // another app's window
         #expect(!input.since(before))
         // Its ordinary window: the click brings it forward, and it may play its trailer again.
         clicks.take(at: CGPoint(x: 1300, y: 200), windows: windows, date: SteadyClock.now())
         #expect(!input.since(before))
-        clicks.take(at: CGPoint(x: 1110, y: 10), windows: windows, date: Date()) // the player's menu bar icon
+        clicks.take(at: CGPoint(x: 1110, y: 10), windows: windows, date: SteadyClock.now()) // the player's menu bar icon
         #expect(input.since(before))
-        #expect(!input.since(Date().addingTimeInterval(1))) // not after a later moment
+        #expect(!input.since(SteadyClock.now().addingTimeInterval(1))) // not after a later moment
     }
 }

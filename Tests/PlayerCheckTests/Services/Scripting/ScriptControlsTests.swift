@@ -1,11 +1,21 @@
 import AppKit
 import Testing
+import AutoHushKit
 @testable import PlayerCheck
 @testable import ScriptablePlayers
 
 /// The check's AppleScript, chosen as AutoHush chooses it (`ScriptSetup`).
 @Suite("playercheck: its AppleScript", .readOnlyRun)
 struct ScriptControlsTests {
+    @Test("a state notification's time is SteadyClock's, as the presses it's checked against (R2-3 of the 1.4.17 fixes' diff review)")
+    func announcedOnSteadyClock() {
+        let log = NotificationLog(bundleID: "com.example.steady-\(UUID().uuidString)")
+        SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            log.note(Notification(name: Notification.Name("com.example.jukebox.playerInfo"), userInfo: ["Player State": "Playing"]))
+        }
+        #expect(log.announced(since: Date().addingTimeInterval(3_600)).map(\.state) == [.playing])
+    }
+
     private func dictionary(_ xml: String) throws -> Scripting {
         try #require(Scripting.parse(XMLDocument(xmlString: xml)))
     }

@@ -85,8 +85,9 @@ extension AddAppView {
         case (.current, .waitingToPlay(let since)):
             StepNote(AddAppText.playNow(appName ?? ""))
             if model.windowMissing { StepNote(AddAppText.waitsForWindow(appName ?? "")) }
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                CountdownBanner(text: AddAppText.timeToPlay(AddAppModel.playWait - context.date.timeIntervalSince(since)))
+            // Each second, the time left on the wait's own clock (not the date shown).
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                CountdownBanner(text: AddAppText.timeToPlay(model.playTimeLeft(since: since)))
             }
             .padding(.top, 2)
             // The step's only button then: the focus goes there, not to Change… above.

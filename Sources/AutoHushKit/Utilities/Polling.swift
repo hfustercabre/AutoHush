@@ -49,6 +49,11 @@ package enum Polling {
         return value
     }
 
+    /// Runs the current run loop for `seconds` on `SteadyClock`, in place of
+    /// `run(until:)`, whose date a clock set back puts off (`pause`; R2-3 of
+    /// the 1.4.17 fixes' diff review).
+    package static func runLoop(for seconds: Double) { pause(seconds, runLoop: true) }
+
     /// With `runLoop`, it runs until `interval` has passed on `SteadyClock`:
     /// `run(until:)` runs until the wall clock reaches its date, which a
     /// clock set back puts off (P-1 of the 1.4.16 release's fixes). Each
