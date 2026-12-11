@@ -53,6 +53,19 @@ struct PressCheckTests {
         #expect(await player.pauseCallCount == 1)
     }
 
+    @Test("unless given a clock, the wait is SteadyClock's: with each read of it a minute later, one look ends each wait (F1 of the 1.4.16 review)")
+    func steadyClockByDefault() async {
+        let reads = Locked(0), shift = Locked<TimeInterval>(0)
+        let check = PressCheck(name: "Jukebox", press: { _ in }, state: {
+            reads.increment()
+            return .playing
+        }, sleep: { _ in })
+        await SteadyClock.$testShift.withValue({ shift.withLock { $0 += 60; return $0 } }) {
+            await #expect(throws: MusicPlayerError.playerCommandFailed(.pressIgnored)) { try await check.press(to: .paused) }
+        }
+        #expect(reads.value == 2) // on the wall clock, 31 looks a press
+    }
+
     @Test("the wait is the clock's: slow reads end it sooner than thirty reads would")
     func clock() async throws {
         let player = MockMusicPlayer(state: .playing)

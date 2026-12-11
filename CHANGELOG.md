@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- Changing the Mac’s time no longer cuts short AutoHush’s waits for a
+  player’s Now Playing panel, or miscounts output disconnects.
+
 ## [1.4.16] — 2026-12-10
 
 ### Fixed

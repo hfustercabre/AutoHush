@@ -29,12 +29,13 @@ struct MonitoringPipelineTests {
         /// `inputAt`: the user's latest input to the player, every start
         /// the user's while `nil`; `debounceScheduler`: the arbiter's waits
         /// (a pause taken over resumed, a refused press's hold), real ones
-        /// unless given.
+        /// unless given; `clock`: the pipeline's.
         init(player: any MusicPlayer, detectionMethod: DetectionMethod = .audioLevels,
              stopGrace: TimeInterval = TimingSettings.defaults.stopGrace, pausesOnOutputDisconnect: Bool = false,
              playerMute: @escaping @Sendable (String, @escaping @Sendable () -> Bool) -> (any PlayerMuting)? = {
                  ProcessPlayerMute(bundleID: $0, tapsAllowed: $1)
-             }, inputAt: Locked<Date?>? = nil, debounceScheduler: (any PlaybackArbiterDebounceScheduling)? = nil) {
+             }, inputAt: Locked<Date?>? = nil, debounceScheduler: (any PlaybackArbiterDebounceScheduling)? = nil,
+             clock: @escaping @Sendable () -> Date = SteadyClock.now) {
             var configuration = AppConfiguration.testTicksOnly
             configuration.sourceStopGrace = stopGrace
             configuration.pausesOnOutputDisconnect = pausesOnOutputDisconnect
@@ -53,10 +54,11 @@ struct MonitoringPipelineTests {
                 detectionMethod: detectionMethod,
                 learnedAssertions: [:],
                 readers: .standIns(processes: processes, levelMeter: meter, outputDisconnects: outputs, playerMute: playerMute,
-                                   playerInput: { _ in
+                                   playerInput: { _, _ in
                                        { since in inputAt.map { $0.value.map { $0 >= since } ?? false } ?? true }
                                    }),
                 debounceScheduler: debounceScheduler,
+                clock: clock,
                 onStatusUpdate: { updates.all.append($0) }
             )
         }
@@ -82,10 +84,11 @@ struct MonitoringPipelineTests {
         #expect(!setup.outputs.isWatching)
     }
 
-    @Test("with Pause on disconnect, paused, an app playing, the output going away: the player starts by itself as AutoHush's pause at once reads it, its report waiting behind that press, the user clicking in it only after that report: the report's time reaches the arbiter, so that start isn't taken for the click after it, and is paused for the app (N1 of the F2 fix's round 12)")
-    func reportWaitingBehindPressKeepsItsTime() async throws {
+    @Test("with Pause on disconnect, paused, an app playing, the output going away: the player starts by itself as AutoHush's pause at once reads it, its report waiting behind that press, the user clicking in it only after that report: the report's time reaches the arbiter, so that start isn't taken for the click after it, and is paused for the app (N1 of the F2 fix's round 12); the same on a pipeline's clock a day behind SteadyClock's: the report is timed on it too (R-4 of the 1.4.16 review)", arguments: [0, -86_400] as [TimeInterval])
+    func reportWaitingBehindPressKeepsItsTime(clockOffset: TimeInterval) async throws {
         let player = MockMusicPlayer(state: .paused), inputAt = Locked<Date?>(nil), answers = ManualSleep()
-        let setup = Setup(player: player, pausesOnOutputDisconnect: true, inputAt: inputAt)
+        let setup = Setup(player: player, pausesOnOutputDisconnect: true, inputAt: inputAt,
+                          clock: { SteadyClock.now().addingTimeInterval(clockOffset) })
         await setup.pipeline.start()
         await setup.otherAppPlays()
         await TestWait.until { setup.updates.activeSources.last?.map(\.id) == ["org.example.viewer"] }
@@ -99,13 +102,30 @@ struct MonitoringPipelineTests {
         await TestWait.until { answers.sleeping == 1 }
         await player.userSets(.playing) // it starts: its report queued behind the press
         try await Task.sleep(for: .milliseconds(300))
-        inputAt.value = SteadyClock.now() // the user's click, after that report, on the pipeline's clock
+        inputAt.value = SteadyClock.now().addingTimeInterval(clockOffset) // the user's click, after that report, on the pipeline's clock
         try await Task.sleep(for: .milliseconds(300))
         answers.step()
         await TestWait.until { await player.pauseCallCount == 1 }
         await setup.pipeline.settled()
         #expect(await setup.pipeline.arbiter.pausedByUs)
         setup.pipeline.stop()
+    }
+
+    @Test("its clock is the arbiter's, the audio monitor's and the player's input's (R-4 of the 1.4.16 review)")
+    func oneClock() async {
+        let clock = ManualClock(start: Date(timeIntervalSinceReferenceDate: 1_000)), inputClock = Locked<Date?>(nil)
+        let pipeline = MonitoringPipeline(
+            player: MockMusicPlayer(state: .paused), configuration: .testTicksOnly, autoPauseEnabled: true, ignoredSourceIDs: [],
+            detectionMethod: .audioLevels, learnedAssertions: [:],
+            readers: .standIns(playerInput: { _, clock in
+                inputClock.value = clock()
+                return { _ in true }
+            }),
+            clock: { clock.now }, onStatusUpdate: { _ in })
+        #expect(await pipeline.arbiter.clock() == clock.now)
+        #expect(pipeline.monitor.clock() == clock.now)
+        #expect(inputClock.value == clock.now)
+        pipeline.stop()
     }
 
     @Test("once started, another app playing pauses the player, and the menu and Diagnostics hear of it; ignored, the music comes back")

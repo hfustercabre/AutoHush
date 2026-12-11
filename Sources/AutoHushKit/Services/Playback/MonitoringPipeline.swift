@@ -88,8 +88,8 @@ package final class MonitoringPipeline {
         let playerMute: @Sendable (String, @escaping @Sendable () -> Bool) -> (any PlayerMuting)?
         /// For the player with this bundle ID: whether the user pressed a
         /// key or clicked in it, while it was already in front, after a
-        /// moment (media keys don't count).
-        let playerInput: @Sendable (String) -> @Sendable (Date) -> Bool
+        /// moment (media keys don't count), timed on the pipeline's clock.
+        let playerInput: @Sendable (String, @escaping @Sendable () -> Date) -> @Sendable (Date) -> Bool
 
         package init(
             processes: any AudioProcessSnapshotProviding = HALAudioProcessSnapshotProvider(),
@@ -100,8 +100,9 @@ package final class MonitoringPipeline {
             playerMute: @escaping @Sendable (String, @escaping @Sendable () -> Bool) -> (any PlayerMuting)? = {
                 ProcessPlayerMute(bundleID: $0, tapsAllowed: $1)
             },
-            playerInput: @escaping @Sendable (String) -> @Sendable (Date) -> Bool = { bundleID in
-                let input = PlayerInput(bundleID: bundleID, clock: SteadyClock.now)
+            playerInput: @escaping @Sendable (String, @escaping @Sendable () -> Date) -> @Sendable (Date) -> Bool = {
+                bundleID, clock in
+                let input = PlayerInput(bundleID: bundleID, clock: clock)
                 return { input.since($0) }
             }
         ) {
@@ -124,7 +125,10 @@ package final class MonitoringPipeline {
     /// pause pressed as the output went away is pressed by one of them at a
     /// time (R5 of the 1.4.12 fixes' review). `debounceScheduler`: the
     /// arbiter's waits before a deferred decision, real ones unless given
-    /// (tests end them themselves: B-1 of 12-08).
+    /// (tests end them themselves: B-1 of 12-08). `clock`: the times of the
+    /// arbiter and of what hands it times (the monitor, the player's input,
+    /// its reports), one that never steps back unless a test's (R20-3; one
+    /// for all, so a test can tell each takes it: R-4 of the 1.4.16 review).
     package init(
         player: any MusicPlayer,
         hostedApp: @escaping @Sendable (pid_t) -> AudioSource? = { _ in nil },
@@ -138,6 +142,7 @@ package final class MonitoringPipeline {
         outputGonePresses: OutputGonePresses = OutputGonePresses(),
         readers: Readers = Readers(),
         debounceScheduler: (any PlaybackArbiterDebounceScheduling)? = nil,
+        clock: @escaping @Sendable () -> Date = SteadyClock.now,
         onStatusUpdate: @escaping @MainActor (MonitoringStatusUpdate) -> Void
     ) {
         let (statusStream, statusUpdates) = AsyncStream.makeStream(of: StatusEvent.self)
@@ -152,9 +157,7 @@ package final class MonitoringPipeline {
             player: player,
             configuration: configuration,
             debounceScheduler: debounceScheduler ?? TaskSleepDebounceScheduler(),
-            // Times that never step back, for the arbiter and what hands it
-            // times (the monitor, the player's input, its reports): R20-3.
-            clock: SteadyClock.now,
+            clock: clock,
             uptime: Uptime.now,
             autoPauseEnabled: autoPauseEnabled,
             resumesHeld: resumesHeld,
@@ -166,7 +169,7 @@ package final class MonitoringPipeline {
             hearsPlayer: { since in await monitorLink.monitor?.playerHearing(since: since) ?? .unknown },
             quietAppPlaysAgain: { await monitorLink.monitor?.listenToQuietApps() ?? false },
             appsNotMeasuredYet: { await monitorLink.monitor?.appsNotMeasuredYet() ?? [] },
-            inputToPlayer: readers.playerInput(player.bundleID),
+            inputToPlayer: readers.playerInput(player.bundleID, clock),
             playerMute: readers.playerMute(player.bundleID) { tapsAllowed.withLock { $0 } },
             tapsAllowed: { tapsAllowed.withLock { $0 } },
             outputGonePresses: outputGonePresses
@@ -184,7 +187,7 @@ package final class MonitoringPipeline {
             onAssertionsLearned: { statusUpdates.yield(.update(.learnedAssertions($0, $1))) },
             detectionMethod: detectionMethod,
             audioLevelsNeeded: false, // until the arbiter knows the player's state
-            clock: SteadyClock.now,
+            clock: clock,
             uptime: Uptime.now,
             onActiveSourcesChange: { statusUpdates.yield(.update(.activeSources($0))) },
             onDetectionModeChange: { statusUpdates.yield(.update(.detection($0))) }
@@ -196,7 +199,7 @@ package final class MonitoringPipeline {
         self.playerReports = playerReports
         self.playerObserver = player.makeStateObserver { [weak monitor] state in
             playerReports.withLock { $0 += 1 }
-            arbiterCommands.yield(.playerState(state, at: SteadyClock.now()))
+            arbiterCommands.yield(.playerState(state, at: clock()))
             monitor?.setPlayerPlaying(state == .playing)
         }
         self.arbiter = arbiter

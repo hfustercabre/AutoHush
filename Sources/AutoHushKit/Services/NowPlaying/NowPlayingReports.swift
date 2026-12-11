@@ -82,8 +82,10 @@ package final class NowPlayingReports: @unchecked Sendable {
     /// Until when the log rests after its short runs (`shortRunsRest`).
     private var restsUntil = Date.distantPast
     private let shortRunsRest: TimeInterval
-    /// What the short runs and the rest are timed by: the time now (tests
-    /// stand in).
+    /// What the short runs, the rest and the idle time are timed by
+    /// (`SteadyClock`: a change of the Mac's time doesn't stretch or end
+    /// them, C-2 of the 1.4.16 review; tests stand in). The reports' own
+    /// times stay the wall clock's, as the log's.
     private let clock: @Sendable () -> Date
     private var ready = false
     private var starting = false
@@ -116,7 +118,7 @@ package final class NowPlayingReports: @unchecked Sendable {
                  shortRunsRest: TimeInterval = NowPlayingReports.shortRunsRest,
                  readPast: @escaping @Sendable (Date) -> [pid_t: Client]? = NowPlayingReports.readPast(since:),
                  processRuns: @escaping @Sendable (pid_t) -> Bool = NowPlayingReports.stillRuns,
-                 clock: @escaping @Sendable () -> Date = { Date() }) {
+                 clock: @escaping @Sendable () -> Date = SteadyClock.now) {
         self.lookBack = lookBack
         self.shortRunsRest = shortRunsRest
         self.clock = clock
@@ -155,10 +157,10 @@ package final class NowPlayingReports: @unchecked Sendable {
     /// come and go), whose process still runs: a crashed app's last report
     /// doesn't outlive it. `nil` when it reported none, while the log is
     /// first read (it's followed from then on), or when the log can't be read.
-    package func latest(of bundleID: String, now: Date = Date()) -> Client? {
+    package func latest(of bundleID: String) -> Client? {
         guard isAvailable else { return nil }
         let ready = lock.withLock { () -> Bool in
-            lastAsked = now
+            lastAsked = clock()
             return self.ready
         }
         guard ready else {
@@ -271,7 +273,7 @@ package final class NowPlayingReports: @unchecked Sendable {
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + idle / 2, repeating: idle / 2)
         timer.setEventHandler { [weak self] in
-            guard let self, lock.withLock({ Date().timeIntervalSince(lastAsked) > idle }) else { return }
+            guard let self, lock.withLock({ clock().timeIntervalSince(lastAsked) > idle }) else { return }
             stop()
         }
         let old = lock.withLock { () -> any DispatchSourceTimer? in

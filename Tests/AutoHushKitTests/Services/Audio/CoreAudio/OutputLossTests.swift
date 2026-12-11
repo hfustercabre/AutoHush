@@ -51,4 +51,11 @@ struct OutputLossTests {
     func sameDisconnectWindow(elapsed: TimeInterval, same: Bool) {
         #expect(CoreAudioOutputDisconnectWatcher.isSameDisconnect(elapsed) == same)
     }
+
+    @Test("a disconnect is told once: its other sign within 2 s isn't told again, a sign later is another (G-1 of the 1.4.16 release's fixes)")
+    func toldOnce() {
+        var told = DisconnectsTold()
+        let news = [0, 1.5, 3, 4].map { told.isNew(at: start + $0) }
+        #expect(news == [true, false, true, false])
+    }
 }

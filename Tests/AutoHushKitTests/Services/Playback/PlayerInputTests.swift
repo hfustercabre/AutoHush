@@ -60,7 +60,7 @@ struct PlayerInputTests {
         let input = PlayerInput(bundleID: "org.example.viewer", secondsSince: { _ in 0 },
                                 frontmost: { playerInFront ? "org.example.viewer" : "com.apple.Safari" },
                                 activations: NotificationCenter(), clicks: noClicks)
-        #expect(input.since(Date().addingTimeInterval(-1)) == playerInFront)
+        #expect(input.since(SteadyClock.now().addingTimeInterval(-1)) == playerInFront)
     }
 
     @Test("the player coming forward counts from then, as macOS says so; another app coming forward ends it")
@@ -68,7 +68,7 @@ struct PlayerInputTests {
         let player = "com.example.jukebox"
         let center = NotificationCenter()
         let input = PlayerInput(bundleID: player, secondsSince: { _ in 0 }, frontmost: { nil }, activations: center, clicks: noClicks)
-        let before = Date().addingTimeInterval(-1)
+        let before = SteadyClock.now().addingTimeInterval(-1)
         #expect(!input.since(before))
         center.post(name: NSWorkspace.didActivateApplicationNotification, object: nil,
                     userInfo: [NSWorkspace.applicationUserInfoKey: FakeRunningApplication(bundleID: player)])
@@ -104,6 +104,18 @@ struct PlayerInputTests {
         #expect(!input.since(front.addingTimeInterval(14.5)))
     }
 
+    @Test("unless given a clock, the player coming forward and the input are timed on SteadyClock's, the arbiter's (F3 of the 1.4.16 review)")
+    func steadyClockByDefault() {
+        let player = "com.example.jukebox", center = NotificationCenter(), clicks = noClicks
+        SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            let input = PlayerInput(bundleID: player, secondsSince: { _ in 0 }, frontmost: { nil }, activations: center,
+                                    clicks: clicks)
+            center.post(name: NSWorkspace.didActivateApplicationNotification, object: nil,
+                        userInfo: [NSWorkspace.applicationUserInfoKey: FakeRunningApplication(bundleID: player)])
+            #expect(input.since(SteadyClock.now().addingTimeInterval(-10)))
+        }
+    }
+
     /// Clicks in no player's window.
     private var noClicks: PlayerWindowClicks { PlayerWindowClicks(memory: PlayerInput.spanMemory) { _ in false } }
 
@@ -112,14 +124,14 @@ struct PlayerInputTests {
         let clicks = PlayerWindowClicks(memory: PlayerInput.spanMemory) { $0 == 42 }
         let input = PlayerInput(bundleID: "com.example.menubarplayer", secondsSince: { _ in .infinity }, frontmost: { "com.apple.finder" },
                                 activations: NotificationCenter(), clicks: clicks)
-        let before = Date().addingTimeInterval(-1)
+        let before = SteadyClock.now().addingTimeInterval(-1)
         let windows = [PlayerWindowClicksTests.window(CGRect(x: 1100, y: 0, width: 24, height: 24), owner: 42, layer: 25),
                        PlayerWindowClicksTests.window(CGRect(x: 1200, y: 100, width: 300, height: 300), owner: 42),
                        PlayerWindowClicksTests.window(CGRect(x: 0, y: 0, width: 1600, height: 1000), owner: 99)]
         clicks.take(at: CGPoint(x: 300, y: 300), windows: windows, date: Date()) // another app's window
         #expect(!input.since(before))
         // Its ordinary window: the click brings it forward, and it may play its trailer again.
-        clicks.take(at: CGPoint(x: 1300, y: 200), windows: windows, date: Date())
+        clicks.take(at: CGPoint(x: 1300, y: 200), windows: windows, date: SteadyClock.now())
         #expect(!input.since(before))
         clicks.take(at: CGPoint(x: 1110, y: 10), windows: windows, date: Date()) // the player's menu bar icon
         #expect(input.since(before))

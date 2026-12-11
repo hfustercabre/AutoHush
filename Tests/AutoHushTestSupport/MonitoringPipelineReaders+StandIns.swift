@@ -17,7 +17,7 @@ extension MonitoringPipeline.Readers {
         playerMute: @escaping @Sendable (String, @escaping @Sendable () -> Bool) -> (any PlayerMuting)? = {
             ProcessPlayerMute(bundleID: $0, tapsAllowed: $1)
         },
-        playerInput: @escaping @Sendable (String) -> @Sendable (Date) -> Bool = { _ in { _ in true } }
+        playerInput: @escaping @Sendable (String, @escaping @Sendable () -> Date) -> @Sendable (Date) -> Bool = { _, _ in { _ in true } }
     ) -> Self {
         Self(processes: processes, levelMeter: levelMeter, audioCapturePermission: MockAudioCapturePermission(.granted),
              powerAssertions: powerAssertions, outputDisconnects: outputDisconnects, playerMute: playerMute,

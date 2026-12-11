@@ -279,6 +279,29 @@ struct NowPlayingReportsTests {
         withExtendedLifetime(scratch) {}
     }
 
+    @Test("its idle time is its clock's: followed while that clock stands still, then stopped once it passes the idle limit (G-1 of the 1.4.16 release's fixes)")
+    func idleOnItsClock() async throws {
+        let scratch = TemporaryFolder("NowPlayingReportsTests")
+        let file = scratch.appending(path: "pid").path
+        // From when nothing has been asked yet: idle for none of it until it moves.
+        let clock = ManualClock(start: .distantPast)
+        let reports = NowPlayingReports(idleLimit: 0.2, streamCommand: ["/bin/sh", "-c", #"echo $$ > "$1"; exec sleep 60"#, "sh", file],
+                                        isAdministrator: true, readPast: { _ in [:] }, clock: { clock.now })
+        defer { reports.stop() }
+        #expect(reports.follow(since: Date()))
+        _ = reports.latest(of: "com.example.app")
+        func pid() -> pid_t? {
+            (try? String(contentsOfFile: file, encoding: .utf8)).flatMap { pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+        }
+        await TestWait.until { pid() != nil }
+        let stream = try #require(pid())
+        try await Task.sleep(for: .milliseconds(600)) // the idle timer's looks, every 0.1 s, real time
+        #expect(NowPlayingReports.stillRuns(stream))
+        clock.advance(by: 1)
+        await TestWait.until { !NowPlayingReports.stillRuns(stream) }
+        withExtendedLifetime(scratch) {}
+    }
+
     @Test("a stream that keeps ending by itself soon after it starts is followed again a few times, then rests, then is followed again")
     func shortRuns() async {
         let reads = Locked(0), clock = ManualClock()

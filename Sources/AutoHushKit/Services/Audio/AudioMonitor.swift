@@ -217,7 +217,7 @@ final class AudioMonitor: @unchecked Sendable {
         detectionMethod: DetectionMethod = .audioLevels,
         audioLevelsNeeded: Bool = true,
         audioLevelsReleaseDelay: TimeInterval = 2,
-        clock: @escaping @Sendable () -> Date = { Date() },
+        clock: @escaping @Sendable () -> Date = SteadyClock.now,
         uptime: (@Sendable () -> TimeInterval)? = nil,
         onActiveSourcesChange: @escaping @Sendable ([AudioSource]) -> Void = { _ in },
         onDetectionModeChange: @escaping @Sendable (DetectionMode) -> Void = { _ in }

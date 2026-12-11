@@ -40,7 +40,7 @@ package final class PlayerInput: NSObject, Sendable {
                  frontmost: () -> String? = { NSWorkspace.shared.frontmostApplication?.bundleIdentifier },
                  activations: NotificationCenter = NSWorkspace.shared.notificationCenter,
                  clicks: PlayerWindowClicks? = nil,
-                 clock: @escaping @Sendable () -> Date = { Date() }) {
+                 clock: @escaping @Sendable () -> Date = SteadyClock.now) {
         self.bundleID = bundleID
         self.secondsSince = secondsSince
         self.clock = clock

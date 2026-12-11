@@ -23,13 +23,19 @@ package protocol OutputDisconnectWatching: AnyObject, Sendable {
 /// `@unchecked Sendable`: its state is only read and changed on `queue`,
 /// where every listener runs; `start` and `stop` hop onto it.
 package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, OutputDevices, @unchecked Sendable {
-    package init() {}
+    /// `clock`: what the signs are timed by (`SteadyClock`: a change of the
+    /// Mac's time doesn't split or merge disconnects; C-2 of the 1.4.16 review).
+    package init(clock: @escaping @Sendable () -> Date = SteadyClock.now) {
+        self.clock = clock
+    }
 
     /// Signs closer together than this are one disconnect.
     static let sameDisconnect: TimeInterval = 2
     /// `elapsed` since an earlier sign is within `sameDisconnect` of it,
-    /// either way: a wall clock set back (a time sync) doesn't stretch the
-    /// window until it catches up (F3 of the race fixes' review).
+    /// either way: a clock set back doesn't stretch the window until it
+    /// catches up (F3 of the race fixes' review). Only a test's: the
+    /// signs' times are `SteadyClock`'s, as the arbiter's (C-2 of the 1.4.16
+    /// review).
     static func isSameDisconnect(_ elapsed: TimeInterval) -> Bool { abs(elapsed) < sameDisconnect }
 
     private let queue = DispatchQueue(label: "com.autohush.AutoHush.output-disconnects")
@@ -39,7 +45,8 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
     /// (`nil` for one without a jack to tell).
     private var output: AudioObjectID?
     private var jackConnected: Bool?
-    private var lastDisconnect: Date?
+    private let clock: @Sendable () -> Date
+    private var told = DisconnectsTold()
     /// The output in use and the one just left (`check`).
     private var loss = OutputLoss()
     private var systemListener: AudioObjectPropertyListenerBlock?
@@ -85,7 +92,7 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
     private func check() {
         guard onDisconnect != nil else { return }
         let current = defaultOutput()
-        if let reason = loss.update(output: output, current: current, devices: Self.devices(), now: Date()) {
+        if let reason = loss.update(output: output, current: current, devices: Self.devices(), now: clock()) {
             disconnected(because: reason)
         }
         if current != output { follow(current) }
@@ -116,9 +123,7 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
     }
 
     private func disconnected(because reason: String) {
-        let now = Date()
-        if let lastDisconnect, Self.isSameDisconnect(now.timeIntervalSince(lastDisconnect)) { return }
-        lastDisconnect = now
+        guard told.isNew(at: clock()) else { return }
         logger.info("[outputs] the output in use went away: \(reason, privacy: .public)")
         onDisconnect?()
     }
@@ -130,6 +135,20 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
     private static func jackIsConnected(_ device: AudioObjectID) -> Bool {
         CoreAudioProperty.value(kAudioDevicePropertyJackIsConnected, of: device, scope: kAudioDevicePropertyScopeOutput,
                                 initial: UInt32(0)) == 1
+    }
+}
+
+/// The disconnects told: a sign within `sameDisconnect` of the last one
+/// told is that one (two signs of one disconnect, as the jack and the
+/// devices both tell it).
+struct DisconnectsTold {
+    private var last: Date?
+
+    /// Whether a sign at `now` is a new disconnect, then noted as told.
+    mutating func isNew(at now: Date) -> Bool {
+        if let last, CoreAudioOutputDisconnectWatcher.isSameDisconnect(now.timeIntervalSince(last)) { return false }
+        last = now
+        return true
     }
 }
 

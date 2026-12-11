@@ -231,7 +231,7 @@ extension PlaybackArbiterTests {
             guard waitingForAnotherPress else { return }
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
-                return (Date(), 0, nil)
+                return (SteadyClock.now(), 0, nil)
             }
         }
         if waitingForAnotherPress { await TestWait.until { await presses.asked == 1 } }
@@ -285,7 +285,7 @@ extension PlaybackArbiterTests {
             await TestWait.until { readAsked.value }
         }
         await arbiter.handleOutputDisconnected()
-        let heard = Date()
+        let heard = SteadyClock.now()
         await steps.letGo(15)
         await arbiter.waitForResume() // the press has ended
         await readHeld.open()
@@ -428,7 +428,7 @@ extension PlaybackArbiterTests {
         #expect(await arbiter.pausedAsOutputWentAt != nil) // unchecked: still AutoHush's
         for _ in scheduler.scheduledDelays { await scheduler.completeNext() }
         await TestWait.until { await arbiter.pausedAsOutputWentAt == nil }
-        let heard = Date()
+        let heard = SteadyClock.now()
         await pausedElsewhere(player, arbiter) // the app pauses it as it starts
         await arbiter.sourceChanged("org.example.viewer", playing: true, heardSince: heard)
         #expect(await arbiter.pausedByUs)
@@ -457,7 +457,7 @@ extension PlaybackArbiterTests {
         let other = Task { // the other monitoring's press, held
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
-                return (Date(), 0, nil)
+                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -560,7 +560,7 @@ extension PlaybackArbiterTests {
         let arbiter = await pausedWhileViewerPlays(player, inputAt: inputAt, published: published)
         await player.setBeforeStateAnswer { // the press's read
             await player.setBeforeStateAnswer(nil)
-            inputAt.value = Date() // their click
+            inputAt.value = SteadyClock.now() // their click
             await player.overrideState(.playing) // the user starts it
             await player.setUnansweredStateQueries(1) // its report's read isn't answered
             await arbiter.handlePlayerStateChange(.playing)
@@ -585,7 +585,7 @@ extension PlaybackArbiterTests {
         let other = Task { // the other monitoring's press, held
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
-                return (Date(), 0, nil)
+                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -625,7 +625,7 @@ extension PlaybackArbiterTests {
         let other = Task { // the other monitoring's press, held
             _ = await presses.press(player.bundleID) {
                 await gate.wait()
-                return (Date(), 0, nil)
+                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -692,7 +692,7 @@ extension PlaybackArbiterTests {
             await presses.press(player.bundleID) {
                 await gate.wait()
                 await player.overrideState(.paused)
-                return (Date(), 0, nil)
+                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == 1 }

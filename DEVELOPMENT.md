@@ -292,7 +292,8 @@ Sources/
                          every so often), LateState (a state read set once its reader exists: a toggle's),
                          Uptime (seconds a wall-clock step doesn't move: waits and spans) and SteadyClock (the
                          same as a `Date`: the playback pipeline's times, the arbiter's, the monitor's and the
-                         player's input, and press checks' waits); PrivateAPI/ (TCC, ProcessResponsibility,
+                         player's input, press checks' waits, Polling's, the Now Playing reports' rest and idle
+                         time, and the output disconnects' window); PrivateAPI/ (TCC, ProcessResponsibility,
                          AccessibilityWindows, NowPlayingApp, Desktops: undocumented macOS functions, resolved at
                          runtime with fallbacks, through PrivateSymbol; check them, and those listed under
                          Where things go, after every major macOS release)

@@ -393,7 +393,7 @@ actor PlaybackArbiter: PlaybackArbiting {
         configuration: AppConfiguration,
         debounceScheduler: any PlaybackArbiterDebounceScheduling = TaskSleepDebounceScheduler(),
         fadeSleep: @escaping VolumeFader.Sleep = { try? await Task.sleep(for: .seconds($0)) },
-        clock: @escaping @Sendable () -> Date = { Date() },
+        clock: @escaping @Sendable () -> Date = SteadyClock.now,
         uptime: (@Sendable () -> TimeInterval)? = nil,
         autoPauseEnabled: Bool = true,
         resumesHeld: Bool = false,

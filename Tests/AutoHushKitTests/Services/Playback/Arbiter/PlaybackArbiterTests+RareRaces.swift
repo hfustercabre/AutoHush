@@ -172,7 +172,7 @@ extension PlaybackArbiterTests {
         await arbiter.handlePlayerStateChange(.paused)
         await player.setBeforeStateAnswer { // the pause's read: the user plays it meanwhile
             await player.setBeforeStateAnswer(nil)
-            if userInput { input.value = Date() }
+            if userInput { input.value = SteadyClock.now() }
             await player.setState(.playing)
         }
         await arbiter.sourceChanged("org.example.viewer", playing: true)
