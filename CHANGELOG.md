@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- On macOS 15, the Logs window no longer sometimes opens above its newest
+  entry.
+
 ## [1.4.17] — 2026-12-11
 
 ### Fixed
