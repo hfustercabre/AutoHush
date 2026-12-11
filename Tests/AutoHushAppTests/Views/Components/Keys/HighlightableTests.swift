@@ -52,9 +52,11 @@ struct HighlightableTests {
         self.scroll(scroll, toBottom: true)
         await TestWait.until { keyboard.controls[top.key] == nil } // out of sight: gone
         self.scroll(scroll, toBottom: false)
-        await TestWait.until { keyboard.controls[top.key] != nil } // back
-        for _ in 0..<10 { await Task.yield() }
-        #expect(keyboard.controls[top.key]?.frame == top.value)
+        // Back where it was: a slow runner may take a while (10 yields
+        // weren't enough on macOS 15's CI, 2026-12-11).
+        await TestWait.until(otherwise: { "\(String(describing: keyboard.controls[top.key]?.frame))" }) {
+            keyboard.controls[top.key]?.frame == top.value
+        }
         #expect(!keyboard.controls.values.contains { $0.frame == .zero })
     }
 }
