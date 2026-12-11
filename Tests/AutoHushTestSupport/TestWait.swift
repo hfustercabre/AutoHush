@@ -7,9 +7,9 @@ import Testing
 /// what usually takes milliseconds. The main actor is the busiest: the
 /// whole quick suite keeps it at work for about ten seconds, and a wait for
 /// main-actor work queues behind the rest (2026-10-19: 10 s was too short).
-/// `AUTOHUSH_TEST_WAIT` (seconds) makes it longer: CI's runner, several
-/// times slower than the VMs, sets 90 (2026-10-21: waits of 30 s ran out
-/// there).
+/// `AUTOHUSH_TEST_WAIT` (seconds) makes it longer: CI's runners, several
+/// times slower than the VMs, set 90 (2026-10-21: waits of 30 s ran out
+/// there), 180 on macOS 15 and 26 (2026-12-11: 90 s ran out there).
 package enum TestWait {
     package static let limit: Duration = .seconds(seconds)
 

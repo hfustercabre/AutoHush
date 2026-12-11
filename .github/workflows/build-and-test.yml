@@ -147,9 +147,11 @@ jobs:
           name: older-macos-kit
           path: ${{ runner.temp }}
       - name: Test
-        # As on the Xcode 27 runner: without the slow tests, waits of 90 s.
+        # Without the slow tests, as on the Xcode 27 runner, but waits of
+        # 180 s: these runners can run the app's tests 3 times slower than
+        # usual (2026-12-11: 39 s one day, 131 s the next, the same code).
         env:
           AUTOHUSH_QUICK_TESTS: "1"
-          AUTOHUSH_TEST_WAIT: "90"
+          AUTOHUSH_TEST_WAIT: "180"
           OLDER_MACOS_KIT_KEY: ${{ secrets.OLDER_MACOS_KIT_KEY }}
         run: bash .github/scripts/older-macos-tests.sh run "$RUNNER_TEMP/older-macos-kit.enc"
