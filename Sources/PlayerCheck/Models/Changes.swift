@@ -25,8 +25,8 @@ final class Changes: Sendable {
         var pid: pid_t = 0
         /// The stop (or the end) took the switches (`takeSwitchesOn`).
         var closed = false
-        /// Switches being set now (`setOn`, `whileSetting`): a stop waits
-        /// for them (`waitForSets`).
+        /// Switches being set now (`setOnResult`, `whileSetting`): a stop
+        /// waits for them (`waitForSets`).
         var setting = 0
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -47,7 +47,7 @@ final class Changes: Sendable {
     }
     /// The switches this tool turned on, no longer noted: to put them back;
     /// those that said they didn't take too, after them (`State.refused`).
-    /// None is turned on after (`setOn`): nothing would turn it off.
+    /// None is turned on after (`setOnResult`): nothing would turn it off.
     func takeSwitchesOn() -> [String] {
         state.withLock { state in
             defer { state.switches = []; state.refused = []; state.closed = true }
@@ -78,34 +78,23 @@ final class Changes: Sendable {
     /// before it's set, so a stop on another thread meanwhile puts it back
     /// (K4b-2 of 11-27); no longer noted when it wasn't taken. One that was
     /// (or may have been) on before (`wasOn`), or noted already, is noted as
-    /// `noteSetOn` notes it, once taken. Whether it took. After the stop
-    /// took the switches, one that would be this tool's isn't set at all, as
-    /// nothing would turn it off before the tool ends (K4b-2 of the
-    /// 2026-12-02 check: the main thread went on setting them while a stop
-    /// on another thread waited up to 10 s); one found on still is: on is
-    /// how the tool leaves it, as it found it. A stop that takes the switches while
-    /// `set` runs may put one back before it lands: this tool's (not
-    /// `wasOn`) is put back again with `off`, the stop's own way, once set,
-    /// and isn't on (R6 of the 2026-12-02 fixes' review); the stop waits for
-    /// that (`waitForSets`) before the tool ends (C-3 of 1.4.9's review).
-    /// One of this tool's refused is put back all the same (`State.refused`),
-    /// unless its state before couldn't be read (`unknownBefore`): it may be
-    /// VoiceOver's, on, so it's noted only once taken, and a stop meanwhile
-    /// or a refusal leaves it as found (X-2 of 1.4.11's security review, X2-1
-    /// of its diff review); one refused earlier, read off then, stays put
-    /// back. Taken, it's this tool's.
-    func setOn(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false,
-               by set: () -> Bool, off: () -> Void) -> Bool {
-        setOnResult(attribute, wasOn: wasOn, unknownBefore: unknownBefore, by: set, off: off) == .taken
-    }
-    /// What a set on came to (`setOnResult`).
-    enum SetResult: Equatable, Sendable {
-        case taken, refused
-        /// Not set, or put back once set: the stop took the switches. Not a
-        /// refusal, so `turnOn` doesn't say it wasn't taken.
-        case stopped
-    }
-    /// `setOn`, telling a refusal apart from a set the stop prevented or put back.
+    /// `noteSetOn` notes it, once taken. After the stop took the switches,
+    /// one that would be this tool's isn't set at all, as nothing would turn
+    /// it off before the tool ends (K4b-2 of the 2026-12-02 check: the main
+    /// thread went on setting them while a stop on another thread waited up
+    /// to 10 s); one found on still is: on is how the tool leaves it, as it
+    /// found it. A stop that takes the switches while `set` runs may put one
+    /// back before it lands: this tool's (not `wasOn`) is put back again with
+    /// `off`, the stop's own way, once set, and isn't on (R6 of the
+    /// 2026-12-02 fixes' review); the stop waits for that (`waitForSets`)
+    /// before the tool ends (C-3 of 1.4.9's review). One of this tool's
+    /// refused is put back all the same (`State.refused`), unless its state
+    /// before couldn't be read (`unknownBefore`): it may be VoiceOver's, on,
+    /// so it's noted only once taken, and a stop meanwhile or a refusal
+    /// leaves it as found (X-2 of 1.4.11's security review, X2-1 of its diff
+    /// review); one refused earlier, read off then, stays put back. Taken,
+    /// it's this tool's. What it came to: a refusal told apart from a set the
+    /// stop prevented or put back (`SetResult`).
     func setOnResult(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false,
                      by set: () -> Bool, off: () -> Void) -> SetResult {
         let noted: (ours: Bool, refusedBefore: Bool)? = state.withLock { state in
@@ -144,10 +133,18 @@ final class Changes: Sendable {
         }
         return taken ? .taken : .refused
     }
-    /// Waits, for `timeout` at most, until no set is under way (`setOn`,
-    /// `whileSetting`), so a switch that lands after the stop took the
-    /// switches is put back as it was before the tool ends; whether none was
-    /// left. Called by the stop after it took them: no new set begins then.
+    /// What a set on came to (`setOnResult`).
+    enum SetResult: Equatable, Sendable {
+        case taken, refused
+        /// Not set, or put back once set: the stop took the switches. Not a
+        /// refusal, so `turnOn` doesn't say it wasn't taken.
+        case stopped
+    }
+    /// Waits, for `timeout` at most, until no set is under way
+    /// (`setOnResult`, `whileSetting`), so a switch that lands after the stop
+    /// took the switches is put back as it was before the tool ends; whether
+    /// none was left. Called by the stop after it took them: no new set
+    /// begins then.
     @discardableResult
     func waitForSets(timeout: TimeInterval, every pause: TimeInterval = 0.01) -> Bool {
         Polling.wait(seconds: timeout, every: pause) { state.withLock { $0.setting == 0 } }

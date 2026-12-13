@@ -27,10 +27,9 @@ extension PlaybackArbiterTests {
                                        pauses: Bool = false) async -> Task<Void, Never> {
         let asked = await presses.asked
         let other = Task {
-            _ = await presses.press(player.bundleID) {
+            await presses.run(player.bundleID) {
                 await gate.wait()
                 if pauses { await player.overrideState(.paused) }
-                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -66,8 +65,8 @@ extension PlaybackArbiterTests {
         #expect(await player.state == .paused)
     }
 
-    @Test("a page heard while it says it's paused (an ad), muted by its own mute as an app starts, the output going away as that mute is made while another monitoring presses it so: its press, finding it paused, presses nothing, and that pause, held meanwhile, is the user's, told it's forgotten, never resumed on the next output (RB-1 of the F2 fix's round 10)")
-    func pauseHeldWhilePressWaitsKeptAsOutputWent() async {
+    @Test("a page heard while it says it's paused (an ad), muted by its own mute as an app starts, the output going away as that mute is made while another monitoring presses it so: that mute isn't held on top of the press under way (R-2 of 1.4.13's review), the page told its pause is forgotten; its press, finding it paused, presses nothing; the user's, never resumed on the next output (RB-1 of the F2 fix's round 10)")
+    func pageMuteWhilePressWaitsNotHeld() async {
         let player = MockMusicPlayer(state: .paused), presses = OutputGonePresses(), gate = Gate()
         await player.setPlaysAnyway(true)
         let muting = MockMutingMusicPlayer(player)
@@ -81,17 +80,41 @@ extension PlaybackArbiterTests {
             await TestWait.until { await presses.asked == asked + 1 } // its press waits its turn
         }
         await arbiter.sourceChanged("org.example.viewer", playing: true)
-        #expect(await arbiter.pausedByUs) // its own mute, held
+        await arbiter.waitForPause()
+        #expect(await !arbiter.pausedByUs) // its own mute, not held on top
+        #expect(await player.commandLog.contains("forgetPause"))
         await gate.open()
         await other.value
         await handling.value?.value
         await arbiter.waitUntilIdle()
         #expect(await player.pauseCallCount == 0)
         #expect(await !arbiter.pausedByUs) // the user's
-        #expect(await player.commandLog.contains("forgetPause"))
         await arbiter.sourceChanged("org.example.viewer", playing: false)
         await arbiter.waitUntilIdle()
         #expect(await player.playCallCount == 0)
+    }
+
+    @Test("a page playing, an app starting, AutoHush's pause reading it as the output goes away, its pause at once taking during that read, the page heard anyway (its ignored press muting it): that mute isn't held as AutoHush's pause on top, the page is told its pause is forgotten, never resumed on the next output once the app stops (R-2 of 1.4.13's review)")
+    func pageMuteAfterPressAtOnceNotHeld() async {
+        let player = MockMusicPlayer(state: .playing)
+        await player.setVolumeLevel(60)
+        let muting = MockMutingMusicPlayer(player)
+        let arbiter = raceArbiter(muting)
+        await player.setBeforeStateAnswer { // the app's pause's read
+            await player.setBeforeStateAnswer(nil)
+            await arbiter.handleOutputDisconnected() // its pause at once, taking
+            await player.setPlaysAnyway(true) // heard all the same: its press ignored, it mutes itself
+        }
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.waitForPause()
+        await arbiter.waitUntilIdle()
+        #expect(await player.pauseCallCount == 1) // the pause at once only
+        #expect(await player.muteIfPlayingAnywayCount == 1)
+        #expect(await !arbiter.pausedByUs) // not held on top: the user's
+        #expect(await player.commandLog.contains("forgetPause"))
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await arbiter.waitUntilIdle()
+        #expect(await player.playCallCount == 0) // never resumed on the next output
     }
 
     @Test("playing, the output going away while another monitoring presses the same player so, an app starting as this one's press waits its turn, that press then refused: the music playing on over the app is paused as at its start, not left playing with nothing said (RB-2 of the F2 fix's round 10), even after a click in the player since the app started: that's an app's pause, not a start judged by the user's input (#4 of round 11)",
@@ -217,6 +240,43 @@ extension PlaybackArbiterTests {
         await arbiter.waitForPause()
         #expect(await player.pauseCallCount == pauses)
         #expect(await arbiter.pause.leftToUser)
+    }
+
+    @Test("a start heard twice, 4 s apart, while AutoHush's pause at once as the output went away waits its turn, the user's click just after the first, that press refused, the output going away again as its end reads the player, that press refused too: the start is still judged by the span it was heard over, not from that read, the user's, left playing (R-3 of 1.4.13's review)")
+    func startSpanKeptAcrossSecondPausing() async {
+        let player = MockMusicPlayer(state: .playing), clock = ManualClock(), inputAt = Locked<Date?>(nil)
+        let presses = OutputGonePresses(), gate = Gate(), secondGate = Gate()
+        let (arbiter, other, pressing) = await startedWhilePressWaits(player, clock: clock, inputAt: inputAt,
+                                                                      presses: presses, gate: gate)
+        clock.advance(by: 1)
+        await arbiter.handlePlayerHeard() // noted, left to that press
+        inputAt.value = clock.now.addingTimeInterval(0.5) // the user's click, just after
+        clock.advance(by: 4)
+        await arbiter.handlePlayerHeard() // noted again: the span from the first
+        await player.setFailPause(StubError.failed) // both presses refused
+        let reads = Locked(0), secondOther = Locked<Task<Void, Never>?>(nil), second = Locked<Task<Void, Never>?>(nil)
+        await player.setBeforeStateAnswer {
+            reads.value += 1
+            guard reads.value == 2 else { return } // that press's end reading the player
+            await player.setBeforeStateAnswer(nil)
+            let asked = await presses.asked
+            secondOther.value = Task { await presses.run(player.bundleID) { await secondGate.wait() } }
+            await TestWait.until { await presses.asked == asked + 1 }
+            second.value = Task { await arbiter.handleOutputDisconnected() } // the output goes away again
+            await TestWait.until { await presses.asked == asked + 2 } // its press waits its turn
+            clock.advance(by: 1)
+        }
+        await gate.open()
+        await other.value
+        await pressing.value
+        await secondGate.open()
+        await secondOther.value?.value
+        await second.value?.value
+        await arbiter.waitForPause()
+        await arbiter.waitUntilIdle()
+        #expect(reads.value == 2)
+        #expect(await arbiter.pause.leftToUser)
+        #expect(await !arbiter.pausedByUs)
     }
 
     @Test("a start heard while AutoHush's pause at once as the output went away waits its turn (the user's click just before it), then another app starting, that press then refused: the music playing on is paused for that new app, as at its start, not left to the user for the click before it (N3 of the F2 fix's round 12)")
@@ -571,38 +631,63 @@ extension PlaybackArbiterTests {
             await TestWait.until { await presses.asked == asked + 1 } // its press waits its turn
         }
         await arbiter.sourceChanged("org.example.viewer", playing: true)
-        #expect(await arbiter.pausedByUs) // its own mute, held
+        await arbiter.waitForPause()
+        #expect(await !arbiter.pausedByUs) // its own mute, not held on top (R-2 of 1.4.13's review)
         return (arbiter, player, other, handling)
     }
 
-    @Test("a page muted by its own mute as an app starts, paused for a call, the output going away as that mute is made while another monitoring presses it so: its press finds it paused, and that pause, kept as the output went, is no call's any more (RB-1 of the F2 fix's round 10)")
-    func pauseHeldWhilePressWaitsForgetsCall() async {
+    @Test("a page muted by its own mute as an app starts, the output going away as that mute is made while another monitoring presses it so, a call then starting: that mute isn't held (R-2 of 1.4.13's review), so no call is kept in it, before or after that press (RB-1 of the F2 fix's round 10)")
+    func pageMuteWhilePressWaitsKeepsNoCall() async {
         let gate = Gate()
-        let (arbiter, _, other, handling) = await pageMutedWhilePressWaits(scheduler: ManualDebounceScheduler(), gate: gate)
+        let (arbiter, player, other, handling) = await pageMutedWhilePressWaits(scheduler: ManualDebounceScheduler(), gate: gate)
         await arbiter.handleCallChange(sourceID: "org.example.viewer", inCall: true)
-        #expect(await arbiter.pause.call)
+        #expect(await !arbiter.pause.call)
         await gate.open()
         await other.value
         await handling.value?.value
         await arbiter.waitUntilIdle()
         #expect(await !arbiter.pausedByUs) // the user's
         #expect(await !arbiter.pause.call)
+        #expect(await player.commandLog.contains("forgetPause"))
     }
 
-    @Test("a page muted by its own mute as an app starts, the output going away as that mute is made while another monitoring presses it so, the app stopping as that press waits, its resume to try again (no answer): its press finds it paused, and that resume is called off, never pressing play (RB-1 of the F2 fix's round 10)")
+    @Test("a player saying it's paused while heard, an app playing, muted while quiet as the output goes away while another monitoring presses it so, the app stopping as that press waits, its resume to try again (no answer): its press finds it paused, and that resume is called off, never pressing play (RB-1 of the F2 fix's round 10; on a page's own mute until R-2 of 1.4.13's review, which no longer holds it then)")
     func pauseHeldWhilePressWaitsCallsOffResume() async {
-        let gate = Gate(), scheduler = ManualDebounceScheduler()
-        let (arbiter, player, other, handling) = await pageMutedWhilePressWaits(scheduler: scheduler, gate: gate)
+        let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakePlayerMute(), hearing = Hearing(.heard)
+        let scheduler = ManualDebounceScheduler(), presses = OutputGonePresses(), gate = Gate()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: scheduler,
+                                      clock: { clock.now }, hearsPlayer: { await hearing.answer(since: $0) },
+                                      inputToPlayer: { _ in false }, playerMute: mute, outputGonePresses: presses)
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.waitForPause()
+        let other = await otherMonitoringsPress(player, presses: presses, gate: gate)
+        let asked = await presses.asked
+        let done = Locked(false)
+        mute.whileMuting = { // the output goes away as it's muted
+            mute.whileMuting = nil
+            Task {
+                await arbiter.handleOutputDisconnected()
+                done.value = true
+            }
+            await TestWait.until { await presses.asked == asked + 1 } // its press waits its turn
+        }
+        clock.advance(by: PlaybackArbiter.silentRecheckInterval)
+        await scheduler.completeNext() // the look: heard, muted while quiet
+        await TestWait.until { await arbiter.pausedByUs }
         await player.setUnansweredStateQueries(1) // its resume's read: no answer
+        let looks = scheduler.scheduledDelays.count // the watch's looks wait as long as a try again
         await arbiter.sourceChanged("org.example.viewer", playing: false)
-        await TestWait.until { scheduler.scheduledDelays.contains(PlaybackArbiter.resumeRetryDelay) }
+        await TestWait.until { scheduler.scheduledDelays.dropFirst(looks).contains(PlaybackArbiter.resumeRetryDelay) }
         #expect(await arbiter.pendingResumeID != nil) // its resume waits to try again
+        await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed)) // its real pause refused
+        let made = scheduler.scheduledDelays.count
         await gate.open()
         await other.value
-        await handling.value?.value
+        guard await endHold(after: made, expecting: outputGoneHold, done: done, scheduler: scheduler) else { return }
         await arbiter.waitUntilIdle()
         #expect(await arbiter.pendingResumeID == nil) // called off
-        #expect(await !arbiter.pausedByUs)
         await scheduler.completeNext() // its try again's wait
         await arbiter.waitUntilIdle()
         #expect(await player.playCallCount == 0)

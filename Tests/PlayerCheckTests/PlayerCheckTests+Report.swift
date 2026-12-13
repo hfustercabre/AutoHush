@@ -15,6 +15,14 @@ extension PlayerCheckTests {
         #expect(switchBackLine(manualAccessibility, foundOn: false, stuck: true) == "(Couldn't set Electron's switch back to off.)")
     }
 
+    @Test("the switches a stop or an end couldn't set back make one line in the run's log, their names only; none, no line (X-3 of 1.4.10's review)")
+    func stuckSwitchesLogged() {
+        #expect(stuckSwitchesLine([]) == nil)
+        #expect(stuckSwitchesLine([manualAccessibility], foundOn: { _ in false }) == "(Couldn't set Electron's switch back to off.)")
+        #expect(stuckSwitchesLine([manualAccessibility, enhancedUserInterface], foundOn: { $0 == enhancedUserInterface })
+            == "(Couldn't set Electron's switch back to off.) (Couldn't set VoiceOver's switch back to on.)")
+    }
+
     @Test("with its windows closed, a way's one run is its line's, saying so, and the window states it wasn't tested in follow under it")
     func windowsClosedSummary() throws {
         let note = TestScope.windowStatesNote

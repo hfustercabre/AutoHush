@@ -229,9 +229,8 @@ extension PlaybackArbiterTests {
         let arbiter = await resumeHeldWithAutoPauseBackOn(player, steps: steps, presses: presses)
         let other = Task { // the other monitoring's press, held
             guard waitingForAnotherPress else { return }
-            _ = await presses.press(player.bundleID) {
+            await presses.run(player.bundleID) {
                 await gate.wait()
-                return (SteadyClock.now(), 0, nil)
             }
         }
         if waitingForAnotherPress { await TestWait.until { await presses.asked == 1 } }
@@ -455,9 +454,8 @@ extension PlaybackArbiterTests {
         await player.overrideState(.playing) // the user plays it, unreported
         let asked = await presses.asked
         let other = Task { // the other monitoring's press, held
-            _ = await presses.press(player.bundleID) {
+            await presses.run(player.bundleID) {
                 await gate.wait()
-                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -583,9 +581,8 @@ extension PlaybackArbiterTests {
         await arbiter.waitForPause()
         let pauses = await player.pauseCallCount, asked = await presses.asked
         let other = Task { // the other monitoring's press, held
-            _ = await presses.press(player.bundleID) {
+            await presses.run(player.bundleID) {
                 await gate.wait()
-                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -623,9 +620,8 @@ extension PlaybackArbiterTests {
         await arbiter.waitForPause()
         let pauses = await player.pauseCallCount, asked = await presses.asked
         let other = Task { // the other monitoring's press, held
-            _ = await presses.press(player.bundleID) {
+            await presses.run(player.bundleID) {
                 await gate.wait()
-                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == asked + 1 }
@@ -689,10 +685,9 @@ extension PlaybackArbiterTests {
                                       debounceScheduler: ManualDebounceScheduler(), fadeSleep: { _ in },
                                       outputGonePresses: presses)
         let other = Task { // the other monitoring's press, held
-            await presses.press(player.bundleID) {
+            await presses.run(player.bundleID) {
                 await gate.wait()
                 await player.overrideState(.paused)
-                return (SteadyClock.now(), 0, nil)
             }
         }
         await TestWait.until { await presses.asked == 1 }

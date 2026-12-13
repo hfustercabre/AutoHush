@@ -5,9 +5,10 @@ import PlayerCheckKit
 
 // MARK: - Play or pause (--play, --pause)
 
-/// Turns back off the switches this tool turned on, then exits.
+/// Turns back off the switches this tool turned on (one that didn't go
+/// logged: `logStuck`), then exits.
 @MainActor func finish(_ code: Int32) -> Never {
-    switchesBackOff()
+    logStuck(switchesBackOff())
     exit(code)
 }
 

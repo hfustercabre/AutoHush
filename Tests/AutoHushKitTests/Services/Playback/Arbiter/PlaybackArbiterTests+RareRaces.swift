@@ -74,7 +74,7 @@ extension PlaybackArbiterTests {
         #expect(await arbiter.pauseFailure != nil) // "Couldn't pause", with Try Again
     }
 
-    @Test("paused for an app, the player started again by itself, AntiDot mode turned on as its restart mute is made, the output going away during the real pause that mode then presses, which takes, the disconnect's own press refused: the pause is the user's, unmuted, never resumed on the next output once the app stops, the ending told and a player's own mute let go too (row 11 of the 1.4.12 races; its mutation run)",
+    @Test("paused for an app, the player started again by itself, AntiDot mode turned on as its restart mute is made, the output going away during the real pause that mode then presses, which takes, the disconnect's own press waiting for it to end (two toggles at once would play it on the next output: C-2 of 1.4.13's review), then refused: the pause is the user's, unmuted, never resumed on the next output once the app stops, the ending told and a player's own mute let go too (row 11 of the 1.4.12 races; its mutation run)",
           arguments: [false, true])
     func outputGoneDuringAntiDotPauseOfRestartMute(muting: Bool) async {
         let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
@@ -92,17 +92,26 @@ extension PlaybackArbiterTests {
             taps.value = false
             await arbiter.setTapsAllowed(false)
         }
+        let presses = arbiter.outputGonePresses
         await player.setBeforePause { // AntiDot mode's real pause, before it answers
-            await player.setBeforePause(nil)
-            await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed)) // the disconnect's own press
+            await player.setBeforePause { // the disconnect's own press, once that mode's has ended
+                await player.setBeforePause(nil)
+                await TestWait.until { mute.unmuteCount == 1 } // that mode's press answered: unmuted
+                await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
+            }
             made.value = scheduler.scheduledDelays.count
+            #expect(await presses.asked == 1) // in the player's turn (C-2 of 1.4.13's review)
             Task {
                 await arbiter.handleOutputDisconnected()
                 done.value = true
             }
-            // Refused: held through the sound's move to the next output.
-            await TestWait.until { done.value || scheduler.scheduledDelays.count > made.value }
-            await player.setFailPause(nil) // AntiDot mode's press takes
+            // The disconnect's press waits its turn, not pressed meanwhile.
+            await TestWait.until {
+                if await presses.asked == 2 { return true }
+                return await player.pauseCallCount > 2
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+            #expect(await player.pauseCallCount == 2) // the app's, AntiDot mode's
         }
         // Told as a check under way while a mute of its own is let go, so a
         // take-back or quit then reads it (C-3 of 1.4.13's review; here the
@@ -116,7 +125,8 @@ extension PlaybackArbiterTests {
         #expect(await player.uncoveredPauses == 1) // AntiDot mode's real pause
         #expect(toldWhileForgetting.value == (muting ? true : nil))
         #expect(holds.value.last == (await arbiter.pauseHold)) // its ending told over, the check or not
-        guard await endHold(after: made.value, expecting: outputGoneHold, done: done, scheduler: scheduler) else { return }
+        // Refused once that mode's press had ended the mute: nothing left to hold.
+        guard await endHold(after: made.value, expecting: nil, done: done, scheduler: scheduler) else { return }
         await arbiter.waitUntilIdle()
         #expect(await player.pauseCallCount == 3) // the app's, AntiDot mode's, the disconnect's (refused)
         #expect(mute.unmuteCount == 1)
@@ -128,6 +138,124 @@ extension PlaybackArbiterTests {
         await arbiter.waitUntilIdle()
         #expect(await player.state == .paused)
         #expect(await player.playCallCount == 0) // never resumed on the next output
+    }
+
+    @Test("paused for an app, the player started again by itself, AntiDot mode turned on as its restart mute is made while another monitoring presses the player as the output went away, the output going away here as that mode's real pause waits its turn, the disconnect's own press after it, refused or not: that mode's real pause is still pressed, by its backups at once, before it's unmuted (C-2 of 1.4.13's review, F1 of its fix's); the pause is the user's, never resumed on the next output once the app stops",
+          arguments: [false, true])
+    func antiDotPausePressedThoughDisconnectWaits(refused: Bool) async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), taps = Locked(true), gate = Gate(), done = Locked(false)
+        let unmutedAtItsPress = Locked<Int?>(nil)
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = await pausedForAnotherApp(player, clock: clock, mute: mute, published: published,
+                                                configuration: configuration, tapsAllowed: taps, scheduler: scheduler)
+        let presses = arbiter.outputGonePresses
+        await player.setState(.playing) // started again by itself
+        let other = Task { await presses.run(player.bundleID) { await gate.wait() } } // another monitoring's press
+        await TestWait.until { await presses.asked == 1 }
+        mute.whileMuting = {
+            mute.whileMuting = nil
+            taps.value = false // AntiDot mode turned on as its tap is made
+        }
+        clock.advance(by: PlaybackArbiter.restartWatchDelay)
+        await scheduler.completeNext() // the first look: heard, muted, then that mode's real pause asked for
+        await TestWait.until { await presses.asked == 2 } // it waits its turn
+        Task {
+            await arbiter.handleOutputDisconnected()
+            done.value = true
+        }
+        await TestWait.until { await presses.asked == 3 } // the disconnect's press waits after it
+        await player.setBeforePause { // that mode's real pause
+            unmutedAtItsPress.value = mute.unmuteCount
+            await player.setBeforePause { // the disconnect's press, answering once that mode has unmuted it
+                await player.setBeforePause(nil)
+                await TestWait.until { mute.unmuteCount == 1 }
+                if refused { await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed)) }
+            }
+        }
+        let made = scheduler.scheduledDelays.count
+        await gate.open()
+        await other.value
+        // Its mute ended by then: nothing held, refused or not.
+        guard await endHold(after: made, expecting: nil, done: done, scheduler: scheduler) else { return }
+        await arbiter.waitUntilIdle()
+        #expect(await player.uncoveredPauses == 1) // AntiDot mode's real pause, by its backups at once
+        #expect(unmutedAtItsPress.value == 0) // pressed before it's unmuted
+        #expect(await player.pauseCallCount == 3) // the app's, AntiDot mode's, the disconnect's
+        #expect(mute.unmuteCount == 1)
+        #expect(await !arbiter.pausedByUs) // the user's
+        #expect(await arbiter.pauseFailure == nil)
+        #expect(published.state == .musicIdle)
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await arbiter.waitUntilIdle()
+        #expect(await player.state == .paused)
+        #expect(await player.playCallCount == 0) // never resumed on the next output
+    }
+
+    @Test("paused for an app, the player started again by itself, AntiDot mode turned on as its restart mute is made while another monitoring presses the player as the output went away, the menu's Unmute as that mode's real pause waits its turn: that pause isn't pressed, the player playing on, the user's, not paused, unmuted once only (C-2 of 1.4.13's review: re-checked in its turn)")
+    func antiDotPauseNotPressedAfterUnmuteInItsTurn() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), taps = Locked(true), gate = Gate()
+        let arbiter = await pausedForAnotherApp(player, clock: clock, mute: mute, published: published,
+                                                tapsAllowed: taps, scheduler: scheduler)
+        let presses = arbiter.outputGonePresses
+        await player.setState(.playing) // started again by itself
+        let other = Task { await presses.run(player.bundleID) { await gate.wait() } } // another monitoring's press
+        await TestWait.until { await presses.asked == 1 }
+        mute.whileMuting = {
+            mute.whileMuting = nil
+            taps.value = false // AntiDot mode turned on as its tap is made
+        }
+        clock.advance(by: PlaybackArbiter.restartWatchDelay)
+        await scheduler.completeNext() // the first look: heard, muted, then that mode's real pause asked for
+        await TestWait.until { await presses.asked == 2 } // it waits its turn
+        await arbiter.unmuteInstead() // the menu's Unmute meanwhile
+        await TestWait.until { mute.unmuteCount == 1 }
+        await gate.open()
+        await other.value
+        await arbiter.waitUntilIdle()
+        #expect(await player.uncoveredPauses == 0) // not pressed in its turn
+        #expect(await player.pauseCallCount == 1) // the app's only
+        #expect(mute.unmuteCount == 1)
+        #expect(await !arbiter.pausedByUs) // the user's
+        #expect(await arbiter.playerState == .playing) // not taken as paused
+        #expect(published.state == .musicPlaying)
+        #expect(await player.state == .playing)
+    }
+
+    @Test("muted in place of the pause, AntiDot mode turned on while another monitoring presses the player as the output went away, the player found silent (it paused itself) as that mode's real pause waits its turn: that pause isn't pressed, but the mute kept in its pause is lifted all the same, no tap left in AntiDot mode; still AutoHush's pause, resumed with the apps (C-2 of 1.4.13's review: re-checked in its turn)")
+    func antiDotLiftsMuteKeptInPauseInItsTurn() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
+        let hearing = Hearing(.heard), scheduler = ManualDebounceScheduler(), taps = Locked(true), gate = Gate()
+        let arbiter = await pausedForAnotherApp(player, clock: clock, hearing: hearing, mute: mute, published: published,
+                                                tapsAllowed: taps, scheduler: scheduler)
+        await player.setState(.playing) // its pause didn't take
+        await firstLook(scheduler, arbiter, clock: clock) // heard: muted
+        #expect(mute.muteCount == 1)
+        let presses = arbiter.outputGonePresses
+        let other = Task { await presses.run(player.bundleID) { await gate.wait() } } // another monitoring's press
+        await TestWait.until { await presses.asked == 1 }
+        taps.value = false // AntiDot mode turned on
+        let antiDot = Task { await arbiter.setTapsAllowed(false) }
+        await TestWait.until { await presses.asked == 2 } // its real pause waits its turn
+        await player.setState(.paused) // it paused itself
+        hearing.now = .silent
+        clock.advance(by: PlaybackArbiter.silentRecheckInterval)
+        await scheduler.completeNext() // the look: silent, paused, the mute kept in its pause
+        await TestWait.until { await !arbiter.mutedInstead }
+        #expect(mute.unmuteCount == 0)
+        await gate.open()
+        await other.value
+        await antiDot.value
+        await arbiter.waitUntilIdle()
+        #expect(await player.uncoveredPauses == 0) // paused already: not pressed
+        #expect(await player.pauseCallCount == 1) // the app's only
+        #expect(mute.unmuteCount == 1) // no tap left in AntiDot mode
+        #expect(await arbiter.pausedByUs) // still AutoHush's pause
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await TestWait.until { await player.playCallCount == 1 } // resumed with the apps
+        #expect(mute.unmuteCount == 1)
     }
 
     @Test("a kept pause's real pause pressed slowly (Resume playback off), the menu's Unmute and then a new app's pause meanwhile, that old press then taking: the newer pause stands, AutoHush's, muted if refused, not ended by the old press (C2-REF-2)",

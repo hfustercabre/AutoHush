@@ -346,7 +346,7 @@ waited for any longer: it stops then, though a window being put back gets
 Either way the switches it turned on are set back
 (one turned on while it stops is turned off again, and one the app said it
 refused is set off all the same, unless the app didn’t answer whether it
-was on),
+was on; one that couldn’t be set back is named in its log),
 the app that was in front comes back, and a Now Playing shown for a press
 is hidden again.
 

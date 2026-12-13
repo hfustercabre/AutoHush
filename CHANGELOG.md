@@ -14,6 +14,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 - On macOS 14, the Logs window opens at its newest entry when long lines wrap.
 - A slow scroll up in the Logs window is no longer pulled back to the newest
   entry.
+- **Pause on disconnect** keeps the music paused in a few more rare
+  cases: AntiDot mode turned on as the output goes away, or a web app
+  muted for an ad just then; music you start yourself as the output goes
+  away twice in a row stays playing.
 
 ## [1.4.18] — 2026-12-11
 
