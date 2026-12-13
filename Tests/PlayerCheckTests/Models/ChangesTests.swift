@@ -308,6 +308,13 @@ private extension Changes {
     func setTaken(_ attribute: String, wasOn: Bool = false) {
         #expect(setOnResult(attribute, wasOn: wasOn, by: { true }, off: {}) == .taken)
     }
+
+    /// Whether a set on (`setOnResult`) was taken (S-4 of 1.4.13's review:
+    /// the tool itself asks only for the result).
+    func setOn(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false,
+               by set: () -> Bool, off: () -> Void) -> Bool {
+        setOnResult(attribute, wasOn: wasOn, unknownBefore: unknownBefore, by: set, off: off) == .taken
+    }
 }
 
 /// A `setOn` on another thread, held inside its set until `release`;

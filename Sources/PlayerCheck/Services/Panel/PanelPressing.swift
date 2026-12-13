@@ -15,11 +15,12 @@ import CheckedPlayers
 }
 
 /// Presses `row`'s Play/Pause in the open panel, taken as the one pressed
-/// (`notePanelRow`); whether it took.
+/// (`notePanelRow`), only Control Center's own, as AutoHush presses it
+/// (`AccessibilityNowPlayingPanel.pressOwnButton`); whether it took.
 @MainActor func pressRow(_ row: PanelRow, in rows: [ShownRow], why: String) -> Bool {
     guard let index = rows.firstIndex(where: { $0.row == row }) else { return false }
     notePanelRow(row, index, of: rows.count, why: why)
-    return AXUIElementPerformAction(rows[index].button, kAXPressAction as CFString) == .success
+    return AccessibilityNowPlayingPanel.pressOwnButton(rows[index].button)
 }
 
 /// Opens the panel, presses the Play/Pause of a row (the row shows Pause

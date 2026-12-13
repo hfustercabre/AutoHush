@@ -27,7 +27,7 @@ func setSwitch(_ attribute: String, _ on: Bool, pid: pid_t) -> Bool {
 /// 2026-12-02 fixes' review).
 func setSwitchOn(_ attribute: String, wasOn: Bool = false, unknownBefore: Bool = false, pid: pid_t) -> Changes.SetResult {
     changes.setOnResult(attribute, wasOn: wasOn, unknownBefore: unknownBefore, by: { setSwitch(attribute, true, pid: pid) },
-                        off: { _ = putSwitchBack(attribute, pid: pid) })
+                        off: { if !putSwitchBack(attribute, pid: pid) { logStuck([attribute]) } })
 }
 
 /// A switch this tool turned on, back as it was: off, or on for one it
@@ -43,6 +43,20 @@ func switchesBackOff() -> [String] {
     let pid = changes.appPID
     guard pid > 0 else { return [] }
     return changes.takeSwitchesOn().filter { !putSwitchBack($0, pid: pid) }
+}
+
+/// Logs the switches a stop or an end couldn't set back, in the run's log
+/// only: a switch left on in another app shows there too, not only at a
+/// check's normal end (`reportSwitchesBack`; X-3 of 1.4.10's review).
+func logStuck(_ stuck: [String]) {
+    if let line = stuckSwitchesLine(stuck) { log(line) }
+}
+
+/// One line for the switches that couldn't be set back as they were
+/// (`switchBackLine`), their names only; `nil` for none.
+func stuckSwitchesLine(_ stuck: [String], foundOn: (String) -> Bool = changes.wasFoundOn) -> String? {
+    guard !stuck.isEmpty else { return nil }
+    return stuck.map { switchBackLine($0, foundOn: foundOn($0), stuck: true) }.joined(separator: " ")
 }
 
 /// Brings an app forward through Launch Services, as `open` does (an app
@@ -71,9 +85,11 @@ func requestStop() -> Bool {
     guard stopState.request() else { return false }
     if stopState.setsDeadline() {
         DispatchQueue.global().asyncAfter(deadline: .now() + StopState.deadline) {
+            // Its end begun already: that end goes on, this one waits for it.
+            if stopState.isEnding { stopNow(CheckExitStatus.stop) }
             if stopState.isPuttingBack {
                 if !Polling.wait(seconds: StopState.putBackAllowance, every: 0.1, until: { !stopState.isPuttingBack }) {
-                    log("(the window wasn't put back within \(Int(StopState.putBackAllowance)) s more)")
+                    log("(putting back what the check changed didn't end within \(Int(StopState.putBackAllowance)) s more)")
                 }
             } else {
                 log("(the step under way didn't end within \(Int(StopState.deadline)) s of the stop)")
@@ -103,7 +119,7 @@ func stopNow(_ code: Int32) -> Never {
     // A window held by a drag let go first: it would follow the pointer
     // meanwhile.
     inputBlock.releaseDrag()
-    switchesBackOff()
+    logStuck(switchesBackOff())
     if !changes.waitForSets(timeout: switchSetTimeout) {
         log("(a switch being set didn't finish within \(Int(switchSetTimeout)) s of the switches put back)")
     }

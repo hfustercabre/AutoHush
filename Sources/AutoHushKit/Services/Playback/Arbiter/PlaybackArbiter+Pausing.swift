@@ -121,7 +121,7 @@ extension PlaybackArbiter {
         let wasIdle = [PlayerState.paused, .stopped, .notRunning].contains(playerState) // before the read
         let state = await livePlayerState()
         guard state == .playing else {
-            if await muteIfPlayingAnyway(saying: state) { return }
+            if await muteIfPlayingAnyway(saying: state, taken: taken) { return }
             if takeOverPauseOfStartingApp(state, checkedAt: checked) { return }
             if state != .notRunning, await mutesHeardWhileQuiet(state) { return }
             logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public) — not pausing")
@@ -253,8 +253,9 @@ extension PlaybackArbiter {
 
     /// A player that says it's paused or stopped while it plays here (a web
     /// app's ad, during which its button reads "Play") is muted instead, if it
-    /// can be: that's our pause, and resuming lifts the mute.
-    private func muteIfPlayingAnyway(saying state: PlayerState) async -> Bool {
+    /// can be: that's our pause, and resuming lifts the mute. `taken`: the
+    /// pauses as the output went away taken as this pause began.
+    private func muteIfPlayingAnyway(saying state: PlayerState, taken: Int) async -> Bool {
         // The player alone: `heldByMute` isn't set until `noteHeldByMute()` below.
         guard state == .paused || state == .stopped, let muting = player as? any MutingMusicPlayer,
               await muting.muteIfPlayingAnyway() else { return false }
@@ -278,11 +279,18 @@ extension PlaybackArbiter {
         // Not `releaseMute`, which would let an ad be heard while the pause
         // stays the user's. The Mac asleep meanwhile, it's told once awake,
         // as a pause forgotten in a sleep is (`tellForgottenPause`).
-        let outputGone = pause.outputGone
-        guard holdPause() else {
+        // Nor, as the output went away, while AutoHush pauses it so, or
+        // paused so since this pause began: its read may have crossed that
+        // press (a page's ignored press muting it), and held on top it would
+        // be resumed on the next output once the apps stop; still pausing
+        // so, that pausing's end checks it again (R-2 of 1.4.13's review).
+        let crossed = pausingAsOutputWent || pausesAsOutputWentTaken != taken
+        let outputGone = pause.outputGone || crossed
+        guard !crossed, holdPause() else {
             if outputGone, isAsleep || pause.slept {
                 forgotPauseInSleep = true
             } else if outputGone {
+                if pausingAsOutputWent { pauseLeftWhilePausing = true }
                 await muting.forgetPause()
             }
             return true

@@ -205,7 +205,7 @@ extension PlaybackArbiter {
             // the player playing meanwhile (a read again, a look) doesn't
             // end its mark (`pausingAsOutputWent`; R1 of D4's review).
             pressesAsOutputWent += 1
-            pressed = await outputGonePresses.press(player.bundleID) { [self] in await self.pressRealPauseAsOutputWent() }
+            pressed = await outputGonePresses.run(player.bundleID) { [self] in await self.pressRealPauseAsOutputWent() }
             await endPressAsOutputWent(took: pressed.refusal == nil)
         } else {
             let (at, up) = (clock(), uptime())

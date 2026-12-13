@@ -5,6 +5,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Pause on disconnect** keeps the music paused in a few more rare
+  cases: AntiDot mode turned on as the output goes away, or a web app
+  muted for an ad just then; music you start yourself as the output goes
+  away twice in a row stays playing.
+
 ## [1.4.18] — 2026-12-11
 
 ### Fixed

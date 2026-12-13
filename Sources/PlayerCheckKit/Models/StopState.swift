@@ -90,6 +90,9 @@ package final class StopState: Sendable {
             return true
         }
     }
+    /// The tool's end began (`beginEnding`): the `deadline` reached then
+    /// only waits for it, with nothing to say (C-5 of 1.4.13's review).
+    package var isEnding: Bool { state.withLock { $0.ending } }
     /// How long a second caller of the tool's end waits for the first to end
     /// it (`beginEnding`): longer than that end's own put back takes (the
     /// switches, a set under way 6 s, the app in front 10 s), so it ends

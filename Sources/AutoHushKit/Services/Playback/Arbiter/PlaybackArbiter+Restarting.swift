@@ -98,7 +98,7 @@ extension PlaybackArbiter {
     /// some time since it was taken as playing): the user's input judged
     /// for that span, not just now (RB-3, RA-3 of the F2 fix's round 10).
     func playerStartedDuringApps(startedWithin: ClosedRange<Date>? = nil, notBefore: Date? = nil) async {
-        guard mayPauseStartedPlayer, !leftToPauseAsOutputWent() else { return }
+        guard mayPauseStartedPlayer, !leftToPauseAsOutputWent(startedWithin: startedWithin) else { return }
         if userStartedIt(startedWithin: startedWithin, notBefore: notBefore) {
             pause.leaveToUser()
             readAgainWhilePausedAsOutputWent(since: startedWithin?.lowerBound) // taken as playing, maybe not read so (L1)
@@ -106,7 +106,7 @@ extension PlaybackArbiter {
             return
         }
         let notMeasured = await appsNotMeasuredYet()
-        guard mayPauseStartedPlayer, !leftToPauseAsOutputWent() else { return } // things may have changed meanwhile
+        guard mayPauseStartedPlayer, !leftToPauseAsOutputWent(startedWithin: startedWithin) else { return } // things may have changed meanwhile
         if activeSources.isSubset(of: notMeasured) {
             logger.info("[arbiter] \(self.player.name, privacy: .public) plays while apps not measured yet do — pausing if they’re heard")
             schedulePause(after: configuration.sourceStopGrace + Self.remeasureMargin)
@@ -157,9 +157,17 @@ extension PlaybackArbiter {
     /// play the music on the next output. Noted, so that pausing's end
     /// checks the player again when it didn't pause the music
     /// (`endPausingAsOutputWent`; RA-1, RB-1 of the F2 fix's round 10).
-    func leftToPauseAsOutputWent() -> Bool {
+    /// `startedWithin`: when it started, if known (a start an earlier such
+    /// pausing left noted): noted as that span, so the user's input is still
+    /// judged from its first report, not from now (R-3 of 1.4.13's review).
+    func leftToPauseAsOutputWent(startedWithin: ClosedRange<Date>? = nil) -> Bool {
         guard pausingAsOutputWent else { return false }
-        notePlayingWhilePausing()
+        if let startedWithin {
+            notePlayingWhilePausing(at: startedWithin.lowerBound)
+            notePlayingWhilePausing(at: startedWithin.upperBound)
+        } else {
+            notePlayingWhilePausing()
+        }
         return true
     }
 

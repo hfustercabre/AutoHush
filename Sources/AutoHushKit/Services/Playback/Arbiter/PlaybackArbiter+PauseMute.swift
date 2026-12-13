@@ -303,10 +303,27 @@ extension PlaybackArbiter {
     /// a mute standing for the pause is lifted at once, the player paused
     /// for real first, still AutoHush's pause (the user, 2026-10-25), or,
     /// a pause kept or the output gone during that press, the user's.
+    /// Pressed in the player's turn (`OutputGonePresses`): a disconnect's
+    /// real pause pressed meanwhile, both reading it playing, would toggle
+    /// it twice and play it on the next output (C-2 of 1.4.13's review).
     func setTapsAllowed(_ allowed: Bool) async {
         guard !allowed, !isShutDown, mute.kind != .off else { return }
         let disconnects = outputGoneWhileHeld, heldPause = pause.generation
-        let refused = mutedInstead ? await pauseForReal(uncovered: true) : nil
+        var refused: MusicPlayerError?
+        if mutedInstead {
+            let pressed = await outputGonePresses.run(player.bundleID) { [self] in
+                await self.pauseForAntiDot(heldPause: heldPause)
+            }
+            switch pressed {
+            case .failure(let error): refused = error
+            case .success: break
+            // Not pressed in its turn: kept in its pause once silent
+            // meanwhile, its mute is lifted below, as one not muted instead;
+            // its mute ended, or a newer pause's (lifted by that pause's own
+            // call), nothing of this one is left to lift.
+            case nil: guard mute.kind != .off, pause.generation == heldPause else { return }
+            }
+        }
         guard !isShutDown else { return }
         if let refused {
             // Refused: it plays on, heard once unmuted, its pause failed (the
@@ -329,9 +346,10 @@ extension PlaybackArbiter {
             publishPlaybackState()
             return
         }
-        // The output went away during its press (its mute made by a pause or
-        // a look, not by a command, which waits behind a disconnect): that
-        // disconnect's check keeps nothing once the mute is lifted, so this
+        // The output went away during its press, or as it waited its turn
+        // (its mute made by a pause or a look, not by a command, which waits
+        // behind a disconnect): that disconnect's check, its press before
+        // this one or after, keeps nothing once the mute is lifted, so this
         // pause, taken as the output went, is the user's, never resumed on
         // the next output, ended as `keepPaused` ends one (A4's way in
         // `muteInsteadOfPause`).
@@ -348,6 +366,19 @@ extension PlaybackArbiter {
         }
         // Still paused by AutoHush, as shown; the Muted note goes with the mute.
         logger.info("[arbiter] AntiDot mode: \(self.player.name, privacy: .public) paused, and no longer muted")
+    }
+
+    /// AntiDot mode's real pause (`setTapsAllowed`), in the player's turn:
+    /// pressed only while a mute still stands for that pause, so not once a
+    /// press before it took and that pause's end lifted the mute (C-2 of
+    /// 1.4.13's review); `nil` when it isn't. A disconnect meanwhile doesn't
+    /// keep it from being pressed: the player is paused for real, by its
+    /// backups at once, before the mute is lifted, whatever that
+    /// disconnect's press after it comes to (F1 of the C-2 fix's review).
+    private func pauseForAntiDot(heldPause: Int) async -> Result<Void, MusicPlayerError>? {
+        guard mutedInstead, pause.generation == heldPause else { return nil }
+        if let refused = await pauseForReal(uncovered: true) { return .failure(refused) }
+        return .success(())
     }
 
     /// Whether the player's pause is a mute of its own: an app added as
