@@ -35,7 +35,9 @@ file="${2:?the kit file}"
 # old bash a private temporary file removed at once; A-1 of the 1.4.14
 # review).
 key="$OLDER_MACOS_KIT_KEY"
+declare +x key # never exported, even if the environment had a `key` (A-1 of the 1.4.15 review)
 unset OLDER_MACOS_KIT_KEY
+# fd: reads only the secret's first line: keep it on one line, or the rest is ignored.
 cipher=(-aes-256-cbc -pbkdf2 -iter 200000 -pass fd:3)
 
 case "$mode" in
