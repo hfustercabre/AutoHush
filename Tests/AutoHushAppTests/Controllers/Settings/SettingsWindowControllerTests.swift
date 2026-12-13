@@ -30,6 +30,26 @@ final class SettingsWindowControllerTests {
 
     private func makeModel() -> SettingsModel { .forTests(actions: actions, updates: updates) }
 
+    /// A page's stops as a wait that timed out saw them: the rows (by short
+    /// id), each control (short id, with its name among `named`, the stops
+    /// before the search opened; Tab only or not, enabled, its actions,
+    /// where), the highlighted one, the search and the first responder: a
+    /// control left behind told from one that came again under a new id.
+    private static func headerState(_ page: KeyHighlight, named: [(UUID, String)], search: String?, window: NSWindow) -> String {
+        let short = { (id: UUID) in String(id.uuidString.prefix(4)) + (named.first { $0.0 == id }.map { "=\($0.1)" } ?? "") }
+        let controls = page.controls
+            .sorted { ($0.value.frame.minY, $0.value.frame.minX, $0.key.uuidString) < ($1.value.frame.minY, $1.value.frame.minX, $1.key.uuidString) }
+            .map { id, control in
+                let actions = [control.press.map { _ in "press" }, control.select.map { _ in "select" }, control.scroll.map { _ in "scroll" }]
+                    .compactMap(\.self).joined(separator: "+")
+                return "\(short(id)) \(control.tabOnly ? "tabOnly " : "")\(control.isEnabled ? "" : "dimmed ")"
+                    + "[\(actions.isEmpty ? "no action" : actions)] \(control.frame)"
+            }
+        return "rows \(page.rows.map { $0.map(short) }), controls [\(controls.joined(separator: "; "))], "
+            + "highlighted \(page.highlighted.map(short) ?? "nil"), "
+            + "search \(search.map { "\"\($0)\"" } ?? "nil"), first responder \(window.firstResponder.map { "\(type(of: $0))" } ?? "nil")"
+    }
+
     @Test("has a sidebar of pages in three groups beside the page, and opens on the one asked for, named in the title; centered the first time")
     func pages() throws {
         let sut = makeController() // never opened before
@@ -424,7 +444,10 @@ final class SettingsWindowControllerTests {
         #expect(key(36, [])) // Return opens the search
         #expect(model.appList.search != nil)
         // The search open: its ✕ in the magnifier's place, before Sort by.
-        await TestWait.until {
+        let named = zip(order, ["sortBy", "reverseOrder", "magnifier"]).map { ($0, $1) }
+        await TestWait.until(otherwise: {
+            Self.headerState(page, named: named, search: model.appList.search, window: window)
+        }) {
             page.controls.contains { $0.value.tabOnly && ![sut.toolbarKeys.back, sut.toolbarKeys.forward].contains($0.key) }
                 && page.rows.joined().count == 7 && page.rows.first?.count == 3
         }

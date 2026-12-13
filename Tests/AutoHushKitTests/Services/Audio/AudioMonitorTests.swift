@@ -265,4 +265,14 @@ struct AudioMonitorTests {
         ])
         monitor.stop()
     }
+
+    @Test("unless given a clock, it's timed on SteadyClock (F3 of the 1.4.16 review)")
+    func steadyClockByDefault() {
+        SteadyClock.$testShift.withValue({ 86_400 }) { // a day ahead of the wall clock
+            let arbiter = PlaybackArbiter(player: MockMusicPlayer(state: .paused), configuration: .testing)
+            let monitor = AudioMonitor(configuration: .testing, arbiter: arbiter,
+                                       snapshotProvider: MockAudioProcessSnapshotProvider(), levelMeter: nil)
+            #expect(abs(monitor.clock().timeIntervalSinceNow - 86_400) < 60)
+        }
+    }
 }

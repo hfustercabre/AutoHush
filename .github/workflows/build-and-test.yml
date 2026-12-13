@@ -57,6 +57,8 @@ jobs:
         env:
           OLDER_MACOS_KIT_KEY: ${{ secrets.OLDER_MACOS_KIT_KEY }}
         run: bash .github/scripts/older-macos-tests.sh make "$RUNNER_TEMP/older-macos-kit.enc"
+      # Kept a day: after that, re-run all jobs, not only the older-macos
+      # ones, which would find no kit to download.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: older-macos-kit
@@ -129,7 +131,8 @@ jobs:
   older-macos:
     # The same tests on every older major macOS a runner offers (14 is
     # retired: 14.4, AutoHush's minimum, runs in a local VM before a
-    # release). Built above: these runners have no Xcode 27.
+    # release). Built above: these runners have no Xcode 27. The kit is
+    # kept a day: after that, re-run all jobs, not only these.
     name: Test on macOS ${{ matrix.macos }}
     needs: build-and-test
     strategy:
@@ -155,3 +158,17 @@ jobs:
           AUTOHUSH_TEST_WAIT: "180"
           OLDER_MACOS_KIT_KEY: ${{ secrets.OLDER_MACOS_KIT_KEY }}
         run: bash .github/scripts/older-macos-tests.sh run "$RUNNER_TEMP/older-macos-kit.enc"
+      - name: Keep the crash reports
+        # As in build-and-test: a crash leaves only its signal in the log.
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/crash-reports"
+          cp ~/Library/Logs/DiagnosticReports/*.ips "$RUNNER_TEMP/crash-reports/" 2>/dev/null || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          # One name per job: two jobs can't upload the same one.
+          name: crash-reports-macos-${{ matrix.macos }}
+          path: ${{ runner.temp }}/crash-reports
+          if-no-files-found: ignore
+          retention-days: 14

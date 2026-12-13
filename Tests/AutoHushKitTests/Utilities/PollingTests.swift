@@ -69,4 +69,64 @@ struct PollingTests {
         RunLoop.current.perform { ran.value = true }
         #expect(Polling.wait(seconds: 2, every: 0.01, runLoop: true) { ran.value })
     }
+
+    @Test("with the run loop, a pause goes on after a source it handled, until its time is up: one run returns at the first source")
+    func runLoopPauseOutlastsASource() {
+        let handled = Locked(0)
+        var context = CFRunLoopSourceContext()
+        context.info = Unmanaged.passUnretained(handled).toOpaque()
+        context.perform = { info in
+            guard let info else { return }
+            Unmanaged<Locked<Int>>.fromOpaque(info).takeUnretainedValue().increment()
+        }
+        let source: CFRunLoopSource = CFRunLoopSourceCreate(nil, 0, &context)
+        let runLoop = RunLoop.current.getCFRunLoop()
+        CFRunLoopAddSource(runLoop, source, .defaultMode)
+        defer {
+            CFRunLoopRemoveSource(runLoop, source, .defaultMode)
+            CFRunLoopSourceInvalidate(source) // the thread's run loop left as it was, for the next test on it
+        }
+        CFRunLoopSourceSignal(source) // handled in the pause's first run
+        let start = Uptime.now()
+        withExtendedLifetime(handled) { Polling.runLoop(for: 0.2) }
+        #expect(handled.value == 1)
+        #expect(Uptime.now() - start >= 0.19)
+    }
+
+    @Test("its waits are timed on SteadyClock: with each read of it a minute later, a wait of seconds ends after its first look; a day ahead, a short wait still looks often (C-2 of the 1.4.16 review)")
+    func pollingOnIt() {
+        let shift = Locked<TimeInterval>(0)
+        var looks = 0
+        SteadyClock.$testShift.withValue({ shift.withLock { $0 += 60; return $0 } }) {
+            #expect(!Polling.wait(seconds: 5, every: 0.01) { looks += 1; return false })
+        }
+        #expect(looks == 1)
+        looks = 0
+        SteadyClock.$testShift.withValue({ 86_400 }) { // its deadline on the wall clock would end it at once
+            #expect(!Polling.wait(seconds: 1, every: 0.01) { looks += 1; return false }) // long enough under load
+        }
+        #expect(looks > 2)
+    }
+
+    @Test("its run of the run loop for a time is timed on SteadyClock: with each read of it a minute later, a second's run ends at once, though the run loop has a timer to wait for (R2-3 of the 1.4.17 fixes' diff review)")
+    func runLoopForOnIt() {
+        let timer = Timer(timeInterval: 60, repeats: false) { _ in }
+        RunLoop.current.add(timer, forMode: .default)
+        defer { timer.invalidate() }
+        let shift = Locked<TimeInterval>(0), start = Uptime.now()
+        SteadyClock.$testShift.withValue({ shift.withLock { $0 += 60; return $0 } }) { Polling.runLoop(for: 1) }
+        #expect(Uptime.now() - start < 0.5) // run(until:) on the wall clock: a second
+    }
+
+    @Test("its run-loop pauses are timed on SteadyClock too: with each read of it a minute later, a pause of a second ends at once, though the run loop has a timer to wait for (P-1 of the 1.4.16 release's fixes)")
+    func runLoopPauseOnIt() {
+        let timer = Timer(timeInterval: 60, repeats: false) { _ in }
+        RunLoop.current.add(timer, forMode: .default)
+        defer { timer.invalidate() }
+        let shift = Locked<TimeInterval>(0), start = Uptime.now()
+        SteadyClock.$testShift.withValue({ shift.withLock { $0 += 60; return $0 } }) {
+            _ = Polling.wait(seconds: 5, every: 1, runLoop: true, lookingFirst: false) { false }
+        }
+        #expect(Uptime.now() - start < 0.5) // run(until:) on the wall clock: a second
+    }
 }
