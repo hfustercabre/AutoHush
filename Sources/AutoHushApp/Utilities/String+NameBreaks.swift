@@ -44,10 +44,10 @@ extension String {
     /// that script's line height and line breaks (K3-1 of the 2026-12-08
     /// check). Only letters count: circled letters (Ⓜ) and Roman numerals
     /// (Ⅻ) are symbols and numbers; letterlike symbols (ℓ), fullwidth Latin
-    /// (Ａ) and mathematical letters (𝐀) are Latin's (diff review F5), as
-    /// are µ, superscript and subscript letters (ⁿ, ₐ) and Latin
-    /// Extended-F and -G; Cyrillic Extended-D's are Cyrillic's (C-3 of the
-    /// 1.4.14 review).
+    /// (Ａ) and mathematical letters (𝐀) are Latin's (the 2026-12-08 check's
+    /// fixes, diff review F5), as are µ, superscript and subscript letters
+    /// (ⁿ, ₐ) and Latin Extended-F and -G; Cyrillic Extended-D's are
+    /// Cyrillic's (C-3 of the 1.4.14 review).
     var hasOnlyLatinGreekOrCyrillicLetters: Bool {
         unicodeScalars.allSatisfy { scalar in
             !Self.letterCategories.contains(scalar.properties.generalCategory)

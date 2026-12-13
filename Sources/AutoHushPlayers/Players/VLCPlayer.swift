@@ -98,7 +98,7 @@ package actor VLCPlayer: PolledMusicPlayer {
 
     package func setVolume(_ volume: Int) async throws {
         let volume = min(max(volume, 0), 100)
-        let vlc = lastVolume?.volume == volume ? lastVolume!.vlc : Self.vlcVolume(from: volume)
+        let vlc = if let last = lastVolume, last.volume == volume { last.vlc } else { Self.vlcVolume(from: volume) }
         let pid = try channel.runningProcessIdentifier()
         _ = try await channel.send({
             ScriptablePlayer.makeSetPropertyEvent(Code.audioVolumeProperty, to: vlc, processIdentifier: $0)

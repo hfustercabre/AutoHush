@@ -32,9 +32,9 @@ struct SafariUITests {
     }
 
     @Test("a dialog that may still come is looked for (and cancelled) after a cancel, and after the timeout too, longer then, as Safari was slow already (K4-1 of the 2026-12-08 check)")
-    func lateDialogLook() {
-        #expect(SafariUI.lateDialogLook(timedOut: false) == SafariUI.lateDialogWait)
-        #expect(SafariUI.lateDialogLook(timedOut: true) > SafariUI.lateDialogLook(timedOut: false))
+    func lateDialogSpan() {
+        #expect(SafariUI.lateDialogSpan(timedOut: false) == SafariUI.lateDialogWait)
+        #expect(SafariUI.lateDialogSpan(timedOut: true) > SafariUI.lateDialogSpan(timedOut: false))
     }
 
     @Test("cancelled while the dialog is watched: cancelled once its Cancel was pressed; with no Cancel left to press, it had closed (Add may have been clicked), so a web app is looked for (K4a-1 of 11-27)",
@@ -56,7 +56,7 @@ struct SafariLateLookTests {
         #expect(SafariUI.isLatestAdd(second))
     }
 
-    @Test("the late look presses while its add is the latest; another add started during its wait ends it before another press, and a press under way is told it's no longer the latest (R-1 of the 1.4.14 review; diff review L1)")
+    @Test("the late look presses while its add is the latest; another add started during its wait ends it before another press, and a press under way is told it's no longer the latest (R-1 of the 1.4.14 review; L1 of the 1.4.14 fixes' diff review)")
     func lateLookLoop() async {
         let presses = Locked(0)
         let add = SafariUI.startAdd()

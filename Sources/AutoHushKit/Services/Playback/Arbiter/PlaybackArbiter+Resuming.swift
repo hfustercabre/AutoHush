@@ -158,9 +158,9 @@ extension PlaybackArbiter {
     /// sound could be judged, `outputMoveAllowance` and a silence window
     /// from the press: the sound's move to the next output reads as silence
     /// for about 1 s, which the watch's look would take as its pause
-    /// (C2-REF-1; R10-I1, the user's pick, 2026-12-05). One muted while it said it
-    /// doesn't play (`mute.whileQuiet`) reads as paused whatever it does,
-    /// so its pause gone through is judged by its sound from
+    /// (C2-REF-1; R10-I1, the user's pick, 2026-12-05). One muted while it
+    /// said it doesn't play (`mute.whileQuiet`) reads as paused whatever it
+    /// does, so its pause gone through is judged by its sound from
     /// `outputMoveAllowance` after the press, once it has had time to reach
     /// the next output: still heard, it's refused; silent, or not measured
     /// (no app playing beside it, AntiDot mode), it took, though never
@@ -171,12 +171,11 @@ extension PlaybackArbiter {
     /// stopping, a relaunch the watch couldn't mute again; during a refused
     /// press, nothing is held for it, R11-2) or another began while its
     /// sound was measured (`generation`), so there's nothing of this pause
-    /// left to keep; kept
-    /// for another reason, an output-gone press began during its press, and
-    /// that one's answer decides (F3 of round 5, R6-1). Commands (the user's
-    /// Unmute, AntiDot mode, the player's own reports) wait behind it
-    /// (`MonitoringPipeline`), and a pause kept for another reason isn't
-    /// begun during one (`resumeIfStillPending`).
+    /// left to keep; kept for another reason, an output-gone press began
+    /// during its press, and that one's answer decides (F3 of round 5,
+    /// R6-1). Commands (the user's Unmute, AntiDot mode, the player's own
+    /// reports) wait behind it (`MonitoringPipeline`), and a pause kept for
+    /// another reason isn't begun during one (`resumeIfStillPending`).
     private func realPauseRefused(mute generation: Int, outputGone: Bool) async -> Bool? {
         let judged = outputGone && mute.whileQuiet
         let begunBefore = outputGoneChecksBegun

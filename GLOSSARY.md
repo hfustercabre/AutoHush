@@ -97,11 +97,23 @@ follows from the user's settings: whether Auto-Pause is on now, the
 ignored apps, the timings, and the detection method (normal or AntiDot
 mode).
 
+**Pause state** (`PlaybackArbiter.PauseState`): where AutoHush's pause of
+the player stands: the pause being taken, the pause held (which one, when
+it took, a call in it), and whether the player was left to the user after
+one. It changes only through its methods, as the mute's state
+(`MuteState`) does.
+
 **Held pause** (`HeldPauses`): a pause AutoHush made on a player that the
 user then left for another. That player's monitoring runs on only to end
 the pause, as it would have with the settings the user sets meanwhile, and
 stops once the player has played again and faded back in, or the user
 takes it over.
+
+**Parked monitoring** (`HeldPauses.Parked`, `handOver`, `endParked`): a
+held pause's monitoring once its player is taken back (chosen again,
+checked again or its permission lost). It runs on, its resumes held, until
+the next start has taken the pause back, then stops, so a mute standing
+for the pause is never lifted in between. With no start, it stops too.
 
 **Hand-over** (`PauseHandover`): the pauses AutoHush holds as it quits,
 written down so that the AutoHush opened next (an update, a reopen) ends
@@ -112,6 +124,13 @@ its place, by its tap or by the player's own mute (a tap made while the
 player said it doesn't play is only lifted at the resume, never played);
 the mute kept after the apps stop; a call in it; its real pause pressed as
 the output went away, not answered yet.
+
+**Output-gone pause** (`handleOutputDisconnected`,
+`PauseHold.outputGone`): with Pause on disconnect and Auto-Pause on, the
+player paused at once, without a fade, as the output it plays through goes
+away. It's the user's from then on, so it stays paused. A player muted in
+its place has its real pause pressed, the mute held until that press is
+answered.
 
 **Take over, take back**: a monitoring that starts treats a pause as its
 own. It takes over a pause from the hand-over, and takes back a held pause
@@ -148,6 +167,12 @@ standing for its pause after a restart. It's lifted at the resume; once the
 player is paused under it, it's kept until the player plays again, so a
 restart by itself is never heard.
 
+**Page mute** (`pageMutesItself`, `isMutedForPause`): a web page muting
+its own app in place of a pause it refuses (its mute while an ad plays,
+its button saying paused). AutoHush's restart watch and its mute leave
+such a player to it. Not a Chromium web app's, nor one whose backup
+controls are in use.
+
 **Kept mute** (`MuteState.outlastsApps`, `keptMuteStands`): the mute in
 place of a pause that's kept rather than resumed (Resume playback off, Stay
 paused after calls, the output gone with Pause on disconnect) while the
@@ -164,6 +189,13 @@ for 10 seconds has its tap released, so it's quiet and no longer counts as
 playing. Every 30 seconds while the player plays, and once before each
 resume, AutoHush listens to the quiet apps it doesn't ignore for half a
 second, to hear whether one plays again.
+
+**Level the volume** (`SystemVolumeLeveler`, `ResumeLeveling`): at a
+resume, the Mac's volume lowered to match the apps the player was paused
+for when they were quieter, within the Volume Limits, and never raised
+again. One for the whole app, so it lowers once per pause of the music,
+whichever monitoring resumes. An output with no volume control is left
+alone.
 
 **Shortcuts action** (`SetAutoPauseIntent`, `TurnOffAutoPauseForIntent`,
 `GetAutoPauseIntent`): something the Shortcuts app can ask AutoHush to do

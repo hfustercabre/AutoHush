@@ -128,7 +128,6 @@ extension SafariUI {
         return otherTabs ? nil : .closeWindow
     }
 
-
     private enum TabClosing { case notInFront, withheld, unreadable, failed, closed }
 }
 
