@@ -5,6 +5,14 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- On macOS 14, the Logs window opens at its newest entry when long lines wrap.
+- A slow scroll up in the Logs window is no longer pulled back to the newest
+  entry.
+
 ## [1.4.18] — 2026-12-11
 
 ### Fixed

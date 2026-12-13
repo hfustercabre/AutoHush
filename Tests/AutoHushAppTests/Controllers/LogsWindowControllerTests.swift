@@ -284,4 +284,38 @@ final class LogsWindowControllerTests {
         await TestWait.until { abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
         #expect(abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1)
     }
+
+    /// `count` lines a second apart from `start`, of many lengths: the
+    /// longer wrap in the window, so rows measured late change the height.
+    private func wrappingLines(_ count: Int, from start: Date) -> [LogEntry] {
+        (0..<count).map {
+            LogEntry(date: start.addingTimeInterval(Double($0)), level: .notice, category: "PlayerSession",
+                     message: "Line \($0) " + String(repeating: "wraps in the window ", count: $0 % 9 * 3))
+        }
+    }
+
+    @Test("following new entries, the window opens at the newest entry when lines wrap (on macOS 14 it stayed well above it)")
+    func logsWindowOpensAtNewestWhenLinesWrap() async throws {
+        let log = LogsModelTests.FakeLog()
+        log.entries = wrappingLines(150, from: Date().addingTimeInterval(60))
+        let logs = LogsWindowController(model: LogsModel(source: log, launch: .distantPast), frameName: frameName)
+        defer { logs.close() }
+        logs.show()
+        await TestWait.until { logs.model.shown.count == 150 }
+        let window = try #require(logs.window)
+        let scroll = try #require(logsEntries(window))
+        await TestWait.until(otherwise: { "at \(scrolled(scroll).fromTop) of \(scrolled(scroll).end)" }) {
+            scrolled(scroll).end > 0 && abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1
+        }
+        // Still there once the rows are measured: the end unchanged for half
+        // a second (reached at once, it could still be pulled above it).
+        var end = scrolled(scroll).end
+        for _ in 0..<10 {
+            try await Task.sleep(for: .milliseconds(500))
+            if scrolled(scroll).end == end { break }
+            end = scrolled(scroll).end
+        }
+        #expect(abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1,
+                "at \(scrolled(scroll).fromTop) of \(scrolled(scroll).end)")
+    }
 }
