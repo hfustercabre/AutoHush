@@ -30,4 +30,20 @@ struct WindowKeyPressTests {
         #expect(try down(in: window).focus == .none)
         #expect(try down(in: window, fullKeyboardAccess: true).focus == .control)
     }
+
+    @Test("a field taking the keyboard lets go of the keys' highlight; text that can only be selected, only when a click put it there (C-7 of 1.4.13's review)")
+    func whatLetsGoOfTheHighlight() {
+        let field = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 20))
+        let selectable = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 20))
+        selectable.isEditable = false
+        #expect(WindowKeyPress.letsGoOfHighlight(field, during: nil))
+        #expect(WindowKeyPress.letsGoOfHighlight(field, during: .keyDown))
+        #expect(!WindowKeyPress.letsGoOfHighlight(selectable, during: nil))
+        #expect(!WindowKeyPress.letsGoOfHighlight(selectable, during: .keyDown))
+        for click in [NSEvent.EventType.leftMouseDown, .rightMouseDown, .otherMouseDown] {
+            #expect(WindowKeyPress.letsGoOfHighlight(selectable, during: click))
+        }
+        #expect(!WindowKeyPress.letsGoOfHighlight(NSView(), during: .leftMouseDown))
+        #expect(!WindowKeyPress.letsGoOfHighlight(nil, during: .leftMouseDown))
+    }
 }

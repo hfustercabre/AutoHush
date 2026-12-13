@@ -35,4 +35,16 @@ struct WindowKeyPress {
             : fullKeyboardAccess() && !(window.firstResponder is NSWindow) ? .control : .none
         isEscape = keyCode == Self.escapeKeyCode && flags.isDisjoint(with: [.command, .option, .control, .shift])
     }
+
+    /// Whether `responder` taking the keyboard lets go of the keys'
+    /// highlight: a field, where what's typed goes, or text that can only
+    /// be selected when a click (`event`) put the keyboard there. On macOS
+    /// 14 a click on such text (a value in Diagnostics or About) gives it
+    /// the field editor, and Space or Return would press a control the
+    /// user isn't looking at (C-7 of 1.4.13's review, probed 2026-12-12).
+    /// Taken without a click (VoiceOver), it leaves the highlight (K3b-6).
+    static func letsGoOfHighlight(_ responder: NSResponder?, during event: NSEvent.EventType?) -> Bool {
+        guard let text = responder as? NSText else { return false }
+        return text.isEditable || event.map { [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains($0) } == true
+    }
 }

@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- On macOS 14, clicking a value in Settings (Diagnostics, About) no longer
+  leaves a control lit that Space or Return would press.
+
 ## [1.4.18] — 2026-12-11
 
 ### Fixed

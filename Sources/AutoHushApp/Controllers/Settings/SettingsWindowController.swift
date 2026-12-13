@@ -38,6 +38,9 @@ final class SettingsWindowController: PlacedWindowController {
     let keys = SettingsKeys()
     /// macOS's keyboard navigation setting, read at each key (tests set it).
     var fullKeyboardAccess: @MainActor () -> Bool = { NSApp.isFullKeyboardAccessEnabled }
+    /// The kind of event AppKit is handling, read as the first responder
+    /// changes (a click; tests set it).
+    var currentEvent: @MainActor () -> NSEvent.EventType? = { NSApp.currentEvent?.type }
     /// The page's view, where its controls' frames are (`KeyHighlight.Control.frame`).
     private weak var pageView: NSView?
     /// Back and Forward as stops of the page's highlight (R2).
@@ -114,10 +117,12 @@ final class SettingsWindowController: PlacedWindowController {
         // click or a key) lets go of the keys' highlight, on either side: the
         // caret is where the keys are now, one focus at a time (the a11y
         // audit's live check, 2026-11-06: the sidebar row stayed outlined).
-        // Text that can only be selected (a value in Diagnostics) is no field (K3b-6).
-        responderWatch = window?.observe(\.firstResponder, options: [.new]) { [keys] window, _ in
+        // Text that can only be selected (a value in Diagnostics) lets go of
+        // it only when clicked (`WindowKeyPress.letsGoOfHighlight`).
+        responderWatch = window?.observe(\.firstResponder, options: [.new]) { [weak self, keys] window, _ in
             MainActor.assumeIsolated {
-                if (window.firstResponder as? NSText)?.isEditable == true, keys.isLit { keys.clear() }
+                let event = self?.currentEvent()
+                if keys.isLit, WindowKeyPress.letsGoOfHighlight(window.firstResponder, during: event) { keys.clear() }
             }
         }
         keys.dropFocus = { [weak window = self.window] in _ = window?.makeFirstResponder(nil) }

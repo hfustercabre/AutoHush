@@ -543,7 +543,7 @@ final class SettingsWindowControllerTests {
         #expect(!sut.keys.isLit)
     }
 
-    @Test("text that can only be selected (a value in Diagnostics) taking the keyboard is no field: the keys' highlight stays, and ↓ moves it on (K3b-6)")
+    @Test("text that can only be selected (a value in Diagnostics) taking the keyboard without a click is no field: the keys' highlight stays, and ↓ moves it on (K3b-6)")
     func selectableTextIsNoField() async throws {
         let sut = makeController()
         defer { sut.close() }
@@ -556,10 +556,28 @@ final class SettingsWindowControllerTests {
         text.isEditable = false
         try #require(window.contentView).addSubview(text)
         defer { text.removeFromSuperview() }
-        #expect(window.makeFirstResponder(text)) // a click on the value
+        #expect(window.makeFirstResponder(text)) // VoiceOver, say: no click
         #expect(sut.keys.page.highlighted == lit)
         #expect(sut.handleKey(125, flags: [], windowNumber: window.windowNumber)) // ↓: the keys', not the text's
         #expect(sut.keys.page.highlighted != nil && sut.keys.page.highlighted != lit)
+    }
+
+    @Test("a click on text that can only be selected lets go of the keys' highlight, so Space or Return presses nothing the user isn't looking at (C-7 of 1.4.13's review; on macOS 14 the click gives the text the field editor)")
+    func clickOnSelectableTextLetsGo() async throws {
+        let sut = makeController()
+        defer { sut.close() }
+        sut.show(page: .behavior)
+        let window = try #require(sut.window)
+        await TestWait.until { sut.keys.page.rows.count >= 2 }
+        #expect(sut.handleKey(125, flags: [], windowNumber: window.windowNumber)) // ↓: a control lit
+        #expect(sut.keys.isLit)
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 20))
+        text.isEditable = false
+        try #require(window.contentView).addSubview(text)
+        defer { text.removeFromSuperview() }
+        sut.currentEvent = { .leftMouseDown } // the click on the value
+        #expect(window.makeFirstResponder(text))
+        #expect(!sut.keys.isLit)
     }
 
     @Test("on Diagnostics, End reaches Show Logs… after every part, however far the form is scrolled (N3)")
