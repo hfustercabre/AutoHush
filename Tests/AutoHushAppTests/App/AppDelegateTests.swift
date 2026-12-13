@@ -101,7 +101,11 @@ struct AppDelegateTests {
         /// isolated to that actor beside the main actor (Swift 6.4).
         private nonisolated static func pass(_ gate: Gate) async { await gate.wait() }
 
+        /// The apps looked up, in turn.
+        var located: [String] = []
+
         func locate(_ bundleID: String) -> URL? {
+            located.append(bundleID)
             guard installed.contains(bundleID) else { return nil }
             let folder = bundleID == Players.second ? "/Applications/Players" : "/Applications"
             return URL(fileURLWithPath: "\(folder)/\(bundleID).app")

@@ -99,6 +99,16 @@ extension AppDelegateTests {
         #expect(alerts.calls.isEmpty)
     }
 
+    @MainActor
+    @Test("Add an App's Use looks up the players' apps once, the one just added among them, and chooses it")
+    func addedAppUsedLooksUpOnce() throws {
+        let (scratch, _, sut, _) = try addedAppsBench()
+        scratch.located.removeAll()
+        sut.useCheckedApp(Self.checked("com.example.added", "Added", menu: "Controls"), asksToReopen: false)
+        #expect(sut.player?.bundleID == "com.example.added")
+        #expect(scratch.located.filter { $0 == "com.example.added" }.count == 1)
+    }
+
     /// Added used, then checked again while chosen and used again, its menu
     /// now Playback (Reopen Added?: Cancel): the player it was, and is now.
     @MainActor

@@ -34,9 +34,9 @@ struct MainButton: View {
         .keyboardShortcut(cancels ? .cancelAction : takesReturn ? .defaultAction : nil)
         .fixedSize(horizontal: inStep, vertical: inStep)
         .padding(.top, inStep ? 2 : 0)
-        .onChange(of: isEnabled, initial: true) { tellWindowKeys() }
-        // Shown again (a kept window reopened), as `onDisappear` took it
-        // out: `initial` doesn't run again (K3-1 of 11-11).
+        .onChange(of: isEnabled) { tellWindowKeys() }
+        // Shown, and shown again (a kept window reopened), as `onDisappear`
+        // took it out (K3-1 of 11-11).
         .onAppear { tellWindowKeys() }
         .onDisappear { windowKeys?.mainButton(id, isEnabled: nil) }
     }

@@ -21,10 +21,10 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
     /// The top of its dB range: above 0 for an output with gain.
     package let highest: Float
     package var translatesToScalar: (@Sendable (Float) -> Float)? {
-        get { lock.withLock { _translates } }
-        set { lock.withLock { _translates = newValue } }
+        get { lock.withLock { _translatesToScalar } }
+        set { lock.withLock { _translatesToScalar = newValue } }
     }
-    private var _translates: (@Sendable (Float) -> Float)?
+    private var _translatesToScalar: (@Sendable (Float) -> Float)?
 
     package init(_ decibels: [AudioObjectPropertyElement: Float]?, lowest: Float = -60, highest: Float = 0) {
         self.lowest = lowest
@@ -118,14 +118,30 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
     }
 
     /// Whether it takes a volume set (`false`: refused, as a device can).
-    package var takesSets = true
+    package var takesSets: Bool {
+        get { lock.withLock { _takesSets } }
+        set { lock.withLock { _takesSets = newValue } }
+    }
+    private var _takesSets = true
     /// No translation between its volume and dB (a routing app's virtual
     /// device); its dB reading then, by its linear mapping, unless
     /// `decibelsSetTo` says what a dB set does to its volume.
-    package var translates = true
-    package var readsDecibels = true
+    package var translates: Bool {
+        get { lock.withLock { _translates } }
+        set { lock.withLock { _translates = newValue } }
+    }
+    private var _translates = true
+    package var readsDecibels: Bool {
+        get { lock.withLock { _readsDecibels } }
+        set { lock.withLock { _readsDecibels = newValue } }
+    }
+    private var _readsDecibels = true
     /// Whether it takes a volume set in dB (`false`: refused).
-    package var takesDecibelSets = true
+    package var takesDecibelSets: Bool {
+        get { lock.withLock { _takesDecibelSets } }
+        set { lock.withLock { _takesDecibelSets = newValue } }
+    }
+    private var _takesDecibelSets = true
     package var decibelsSetTo: (@Sendable (Float) -> Float)? {
         get { lock.withLock { _decibelsSetTo } }
         set { lock.withLock { _decibelsSetTo = newValue } }
@@ -159,7 +175,7 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
 
     private func store(_ scalars: [AudioObjectPropertyElement: Float]) -> Bool {
         lock.withLock {
-            guard takesSets else { return false }
+            guard _takesSets else { return false }
             // Only those given, as Core Audio sets them (S-3 of 1.4.5's review).
             _scalars = (_scalars ?? [:]).merging(scalars) { $1 }
             _sets.append(scalars)
@@ -168,7 +184,11 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
     }
 
     /// Replaces its dB reading (one outside its range, say).
-    package var decibelsReadAs: (@Sendable (Float) -> Float)?
+    package var decibelsReadAs: (@Sendable (Float) -> Float)? {
+        get { lock.withLock { _decibelsReadAs } }
+        set { lock.withLock { _decibelsReadAs = newValue } }
+    }
+    private var _decibelsReadAs: (@Sendable (Float) -> Float)?
 
     package func decibels(of element: AudioObjectPropertyElement, of device: AudioObjectID) -> Float? {
         guard device == 42, readsDecibels else { return nil }
@@ -185,12 +205,12 @@ package final class MockSystemVolume: SystemVolumeControlling, @unchecked Sendab
             return decibels.mapValues { map?($0) ?? 1 - $0 / lowest }
         }
         let late = lock.withLock { () -> Bool in
-            guard _landsAfterReads > 0, _scalars != nil, takesSets else { return false }
+            guard _landsAfterReads > 0, _scalars != nil, _takesSets else { return false }
             _lateSet = (scalars, _landsAfterReads)
             return true
         }
         let laterChannels = lock.withLock { () -> [AudioObjectPropertyElement: Float] in
-            guard !late, _scalars != nil, takesSets else { return [:] }
+            guard !late, _scalars != nil, _takesSets else { return [:] }
             let later = scalars.filter { _channelsLandAfterReads[$0.key] != nil }
             for (element, scalar) in later { _lateChannels[element] = (scalar, _channelsLandAfterReads[element] ?? 0) }
             return later

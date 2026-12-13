@@ -59,7 +59,7 @@ extension SafariUI {
             // Its menu item was pressed: a dialog that still comes soon after
             // is this one's, cancelled rather than left open unwatched (R4 of
             // 11-19's diff review).
-            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogLook(timedOut: false), add: add)
+            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogSpan(timedOut: false), add: add)
             logger.notice("Add to Dock cancelled before Safari’s dialog came\(cancelled ? "; it came then, and was cancelled" : "", privacy: .public)")
             return .cancelled
         }
@@ -67,7 +67,7 @@ extension SafariUI {
             // Pressed too, its dialog may still come: cancelled then, not
             // left open over the tab AutoHush closes (K4-1 of the 2026-12-08
             // check).
-            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogLook(timedOut: true), add: add)
+            let cancelled = await Self.cancelLateDialog(for: Self.lateDialogSpan(timedOut: true), add: add)
             logger.error("Add to Dock: Safari’s dialog didn’t come within \(Int(Self.dialogTimeout), privacy: .public) s\(cancelled ? "; it came then, and was cancelled" : "", privacy: .public)")
             return .unavailable
         }
@@ -103,7 +103,7 @@ extension SafariUI {
     /// How long a dialog that may still come is looked for, once AutoHush
     /// stopped waiting for it: a cancel's `lateDialogWait`; after the
     /// timeout, Safari slow already, `lateDialogAfterTimeoutWait`.
-    static func lateDialogLook(timedOut: Bool) -> TimeInterval {
+    static func lateDialogSpan(timedOut: Bool) -> TimeInterval {
         timedOut ? lateDialogAfterTimeoutWait : lateDialogWait
     }
 

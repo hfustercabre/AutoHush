@@ -197,7 +197,8 @@ final class InputBlock: @unchecked Sendable {
 
     /// While a drag holds the button (`holdsButton`), the event that lets it
     /// go at `point`, marked as this tool's, with no modifiers; none
-    /// otherwise, between a drag's grips too (diff review F4).
+    /// otherwise, between a drag's grips too (the 2026-12-08 check's fixes,
+    /// diff review F4).
     func dragRelease(at point: CGPoint) -> CGEvent? {
         guard holdsButton else { return nil }
         let event = CGEvent(mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: .leftMouseUp,

@@ -15,12 +15,14 @@ the two do the same thing (Apple events, scripted states, playback menus and
 their words, learning a page's Play/Pause, sound, windows on other
 desktops, Now Playing), so what it finds holds for AutoHush (but it finds
 a playback menu's Play/Pause by a fresh walk each time, while AutoHush
-remembers the item between reads). AutoHush
-controls an added app the way the user chose among those the check found, backed up by the others that worked, each tried by how it did in the window's current state (`CheckedPlayer`, `WayOrder`): players of documents (as QuickTime Player, now built in), Electron, CEF,
-Flutter and Tauri pages and Chromium browsers' web apps, what apps report
-to Now Playing, and the Now Playing panel. The check keeps its own code for those, since it reports
-more than AutoHush needs: each try, in each window state, and why it
-failed.
+remembers the item between reads). AutoHush controls an added app the way
+the user chose among those the check found, backed up by the others that
+worked, each tried by how it did in the window's current state
+(`CheckedPlayer`, `WayOrder`): players of documents (as QuickTime Player,
+now built in), Electron, CEF, Flutter and Tauri pages and Chromium browsers'
+web apps, what apps report to Now Playing, and the Now Playing panel. The
+check keeps its own code for those, since it reports more than AutoHush
+needs: each try, in each window state, and why it failed.
 
 ## Use
 
@@ -343,12 +345,11 @@ once), then puts the window back and stops; before anything moved, it
 stops at once. A step that hasn't ended a minute after the stop isn't
 waited for any longer: it stops then, though a window being put back gets
 5 s more (AutoHush ends a check still running 90 s after its Stop).
-Either way the switches it turned on are set back
-(one turned on while it stops is turned off again, and one the app said it
-refused is set off all the same, unless the app didn’t answer whether it
-was on; one that couldn’t be set back is named in its log),
-the app that was in front comes back, and a Now Playing shown for a press
-is hidden again.
+Either way the switches it turned on are set back (one turned on while it
+stops is turned off again, and one the app said it refused is set off all
+the same, unless the app didn’t answer whether it was on; one that couldn’t
+be set back is named in its log), the app that was in front comes back, and
+a Now Playing shown for a press is hidden again.
 
 ## Playing and pausing (`--play`, `--pause`)
 
