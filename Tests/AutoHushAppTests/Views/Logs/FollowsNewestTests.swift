@@ -44,4 +44,33 @@ struct FollowsNewestTests {
         // Same height, end out of view, nobody moved: kept wanted, no scroll.
         #expect(at(1000, 0).follow(from: at(1000, 0), wanted: true) == (scroll: false, wanted: true))
     }
+
+    @Test("a slow scroll up from the end, in steps under a point, is the user's: entries growing then don't take it back (R2-2)")
+    func slowScrollUp() {
+        // Half a point at a time from the end (a trackpad's slow scroll).
+        var wanted = false
+        var last = at(1000, 600)
+        for start in stride(from: 599.5, through: 597.5, by: -0.5) {
+            let step = at(1000, start).follow(from: last, wanted: wanted)
+            #expect(!step.scroll, "at \(start)")
+            wanted = step.wanted
+            last = at(1000, start)
+        }
+        #expect(!wanted)
+        // Then the rows are measured taller: left where the user took it.
+        #expect(at(1100, 597.5).follow(from: last, wanted: wanted) == (scroll: false, wanted: false))
+        // The end left at the same height: not wanted, as the user's.
+        #expect(at(1000, 598.5).follow(from: at(1000, 599), wanted: false) == (scroll: false, wanted: false))
+        // Still wanted when asked for (an opening, a new entry, Follow turned on).
+        #expect(at(1000, 598.5).follow(from: at(1000, 599), wanted: true) == (scroll: false, wanted: true))
+    }
+
+    @Test("the window made shorter at the end keeps the end wanted: entries growing after take it back there (F2 of R2-2's review)")
+    func shorterWindowKeepsEnd() {
+        let atEnd = Extent(height: 1000, visibleStart: 600, visibleEnd: 1000)
+        let shorter = Extent(height: 1000, visibleStart: 600, visibleEnd: 900)
+        #expect(shorter.follow(from: atEnd, wanted: false) == (scroll: false, wanted: true))
+        let grown = Extent(height: 1100, visibleStart: 600, visibleEnd: 900)
+        #expect(grown.follow(from: shorter, wanted: true) == (scroll: true, wanted: true))
+    }
 }

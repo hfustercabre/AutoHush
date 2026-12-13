@@ -134,6 +134,10 @@ struct LogsView: View {
                 // Below the card and its margin, so the newest entry shows whole.
                 Color.clear.frame(height: 0).id(Self.bottom)
             }
+            // Where the entries are, which macOS 14's follow reads (`FollowsNewest`).
+            .background {
+                if #available(macOS 15, *) { EmptyView() } else { MoreBelowReader.contentFrame }
+            }
         }
         .modifier(FollowsNewest(newest: FollowsNewest.Newest(shown, opening: model.openings), follows: model.followsNewEntries))
         // One stop for the keys: ↑ and ↓ scroll them, then go on at their ends.
@@ -191,17 +195,22 @@ struct LogsView: View {
             }
 
             /// From `old` to `self`: whether to scroll to the end again, and
-            /// whether the end is still wanted. It's wanted once asked for or
-            /// shown, until it shows or the view moves up (the user's
-            /// scroll, Home or Page Up: never pulled back); a rise no more
-            /// than the entries shrank is SwiftUI keeping the rows in view,
-            /// not a move. Then each change of height that leaves the end out
-            /// of view scrolls again, also one that comes as an earlier
-            /// scroll lands (the diff review's F1, F2, R2-1 and C-1 of 1.4.18's
-            /// review, 2026-12-11).
+            /// whether the end is still wanted. It's wanted once asked for,
+            /// or once it showed and the entries grew past it, until it shows
+            /// or the view moves up (the user's scroll, Home or Page Up:
+            /// never pulled back); a rise no more than the entries shrank is
+            /// SwiftUI keeping the rows in view, not a move. Then each change
+            /// of height that leaves the end out of view scrolls again, also
+            /// one that comes as an earlier scroll lands (the diff review's
+            /// F1, F2, R2-1 and C-1 of 1.4.18's review, 2026-12-11). Leaving
+            /// the end at the same height is the user's, however slowly (a
+            /// trackpad's steps under a point: R2-2), unless the view itself
+            /// changed size (the window made shorter: the end still wanted,
+            /// as before R2-2; the diff review's F2).
             func follow(from old: Extent, wanted: Bool) -> (scroll: Bool, wanted: Bool) {
                 if movedUp(from: old) || showsEnd { return (false, false) }
-                let wanted = wanted || old.showsEnd
+                let resized = abs((visibleEnd - visibleStart) - (old.visibleEnd - old.visibleStart)) > 0.5
+                let wanted = wanted || (old.showsEnd && (height != old.height || resized))
                 return (wanted && height != old.height, wanted)
             }
         }
@@ -214,12 +223,56 @@ struct LogsView: View {
                 content.modifier(FollowsNewestByPosition(newest: newest, follows: follows))
             } else {
                 ScrollViewReader { proxy in
-                    content
-                        .defaultScrollAnchor(.bottom)
-                        .onChange(of: newest) { if follows { proxy.scrollTo(LogsView.bottom, anchor: .bottom) } }
-                        .onChange(of: follows) { _, follows in if follows { proxy.scrollTo(LogsView.bottom, anchor: .bottom) } }
+                    content.modifier(FollowsNewestByFrames(newest: newest, follows: follows, proxy: proxy))
                 }
             }
+        }
+    }
+
+    /// macOS 14's: scrolls to the end's marker, and back to it as macOS
+    /// 15's does when the entries grow after (the rows near the end
+    /// measured taller, wrapping lines: it opened well above the newest,
+    /// 2026-12-11), from where the entries are in their scroll view, as the
+    /// menu's cue reads it (`MoreBelowReader`): no scroll geometry there.
+    private struct FollowsNewestByFrames: ViewModifier {
+        let newest: FollowsNewest.Newest
+        let follows: Bool
+        let proxy: ScrollViewProxy
+        /// How tall the scroll view is.
+        @State private var viewport: CGFloat = 0
+        /// Where the entries are in it (`MoreBelowReader.ContentFrame`).
+        @State private var contentFrame: CGRect?
+        /// What showed last (`Extent.follow`).
+        @State private var extent: FollowsNewest.Extent?
+        /// The end asked for and not reached yet (`Extent.follow`).
+        @State private var endWanted = true
+
+        func body(content: Content) -> some View {
+            content
+                .defaultScrollAnchor(.bottom)
+                .coordinateSpace(.named(MoreBelowReader.space))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0; measured() }
+                .onPreferenceChange(MoreBelowReader.ContentFrame.self) { frame in
+                    MainActor.assumeIsolated { contentFrame = frame; measured() }
+                }
+                .onChange(of: newest) { if follows { toEnd() } }
+                .onChange(of: follows) { _, follows in if follows { toEnd() } }
+        }
+
+        /// What shows now, from the last: back to the end when it should be.
+        private func measured() {
+            guard let frame = contentFrame, viewport > 0 else { return }
+            let new = FollowsNewest.Extent(height: frame.height, visibleStart: -frame.minY, visibleEnd: viewport - frame.minY)
+            guard let old = extent, old != new else { extent = new; return }
+            extent = new
+            let step = new.follow(from: old, wanted: endWanted)
+            endWanted = step.wanted
+            if follows && step.scroll { proxy.scrollTo(LogsView.bottom, anchor: .bottom) }
+        }
+
+        private func toEnd() {
+            endWanted = true
+            proxy.scrollTo(LogsView.bottom, anchor: .bottom)
         }
     }
 
@@ -240,10 +293,10 @@ struct LogsView: View {
                 .onChange(of: newest) { if follows { toEnd() } }
                 .onChange(of: follows) { _, follows in if follows { toEnd() } }
                 // Back to the end while following when the entries grow after
-                // the scroll to it: on macOS 15, most likely the lines loaded
-                // once the window showed and the rows measured (unconfirmed,
-                // no macOS 15 here; app-views-1 failed there in CI until
-                // this, 2026-12-11).
+                // the scroll to it: on macOS 15 the lines load once the
+                // window shows and the rows are measured as they come into
+                // view (app-views-1 failed in CI's macOS 15 until this,
+                // 2026-12-11).
                 .onScrollGeometryChange(for: FollowsNewest.Extent.self) { FollowsNewest.Extent($0) } action: { old, new in
                     let step = new.follow(from: old, wanted: endWanted)
                     endWanted = step.wanted

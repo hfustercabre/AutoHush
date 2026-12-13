@@ -11,6 +11,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - On macOS 14, clicking a value in Settings (Diagnostics, About) no longer
   leaves a control lit that Space or Return would press.
+- On macOS 14, the Logs window opens at its newest entry when long lines wrap.
+- A slow scroll up in the Logs window is no longer pulled back to the newest
+  entry.
 
 ## [1.4.18] — 2026-12-11
 
