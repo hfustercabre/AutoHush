@@ -45,6 +45,19 @@ struct FollowsNewestTests {
         #expect(at(1000, 0).follow(from: at(1000, 0), wanted: true) == (scroll: false, wanted: true))
     }
 
+    @Test("a scroll to the end that lands short of it, aimed there before the entries grew, scrolls again while the end is wanted (CI's macOS 15, 2026-12-13)")
+    func landedShort() {
+        // The scroll aimed at a 1000-point end lands once the entries are
+        // 1018 tall, with no change of height after it.
+        #expect(at(1018, 600).follow(from: at(1018, 0), wanted: true) == (scroll: true, wanted: true))
+        // 18 points short, as SwiftUI landed in a macOS 15 VM.
+        #expect(at(7250, 6754).follow(from: at(7250, 6000), wanted: true) == (scroll: true, wanted: true))
+        // Not wanted (the user scrolled away): left where it is.
+        #expect(at(1018, 600).follow(from: at(1018, 0), wanted: false) == (scroll: false, wanted: false))
+        // Under half a point down: not a landing.
+        #expect(at(1018, 600.4).follow(from: at(1018, 600), wanted: true) == (scroll: false, wanted: true))
+    }
+
     @Test("a slow scroll up from the end, in steps under a point, is the user's: entries growing then don't take it back (R2-2)")
     func slowScrollUp() {
         // Half a point at a time from the end (a trackpad's slow scroll).

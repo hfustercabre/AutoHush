@@ -206,12 +206,16 @@ struct LogsView: View {
             /// the end at the same height is the user's, however slowly (a
             /// trackpad's steps under a point: R2-2), unless the view itself
             /// changed size (the window made shorter: the end still wanted,
-            /// as before R2-2; the diff review's F2).
+            /// as before R2-2; the diff review's F2). A scroll that lands short
+            /// of the end still wanted, aimed at it before the entries grew,
+            /// scrolls again: no change of height may come after to do it (CI's
+            /// macOS 15 stayed there, 2026-12-13).
             func follow(from old: Extent, wanted: Bool) -> (scroll: Bool, wanted: Bool) {
                 if movedUp(from: old) || showsEnd { return (false, false) }
                 let resized = abs((visibleEnd - visibleStart) - (old.visibleEnd - old.visibleStart)) > 0.5
                 let wanted = wanted || (old.showsEnd && (height != old.height || resized))
-                return (wanted && height != old.height, wanted)
+                let landedShort = visibleStart - old.visibleStart > 0.5
+                return (wanted && (height != old.height || landedShort), wanted)
             }
         }
 
