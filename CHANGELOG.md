@@ -16,6 +16,8 @@ This project follows [Semantic Versioning](https://semver.org/).
   entry.
 - On a busy Mac, the Logs window no longer stops short of its newest entry
   as it opens.
+- On a busy Mac, Tab in Settings → Sound Sources no longer stops where the
+  magnifier was once the search opens.
 - **Pause on disconnect** keeps the music paused in a few more rare
   cases: AntiDot mode turned on as the output goes away, or a web app
   muted for an ad just then; music you start yourself as the output goes

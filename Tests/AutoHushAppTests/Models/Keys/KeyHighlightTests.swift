@@ -22,6 +22,25 @@ struct KeyHighlightTests {
     /// Its controls in reading order.
     private func order(_ keyboard: KeyHighlight) -> [UUID] { keyboard.rows.flatMap { $0 } }
 
+    @Test("a control whose place another takes, before it's told gone, is no stop; told a new place, it is one again (the Sound Sources flake, 2026-12-15)")
+    func controlLeftBehind() {
+        let keyboard = KeyHighlight()
+        let sort = control(keyboard, 0, 0), reverse = control(keyboard, 50, 0), magnifier = control(keyboard, 100, 0)
+        #expect(order(keyboard) == [sort, reverse, magnifier])
+        // The search opens: the magnifier goes, Reverse order moves into its
+        // place, and SwiftUI hasn't told the magnifier gone yet.
+        keyboard.update(reverse, frame: CGRect(x: 100, y: 0, width: 44, height: 22))
+        #expect(order(keyboard) == [sort, reverse])
+        #expect(keyboard.isLeftBehind(magnifier) && !keyboard.isLeftBehind(reverse))
+        // Told a new place, it was there all along: a stop again.
+        keyboard.update(magnifier, frame: CGRect(x: 150, y: 0, width: 44, height: 22))
+        #expect(order(keyboard) == [sort, reverse, magnifier])
+        // Two not yet placed (no frame) are both stops.
+        let a = UUID(), b = UUID()
+        keyboard.register(a, .init()); keyboard.register(b, .init())
+        #expect(!keyboard.isLeftBehind(a) && !keyboard.isLeftBehind(b))
+    }
+
     @Test("a control registered again with no frame reported takes the one it had as it left; a frame told meanwhile wins (K3b-4)")
     func frameKeptWhileRemoved() {
         let keyboard = KeyHighlight()

@@ -8,7 +8,7 @@ extension KeyHighlight {
     /// (`Control.band`), in each row by row from the top (a control within
     /// 6 pt of a row's top is on it), each row left to right.
     var rows: [[UUID]] {
-        let enabled = controls.filter { $0.value.isEnabled || $0.value.explains }.sorted { a, b in
+        let enabled = controls.filter { ($0.value.isEnabled || $0.value.explains) && !isLeftBehind($0.key) }.sorted { a, b in
             let (a, b) = (a.value, b.value)
             if a.band != b.band { return a.band < b.band }
             return a.frame.minY != b.frame.minY ? a.frame.minY < b.frame.minY : a.frame.minX < b.frame.minX
@@ -22,6 +22,18 @@ extension KeyHighlight {
             }
         }
         return rows.map { $0.sorted { $0.control.frame.minX < $1.control.frame.minX }.map(\.id) }
+    }
+
+    /// Whether `id` is a control gone without being told yet: another took
+    /// its very place after its frame was told last. SwiftUI can tell a view
+    /// gone long after it left (the magnifier in Sound Sources' header, its
+    /// place taken by Reverse order as the search opened: still a Tab stop
+    /// 30 s on, with two test bundles at once, 2026-12-15).
+    func isLeftBehind(_ id: UUID) -> Bool {
+        guard let control = controls[id], control.frame != .zero, let told = framesTold[id] else { return false }
+        return controls.contains { other, it in
+            other != id && it.band == control.band && it.frame == control.frame && (framesTold[other] ?? 0) > told
+        }
     }
 
     /// The highlight `step` rows on (1 down, -1 up), past the controls

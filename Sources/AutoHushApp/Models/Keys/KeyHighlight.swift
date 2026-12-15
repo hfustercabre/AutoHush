@@ -108,6 +108,10 @@ final class KeyHighlight {
     @ObservationIgnored var wantsFirst = false
     /// Frames that came before their control registered.
     @ObservationIgnored private var earlyFrames: [UUID: CGRect] = [:]
+    /// When each control's frame was told last, as a count: of two at the
+    /// very same place, the one told there last is there (`rows`).
+    @ObservationIgnored private(set) var framesTold: [UUID: Int] = [:]
+    @ObservationIgnored private var frameCount = 0
     /// The control the keyboard's focus is on (a click's or the window's
     /// own, with keyboard navigation on), as it tells (`focus(_:_:)`):
     /// while nothing is highlighted, ↑ ↓ and Tab go on from it, not from
@@ -217,6 +221,7 @@ final class KeyHighlight {
         let early = earlyFrames.removeValue(forKey: id), left = removedFrames.removeValue(forKey: id)
         if control.frame == .zero, let frame = early ?? left { control.frame = frame }
         controls[id] = control
+        if control.frame != .zero { toldFrame(id) }
         orderOnArrival = nil
         firstWhenReady()
     }
@@ -224,8 +229,18 @@ final class KeyHighlight {
     /// Its new frame; one for a control not registered (yet) is kept until
     /// it is, never making one up (a frame reported as it goes).
     func update(_ id: UUID, frame: CGRect) {
-        if controls[id] != nil { controls[id]?.frame = frame } else { earlyFrames[id] = frame }
+        if controls[id] != nil {
+            controls[id]?.frame = frame
+            toldFrame(id)
+        } else {
+            earlyFrames[id] = frame // told once it registers
+        }
         firstWhenReady()
+    }
+
+    private func toldFrame(_ id: UUID) {
+        frameCount += 1
+        framesTold[id] = frameCount
     }
 
     /// A highlighted control dimmed, or gone, gives the highlight to the
@@ -263,6 +278,7 @@ final class KeyHighlight {
         let frame = controls[id]?.frame
         controls[id] = nil
         earlyFrames[id] = nil
+        framesTold[id] = nil
         if focused == id { focused = nil }
         if litByFocus == id { litByFocus = nil }
         arrivedAt[id] = nil
