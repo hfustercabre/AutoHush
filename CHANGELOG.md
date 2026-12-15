@@ -9,8 +9,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- On macOS 14, clicking a value in Settings (Diagnostics, About) no longer
-  leaves a control lit that Space or Return would press.
+- On macOS 14, clicking a value in Settings (Diagnostics, About) or a line
+  in the Logs window no longer leaves a control lit that Space or Return
+  would press.
 - On macOS 14, the Logs window opens at its newest entry when long lines wrap.
 - A slow scroll up in the Logs window is no longer pulled back to the newest
   entry.
@@ -18,10 +19,10 @@ This project follows [Semantic Versioning](https://semver.org/).
   as it opens.
 - On a busy Mac, Tab in Settings → Sound Sources no longer stops where the
   magnifier was once the search opens.
-- **Pause on disconnect** keeps the music paused in a few more rare
-  cases: AntiDot mode turned on as the output goes away, or a web app
-  muted for an ad just then; music you start yourself as the output goes
-  away twice in a row stays playing.
+- **Pause on disconnect** handles a few more rare cases: the music stays
+  paused when AntiDot mode is turned on as the output goes away, or a web
+  app is muted for an ad just then; music you start yourself just then
+  stays playing, even when two pauses of it are refused.
 
 ## [1.4.18] — 2026-12-11
 

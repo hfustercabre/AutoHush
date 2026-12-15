@@ -25,16 +25,13 @@ extension KeyHighlight {
     }
 
     /// Whether `id` is a control gone without being told yet: another took
-    /// its very place after its frame was told last. SwiftUI can tell a view
-    /// gone long after it left (the magnifier in Sound Sources' header, its
-    /// place taken by Reverse order as the search opened: still a Tab stop
-    /// 30 s on, with two test bundles at once, 2026-12-15).
-    func isLeftBehind(_ id: UUID) -> Bool {
-        guard let control = controls[id], control.frame != .zero, let told = framesTold[id] else { return false }
-        return controls.contains { other, it in
-            other != id && it.band == control.band && it.frame == control.frame && (framesTold[other] ?? 0) > told
-        }
-    }
+    /// its very place, told there after it, and it was told no frame since,
+    /// so it stays no stop when the other moves on (a window resized; U-1 of
+    /// 1.4.19's review). SwiftUI can tell a view gone long after it left (the
+    /// magnifier in Sound Sources' header, its place taken by Reverse order
+    /// as the search opened: still a Tab stop 30 s on, with two test bundles
+    /// at once, 2026-12-15).
+    func isLeftBehind(_ id: UUID) -> Bool { leftBehind.contains(id) }
 
     /// The highlight `step` rows on (1 down, -1 up), past the controls
     /// only Tab stops on (`Control.tabOnly`), wrapping at the ends:

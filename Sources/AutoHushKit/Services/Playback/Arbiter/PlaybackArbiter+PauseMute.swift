@@ -375,8 +375,10 @@ extension PlaybackArbiter {
     /// keep it from being pressed: the player is paused for real, by its
     /// backups at once, before the mute is lifted, whatever that
     /// disconnect's press after it comes to (F1 of the C-2 fix's review).
+    /// Nor once monitoring stopped meanwhile: a stop leaves the music
+    /// playing, its mute lifted (C-1 of 1.4.19's review).
     private func pauseForAntiDot(heldPause: Int) async -> Result<Void, MusicPlayerError>? {
-        guard mutedInstead, pause.generation == heldPause else { return nil }
+        guard !isShutDown, mutedInstead, pause.generation == heldPause else { return nil }
         if let refused = await pauseForReal(uncovered: true) { return .failure(refused) }
         return .success(())
     }

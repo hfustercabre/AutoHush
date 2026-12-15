@@ -15,12 +15,13 @@ extension KeyHighlight {
     /// screen in `screenFrame`'s coordinates: the element VoiceOver's cursor
     /// is on (`VoiceOverCursor`), its middle in the control, and no more than
     /// 24 pt wider or taller (a window or a page around it isn't the
-    /// control). `nil` off its controls, or not placed on screen.
+    /// control), never one left behind (`isLeftBehind`; U-2 of 1.4.19's
+    /// review). `nil` off its controls, or not placed on screen.
     func control(around element: CGRect) -> UUID? {
         guard let screenFrame else { return nil }
         let middle = CGPoint(x: element.midX, y: element.midY)
         return controls.compactMap { id, control -> (UUID, CGRect)? in
-            guard control.isEnabled || control.explains, let rect = screenFrame(control.frame), rect.contains(middle),
+            guard control.isEnabled || control.explains, !isLeftBehind(id), let rect = screenFrame(control.frame), rect.contains(middle),
                   element.width <= rect.width + 24, element.height <= rect.height + 24 else { return nil }
             return (id, rect)
         }.min { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0

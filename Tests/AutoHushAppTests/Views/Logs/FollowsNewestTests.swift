@@ -50,7 +50,7 @@ struct FollowsNewestTests {
         // The scroll aimed at a 1000-point end lands once the entries are
         // 1018 tall, with no change of height after it.
         #expect(at(1018, 600).follow(from: at(1018, 0), wanted: true) == (scroll: true, wanted: true))
-        // 18 points short, as SwiftUI landed in a macOS 15 VM.
+        // Far short (96 points), in a long list, as CI's macOS 15 landed.
         #expect(at(7250, 6754).follow(from: at(7250, 6000), wanted: true) == (scroll: true, wanted: true))
         // Not wanted (the user scrolled away): left where it is.
         #expect(at(1018, 600).follow(from: at(1018, 0), wanted: false) == (scroll: false, wanted: false))

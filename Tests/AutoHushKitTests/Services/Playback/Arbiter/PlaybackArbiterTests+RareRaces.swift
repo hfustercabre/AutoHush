@@ -224,6 +224,46 @@ extension PlaybackArbiterTests {
         #expect(await player.state == .playing)
     }
 
+    @Test("muted in place of the pause, AntiDot mode turned on while another monitoring presses the player as the output went away, monitoring stopped (AutoHush quits) as that mode's real pause waits its turn, the turn coming as the stop sets the volume back: that pause isn't pressed, the music left playing, unmuted (C-1 of 1.4.19's review)")
+    func antiDotPauseNotPressedOnceStopped() async throws {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler(), taps = Locked(true), gate = Gate(), fadeGate = Gate()
+        let holdsFade = Locked(false), fadeHeld = Locked(false)
+        let arbiter = await pausedForAnotherApp(player, clock: clock, mute: mute, published: published, tapsAllowed: taps,
+                                                scheduler: scheduler, fadeSleep: { _ in
+            if holdsFade.value { fadeHeld.value = true; await fadeGate.wait() }
+        })
+        await player.setState(.playing) // its pause didn't take
+        await firstLook(scheduler, arbiter, clock: clock) // heard: muted
+        try #require(mute.muteCount == 1)
+        // A fade under way, its volume to be set back by the stop: the stop's
+        // way to the arbiter's turn, held there.
+        await player.setVolumeLevel(50)
+        await arbiter.fader.setDurations(fadeOut: 1, fadeIn: 0)
+        holdsFade.value = true
+        let fade = Task { try? await arbiter.fader.fadeOutAndPause() }
+        await TestWait.until { fadeHeld.value }
+        let presses = arbiter.outputGonePresses
+        let other = Task { await presses.run(player.bundleID) { await gate.wait() } } // another monitoring's press
+        await TestWait.until { await presses.asked == 1 }
+        taps.value = false // AntiDot mode turned on
+        let antiDot = Task { await arbiter.setTapsAllowed(false) }
+        await TestWait.until { await presses.asked == 2 } // its real pause waits its turn
+        await player.setBeforeVolumeSet {
+            await player.setBeforeVolumeSet(nil)
+            await gate.open() // its turn comes as the stop sets the volume back
+            await other.value
+            await antiDot.value
+        }
+        await arbiter.shutdown()
+        await fadeGate.open()
+        _ = await fade.value
+        #expect(await player.uncoveredPauses == 0) // not pressed once stopped
+        #expect(await player.pauseCallCount == 1) // the app's only
+        #expect(mute.unmuteCount == 1) // the stop lifted the mute
+        #expect(await player.state == .playing)
+    }
+
     @Test("muted in place of the pause, AntiDot mode turned on while another monitoring presses the player as the output went away, the player found silent (it paused itself) as that mode's real pause waits its turn: that pause isn't pressed, but the mute kept in its pause is lifted all the same, no tap left in AntiDot mode; still AutoHush's pause, resumed with the apps (C-2 of 1.4.13's review: re-checked in its turn)")
     func antiDotLiftsMuteKeptInPauseInItsTurn() async {
         let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()

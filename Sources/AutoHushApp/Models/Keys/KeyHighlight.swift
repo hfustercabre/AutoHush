@@ -108,10 +108,10 @@ final class KeyHighlight {
     @ObservationIgnored var wantsFirst = false
     /// Frames that came before their control registered.
     @ObservationIgnored private var earlyFrames: [UUID: CGRect] = [:]
-    /// When each control's frame was told last, as a count: of two at the
-    /// very same place, the one told there last is there (`rows`).
-    @ObservationIgnored private(set) var framesTold: [UUID: Int] = [:]
-    @ObservationIgnored private var frameCount = 0
+    /// Controls another took the very place of, told there after them: gone
+    /// without being told yet, no stop until told a frame of their own or
+    /// removed (`isLeftBehind`).
+    @ObservationIgnored private(set) var leftBehind: Set<UUID> = []
     /// The control the keyboard's focus is on (a click's or the window's
     /// own, with keyboard navigation on), as it tells (`focus(_:_:)`):
     /// while nothing is highlighted, ↑ ↓ and Tab go on from it, not from
@@ -238,9 +238,14 @@ final class KeyHighlight {
         firstWhenReady()
     }
 
+    /// `id` told its frame: it's there, and any other control in its band
+    /// at that very place is left behind (`isLeftBehind`).
     private func toldFrame(_ id: UUID) {
-        frameCount += 1
-        framesTold[id] = frameCount
+        leftBehind.remove(id)
+        guard let control = controls[id] else { return }
+        for (other, it) in controls where other != id && it.band == control.band && it.frame == control.frame {
+            leftBehind.insert(other)
+        }
     }
 
     /// A highlighted control dimmed, or gone, gives the highlight to the
@@ -278,7 +283,7 @@ final class KeyHighlight {
         let frame = controls[id]?.frame
         controls[id] = nil
         earlyFrames[id] = nil
-        framesTold[id] = nil
+        leftBehind.remove(id)
         if focused == id { focused = nil }
         if litByFocus == id { litByFocus = nil }
         arrivedAt[id] = nil

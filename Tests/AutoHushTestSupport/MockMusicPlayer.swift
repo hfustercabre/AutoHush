@@ -140,7 +140,15 @@ package actor MockMusicPlayer: MusicPlayer {
         return volumeLevel
     }
 
+    /// Runs inside every volume set, before it's made, so a test can hold
+    /// one (the user's volume set back as monitoring stops) while it
+    /// changes something.
+    package var beforeVolumeSet: (@Sendable () async -> Void)?
+
+    package func setBeforeVolumeSet(_ hook: (@Sendable () async -> Void)?) { beforeVolumeSet = hook }
+
     package func setVolume(_ volume: Int) async throws {
+        if let beforeVolumeSet { await beforeVolumeSet() }
         volumeLevel = volume
         volumeHistory.append(volume)
         commandLog.append("volume \(volume)")

@@ -22,9 +22,10 @@ struct KeyHighlightTests {
     /// Its controls in reading order.
     private func order(_ keyboard: KeyHighlight) -> [UUID] { keyboard.rows.flatMap { $0 } }
 
-    @Test("a control whose place another takes, before it's told gone, is no stop; told a new place, it is one again (the Sound Sources flake, 2026-12-15)")
+    @Test("a control whose place another takes, before it's told gone, is no stop, nor VoiceOver's, also once the other moves on; told a new place, it is one again (the Sound Sources flake, 2026-12-15; U-1, U-2 of 1.4.19's review)")
     func controlLeftBehind() {
         let keyboard = KeyHighlight()
+        keyboard.screenFrame = { $0 }
         let sort = control(keyboard, 0, 0), reverse = control(keyboard, 50, 0), magnifier = control(keyboard, 100, 0)
         #expect(order(keyboard) == [sort, reverse, magnifier])
         // The search opens: the magnifier goes, Reverse order moves into its
@@ -32,6 +33,10 @@ struct KeyHighlightTests {
         keyboard.update(reverse, frame: CGRect(x: 100, y: 0, width: 44, height: 22))
         #expect(order(keyboard) == [sort, reverse])
         #expect(keyboard.isLeftBehind(magnifier) && !keyboard.isLeftBehind(reverse))
+        #expect(keyboard.control(around: CGRect(x: 110, y: 5, width: 20, height: 12)) == reverse) // VoiceOver's cursor
+        // The window resized: Reverse order moves on, the magnifier still gone.
+        keyboard.update(reverse, frame: CGRect(x: 80, y: 0, width: 44, height: 22))
+        #expect(order(keyboard) == [sort, reverse])
         // Told a new place, it was there all along: a stop again.
         keyboard.update(magnifier, frame: CGRect(x: 150, y: 0, width: 44, height: 22))
         #expect(order(keyboard) == [sort, reverse, magnifier])

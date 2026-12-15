@@ -165,6 +165,30 @@ final class LogsWindowControllerTests {
         return (flipped ? visible.minY : height - visible.maxY, max(0, height - scroll.contentView.bounds.height))
     }
 
+    @Test("in the logs window, a click on an entry's text lets go of the keys' highlight, so Space or Return presses nothing the user isn't looking at (C-3 of 1.4.19's review; on macOS 14 the click gives the text the field editor)")
+    func clickOnEntryTextLetsGo() async throws {
+        let log = LogsModelTests.FakeLog()
+        log.entries = [LogEntry(date: Date().addingTimeInterval(60), level: .notice, category: "PlayerSession", message: "Line")]
+        let logs = makeLogs(log)
+        defer { logs.close() }
+        logs.fullKeyboardAccess = { false }
+        logs.keys.highlight.followsPointer = false
+        logs.show()
+        let window = try #require(logs.window)
+        let highlight = logs.keys.highlight
+        await TestWait.until { highlight.rows.joined().count >= 3 && !highlight.controls.values.contains { $0.frame == .zero } }
+        window.makeFirstResponder(nil)
+        #expect(logs.handleKey(48, flags: [], windowNumber: window.windowNumber)) // Tab: a control lit
+        #expect(highlight.highlighted != nil)
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 200, height: 20))
+        text.isEditable = false
+        try #require(window.contentView).addSubview(text)
+        defer { text.removeFromSuperview() }
+        logs.currentEvent = { .leftMouseDown } // the click on the entry
+        #expect(window.makeFirstResponder(text))
+        #expect(highlight.highlighted == nil)
+    }
+
     @Test("in the logs window, keyboard navigation off, Tab goes through the pop-ups, the entries, Follow new entries, Save… and Copy Logs, and the search's ✕ while it shows; Return presses the lit one; ↑ on the entries scrolls them; → changes a pop-up's choice (R3, R6)")
     func logsWindowKeys() async throws {
         let log = LogsModelTests.FakeLog()

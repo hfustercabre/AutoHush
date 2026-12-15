@@ -23,6 +23,9 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     /// The keys tied to the window, watched while it's open (read by the
     /// tests, which check it stops at the close: D-5 of the 2026-12-02 check).
     private(set) var keysAttachment: WindowKeysAttachment?
+    /// The event under way, as the keyboard moves (tests set it).
+    var currentEvent: @MainActor () -> NSEvent.EventType? = { NSApp.currentEvent?.type }
+    private var responderWatch: NSKeyValueObservation?
 
     /// The window the entries scroll in, for the view's ↑ and ↓ on them
     /// (`LogsView.scrollEntries`), once there's one.
@@ -50,6 +53,18 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         keys.focusSearch = { [weak self] in
             guard let window = self?.window else { return false }
             return window.focusFirstEditableTextField(in: window.contentView)
+        }
+        // The search taking the keyboard, or a click on an entry's text
+        // (on macOS 14 the field editor), lets go of the keys' highlight, as
+        // in Settings: Space or Return then press nothing the user isn't
+        // looking at (C-3 of 1.4.19's review, C-7 of 1.4.13's).
+        responderWatch = window?.observe(\.firstResponder, options: [.new]) { [weak self, keys] window, _ in
+            MainActor.assumeIsolated {
+                let event = self?.currentEvent()
+                if keys.highlight.highlighted != nil, WindowKeyPress.letsGoOfHighlight(window.firstResponder, during: event) {
+                    keys.highlight.clear()
+                }
+            }
         }
         // The focus let go, and Zoom follows the keys' highlight (A3).
         if let window {

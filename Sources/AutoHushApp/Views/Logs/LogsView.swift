@@ -201,12 +201,12 @@ struct LogsView: View {
             /// never pulled back); a rise no more than the entries shrank is
             /// SwiftUI keeping the rows in view, not a move. Then each change
             /// of height that leaves the end out of view scrolls again, also
-            /// one that comes as an earlier scroll lands (the diff review's
-            /// F1, F2, R2-1 and C-1 of 1.4.18's review, 2026-12-11). Leaving
+            /// one that comes as an earlier scroll lands (F1, F2 and R2-1 of
+            /// app-views-1's diff review, C-1 of 1.4.18's review, 2026-12-11). Leaving
             /// the end at the same height is the user's, however slowly (a
             /// trackpad's steps under a point: R2-2), unless the view itself
             /// changed size (the window made shorter: the end still wanted,
-            /// as before R2-2; the diff review's F2). A scroll that lands short
+            /// as before R2-2; F2 of R2-2's review). A scroll that lands short
             /// of the end still wanted, aimed at it before the entries grew,
             /// scrolls again: no change of height may come after to do it (CI's
             /// macOS 15 stayed there, 2026-12-13).
@@ -300,7 +300,8 @@ struct LogsView: View {
                 // the scroll to it: on macOS 15 the lines load once the
                 // window shows and the rows are measured as they come into
                 // view (app-views-1 failed in CI's macOS 15 until this,
-                // 2026-12-11).
+                // 2026-12-11, and until a scroll landing short scrolled
+                // again, 2026-12-13).
                 .onScrollGeometryChange(for: FollowsNewest.Extent.self) { FollowsNewest.Extent($0) } action: { old, new in
                     let step = new.follow(from: old, wanted: endWanted)
                     endWanted = step.wanted
