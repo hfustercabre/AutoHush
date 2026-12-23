@@ -20,7 +20,7 @@ final class Changes: Sendable {
         /// `switchesOn`: nothing else takes them for on.
         var refused: Set<String> = []
         var keptOn: Set<String> = []
-        var front: URL?
+        var front: FrontApp?
         var setOnTimes: [String: Date] = [:]
         var pid: pid_t = 0
         /// The stop (or the end) took the switches (`takeSwitchesOn`).
@@ -167,9 +167,17 @@ final class Changes: Sendable {
     }
     func wasFoundOn(_ attribute: String) -> Bool { state.withLock { $0.keptOn.contains(attribute) } }
     /// The app to bring back to the front, while another was brought forward.
-    var frontToRestore: URL? {
+    var frontToRestore: FrontApp? {
         get { state.withLock { $0.front } }
         set { state.withLock { $0.front = newValue } }
+    }
+    /// An app that was in front: brought forward by its URL, as `open` does.
+    struct FrontApp: Equatable, Sendable {
+        let pid: pid_t
+        let url: URL
+        /// Its URL while it still runs; quit meanwhile, `open` would open it
+        /// again (K4b-2 of the 2026-12-23 full check).
+        func urlWhileRunning(stillRuns: (pid_t) -> Bool = NowPlayingReports.stillRuns) -> URL? { stillRuns(pid) ? url : nil }
     }
     /// When this tool last turned `attribute` on (`waitForFullerMode`).
     func switchSetOn(_ attribute: String) { state.withLock { $0.setOnTimes[attribute] = SteadyClock.now() } }

@@ -107,9 +107,11 @@ struct UpdatesCard: View {
                     Text("Check Now", tableName: "Settings", comment: "Settings → About: checks for an update now")
                 }
                     .buttonStyle(.chip)
+                    // As the menu's Updates: a check would talk over the install.
+                    .disabled(model.isInstallingUpdate)
                     .accessibilityFocused($checkNowHasVoiceOverCursor)
             }
-            .highlightableRow(ownsControls: true, press: { model.updates.checkFromUser() },
+            .highlightableRow(isAvailable: !model.isInstallingUpdate, ownsControls: true, press: { model.updates.checkFromUser() },
                               voiceOverTarget: $checkNowHasVoiceOverCursor)
         } footer: {
             RestoreDefaultsButton(model: model, card: .updates)

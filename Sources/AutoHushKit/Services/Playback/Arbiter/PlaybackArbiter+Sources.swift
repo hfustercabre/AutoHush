@@ -51,6 +51,8 @@ extension PlaybackArbiter {
             activeSources.remove(sourceID)
             logActiveSources(after: "\(sourceID) stopped playing")
             if isAsleep {
+                // Playing silently only beside other apps, as below (G-5 of 12-23).
+                if activeSources.isEmpty { playsSilently = false }
                 publishPlaybackState()
             } else if activeSources.isEmpty {
                 pauseFailure = nil // nothing to pause for any more

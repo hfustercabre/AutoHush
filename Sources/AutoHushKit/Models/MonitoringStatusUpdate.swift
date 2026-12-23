@@ -25,6 +25,12 @@ package enum MonitoringStatusUpdate: Sendable {
     /// hands over, a player chosen meanwhile keeps, and the updater's quiet
     /// moment counts (G-1, G-2 of 11-27).
     case holdsPause(Bool)
+    /// Whether the player is the user's while other apps play (played over
+    /// them, or unmuted from the card): left alone until another app starts
+    /// or none plays. Only this AutoHush knows it, so it's no moment to
+    /// restart for an update: the next would pause the player for those
+    /// apps (G-2 of 12-23).
+    case leftToUser(Bool)
     /// The last resume was given up (no answer, or its play failed),
     /// then `nil` once that's over.
     case resumeFailure(MusicPlayerError?)

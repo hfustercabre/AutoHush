@@ -16,6 +16,17 @@ struct ChangesTests {
         #expect(abs(on.timeIntervalSinceNow - 86_400) < 60)
     }
 
+    @Test("the app that was in front is brought back only while it runs: quit meanwhile, it isn't opened again (K4b-2 of 12-23)")
+    func frontGone() {
+        let changes = Changes()
+        let url = URL(fileURLWithPath: "/Applications/Jukebox.app")
+        changes.frontToRestore = Changes.FrontApp(pid: getpid(), url: url)
+        #expect(changes.frontToRestore?.urlWhileRunning() == url)
+        #expect(changes.frontToRestore?.urlWhileRunning(stillRuns: { _ in false }) == nil)
+        changes.frontToRestore = Changes.FrontApp(pid: .max - 1, url: url) // no process has this number
+        #expect(changes.frontToRestore?.urlWhileRunning() == nil)
+    }
+
     @Test("a switch is noted once, and each change is made whole: a stop takes them all and leaves none")
     func switches() {
         let changes = Changes()

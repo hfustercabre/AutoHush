@@ -331,6 +331,7 @@ extension PlaybackArbiter {
         }
         if mutedInstead, currentState == .playing {
             logger.info("[arbiter] \(self.player.name, privacy: .public) unmuted, because \(self.autoPauseEnabled ? "no other app plays" : "Auto-Pause is off", privacy: .public)")
+            endedPlaying = pause.generation
             pause.end() // the mute is lifted as it's published
             publishPlaybackState()
             return
@@ -353,6 +354,7 @@ extension PlaybackArbiter {
             // judged the user's once no other app plays: the user, 2026-10-24).
             if currentState == .playing {
                 logger.info("[arbiter] resume skipped — \(self.player.name, privacy: .public) plays already")
+                endedPlaying = pause.generation
             } else {
                 logger.info("[arbiter] resume skipped — \(self.player.name, privacy: .public) is \(currentState.rawValue, privacy: .public) (user interaction detected)")
             }
@@ -390,29 +392,15 @@ extension PlaybackArbiter {
         // N3-1 of the race fixes' review).
         let outputGone = OSAllocatedUnfairLock(initialState: false)
         resumesOutputGone[id] = (outputGone, autoPauseEnabled)
+        let ended = pause.generation
         pause.end()
         // Muted through the pause, or in place of it (found paused before a
         // look turned the mute into a pause): heard as it plays and fades in.
         await liftPauseMute()
-        var pausedAsOutputWent = false
-        do {
-            let played = try await fader.playAndFadeIn(unless: { outputGone.withLock { $0 } })
-            if outputGone.withLock({ $0 }) {
-                pausedAsOutputWent = await stayPausedAsOutputWent(played: played)
-            } else {
-                playerState = .playing
-                pausedAsOutputWentAt = nil // played again: that pause is over
-                logger.info("[arbiter] \(self.player.name, privacy: .public) resumed, because \(self.autoPauseEnabled ? "no other app plays" : "Auto-Pause is off", privacy: .public)")
-                confirmResumeLater()
-            }
-        } catch {
-            logger.error("[arbiter] resume failed: \(error)")
-            if outputGone.withLock({ $0 }) {
-                // Not played as the output went away: neither tried again
-                // nor said to have failed, it stays paused, the user's (R-3).
-                _ = await stayPausedAsOutputWent(played: false)
-            } else if retriesLeft > 0, !isShutDown, !isAsleep, pendingResumeID == nil,
-                      activeSources.isEmpty || !autoPauseEnabled {
+        let pausedAsOutputWent = await playAgain(
+            after: ended, unless: outputGone, why: autoPauseEnabled ? "no other app plays" : "Auto-Pause is off"
+        ) { error in
+            if retriesLeft > 0, !isShutDown, !isAsleep, pendingResumeID == nil, activeSources.isEmpty || !autoPauseEnabled {
                 // Still ours to resume, unless something called it off meanwhile.
                 pause.hold()
                 scheduleResume(after: Self.resumeRetryDelay, retriesLeft: retriesLeft - 1)
@@ -424,9 +412,51 @@ extension PlaybackArbiter {
             }
         }
         publishPlaybackState()
+        await endPlaying(id, unless: outputGone, pausedAsOutputWent: pausedAsOutputWent) {
+            if resumeTask == resuming { resumeTask = nil } // unless a newer resume started meanwhile
+        }
+    }
+
+    /// Plays the music again, fading it in, a pause of AutoHush's just over
+    /// (`ended`, its `generation`): a resume's, or one a press took after its
+    /// end (`pressPause`). The output gone meanwhile (`outputGone`, in
+    /// `resumesOutputGone`), it stays paused, the user's
+    /// (`stayPausedAsOutputWent`): `true` once a pause at once took the music
+    /// down then. `failed`: its play refused otherwise.
+    func playAgain(after ended: Int, unless outputGone: OSAllocatedUnfairLock<Bool>, why: String,
+                   failed: (any Error) -> Void) async -> Bool {
+        do {
+            let played = try await fader.playAndFadeIn(unless: { outputGone.withLock { $0 } })
+            if outputGone.withLock({ $0 }) { return await stayPausedAsOutputWent(played: played) }
+            // Paused again meanwhile, at once (no fade-out), for an app that
+            // started: that pause says how it stands (K1a-7 of 12-23).
+            if pause.generation == ended {
+                playerState = .playing
+                pausedAsOutputWentAt = nil // played again: that pause is over
+                endedPlaying = ended
+            }
+            logger.info("[arbiter] \(self.player.name, privacy: .public) resumed, because \(why, privacy: .public)")
+            confirmResumeLater()
+        } catch {
+            logger.error("[arbiter] resume failed: \(error)")
+            if outputGone.withLock({ $0 }) {
+                // Not played as the output went away: neither tried again
+                // nor said to have failed, it stays paused, the user's (R-3).
+                _ = await stayPausedAsOutputWent(played: false)
+            } else {
+                failed(error)
+            }
+        }
+        return false
+    }
+
+    /// The play `id` (`playAgain`) is over, as shown: the output going away
+    /// from now on isn't its to answer. `cleared` runs once that's told.
+    func endPlaying(_ id: UUID, unless outputGone: OSAllocatedUnfairLock<Bool>, pausedAsOutputWent: Bool,
+                    cleared: () -> Void = {}) async {
         resumesOutputGone[id] = nil
         publishPauseHold() // its stop as the output went away over (R-3's residual)
-        if resumeTask == resuming { resumeTask = nil } // unless a newer resume started meanwhile
+        cleared()
         // Its stop for the output going away over: a report that the player
         // plays meanwhile is checked again unless it paused the music (R7-3
         // of the F2 fix's round 7; a press that failed too, RB-2 of round 10).

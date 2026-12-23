@@ -153,12 +153,14 @@ func waitForFullerMode(pid: pid_t) {
     // SkyLight's front process: NSWorkspace's lags in the process that just
     // brought another app forward (`WindowStates.frontPID`).
     let front = WindowStates.frontPID().flatMap { NSRunningApplication(processIdentifier: $0) }
-    if let front, front.processIdentifier != pid { changes.frontToRestore = front.bundleURL }
+    if let front, front.processIdentifier != pid, let url = front.bundleURL {
+        changes.frontToRestore = Changes.FrontApp(pid: front.processIdentifier, url: url)
+    }
     bringForward(appURL)
     broughtForward = true
     let result = build()
-    if let url = changes.frontToRestore {
-        bringForward(url)
+    if let front = changes.frontToRestore {
+        if let url = front.urlWhileRunning() { bringForward(url) }
         changes.frontToRestore = nil
         // Its desktop slides away for about half a second, and the
         // frames read meanwhile are off (a CEF app's Play: not in sight).

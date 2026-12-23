@@ -66,6 +66,32 @@ extension CheckedPlayerTests {
         #expect(await paused.playerState() == .paused) // its output open, silent: as it reports
     }
 
+    @Test("while macOS's log is first read, its open output isn't taken for playing: its report tells once it's there (G-4 of 12-23)")
+    func logStillRead() async {
+        let readable = Locked(false)
+        var clients: [pid_t: NowPlayingReports.Client] = [:]
+        NowPlayingReports.apply("[com.example.jukebox (\(getpid())) Jukebox ❯] PlaybackState changed from Playing to Paused", to: &clients)
+        let past = clients
+        let reports = NowPlayingReports(idleLimit: nil, streamCommand: ["/bin/sh", "-c", "exec sleep 60"], isAdministrator: true) { _ in
+            let deadline = TestWait.deadline
+            while !readable.value, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+            return past
+        }
+        defer { reports.stop() }
+        let soundOn = Locked(true)
+        let jukebox = CheckedPlayer(setup: setup([.menu(menuName: "Play")]), parts: .init(ways: [], signs: []), reports: reports,
+                                    processIdentifier: { 4242 }, levelProbe: FakeLevelProbe(audible: false),
+                                    soundOn: { _ in soundOn.value }, audioRecordingAllowed: { true })
+        #expect(await jukebox.playerState() == .unknown)
+        #expect(await jukebox.polledState() == .unknown)
+        soundOn.value = false
+        #expect(await jukebox.playerState() == .paused) // no output: paused, whatever it reported
+        soundOn.value = true
+        readable.value = true
+        await TestWait.until { reports.answer(of: "com.example.jukebox") != .reading }
+        #expect(await jukebox.playerState() == .paused) // its output still open: as it reports
+    }
+
     @Test("a report of a pause while it's heard is stale: its reports count no more; in AntiDot mode, or without Audio Recording, it isn't listened to")
     func staleReport() async {
         var clients: [pid_t: NowPlayingReports.Client] = [:]

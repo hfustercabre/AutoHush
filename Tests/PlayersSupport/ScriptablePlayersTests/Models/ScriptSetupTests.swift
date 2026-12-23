@@ -132,13 +132,44 @@ struct ScriptSetupTests {
     @Test("an app with only old .scriptSuite files is asked for its dictionary only while it runs")
     func oldScriptSuites() throws {
         let folder = TemporaryFolder("ScriptSetupTests", create: false)
-        // Only the running app could say, so nothing is read; running, `sdef`
-        // is asked, and finds nothing either (there's no program to ask).
+        // Only the running app could say, so nothing is read; running, it's
+        // asked, and gives nothing either (there's no program to ask).
         let old = try app("Old", in: folder.url, files: ["Old.scriptSuite": "{}"])
         #expect(ScriptingDictionary.isInBundle(at: old))
         #expect(ScriptingDictionary.read(appAt: old, isRunning: false) == nil)
         #expect(ScriptingDictionary.read(appAt: old, isRunning: true) == nil)
         withExtendedLifetime(folder) {}
+    }
+
+    @Test("a running app with only old .scriptSuite files gives its dictionary itself, asked at most for a while; never one that isn't running (R-1 of 12-23)")
+    func askedOfTheRunningApp() throws {
+        let folder = TemporaryFolder("ScriptSetupTests", create: false)
+        let old = try app("Old", in: folder.url, files: ["Old.scriptSuite": "{}"])
+        let asked = Locked([URL]())
+        let given = Data(spotify.utf8)
+        let answers: @Sendable (URL) -> Data? = { url in
+            asked.append(url)
+            return given
+        }
+        #expect(ScriptingDictionary.read(appAt: old, isRunning: false, timeout: 10, ask: answers) == nil)
+        #expect(asked.value.isEmpty)
+        #expect(ScriptingDictionary.read(appAt: old, isRunning: true, timeout: 10, ask: answers)?.suite == "spfy")
+        #expect(asked.value == [old])
+        // One that never answers reads as having none, after the timeout.
+        let end = DispatchSemaphore(value: 0)
+        defer { end.signal() }
+        #expect(ScriptingDictionary.read(appAt: old, isRunning: true, timeout: 0.05) { _ in
+            end.wait()
+            return given
+        } == nil)
+        withExtendedLifetime(folder) {}
+    }
+
+    @Test("macOS gives a system app's dictionary, without the developer tools' sdef (R-1 of 12-23)")
+    func givenByMacOS() throws {
+        let finder = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
+        let document = try XMLDocument(data: #require(ScriptingDictionary.definition(ofAppAt: finder)), options: [.nodeLoadExternalEntitiesNever])
+        #expect(ScriptingDictionary.parse(document)?.commands.isEmpty == false)
     }
 
     @Test("its state is read where AutoHush reads it: player state only with its three values, else its playing flag, else none; also without commands")

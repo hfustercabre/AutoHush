@@ -150,6 +150,9 @@ final class WebAppControl: @unchecked Sendable {
     enum Lookup {
         case found(PageButton)
         case noWindow
+        /// The app didn't answer which windows it has (busy): the button
+        /// known, if any, is kept.
+        case notAnswering
         /// `buttons`: the page's, when it was looked at.
         case missing(buttons: [PageButton]?)
     }
@@ -216,7 +219,9 @@ final class WebAppControl: @unchecked Sendable {
             releaseMute() // the app was opened again since
         }
         let now = clock()
-        var hasWindow = true
+        // `nil` while it doesn't answer: not taken for having none, which
+        // would read as stopped and drop a pause AutoHush holds.
+        var hasWindow: Bool? = true
         if let recipe {
             switch lookup(recipe, pid: pid, now: now) {
             case .found(let found):
@@ -232,17 +237,19 @@ final class WebAppControl: @unchecked Sendable {
                 return state
             case .noWindow:
                 hasWindow = false
+            case .notAnswering:
+                hasWindow = nil
             case .missing(let looked):
                 noteMissing(buttons: looked, pid: pid, at: now)
             }
         }
-        guard learner != nil else { return hasWindow ? .unknown : .stopped }
+        guard learner != nil else { return hasWindow == false ? .stopped : .unknown }
         // Learning needs no look at the page until the user says so. Heard,
         // it plays; silent, whether it has a window is enough (known already
         // when it looked for the button).
         if page.isPlayingSound(pid: pid) { return .playing }
-        if recipe == nil { hasWindow = windowShows(pid: pid, now: now) }
-        return hasWindow ? .paused : .stopped
+        if recipe == nil { hasWindow = try? windowShows(pid: pid, now: now) }
+        return hasWindow.map { $0 ? .paused : .stopped } ?? .unknown
     }
 
     /// A Chromium or Flutter page out of sight keeps an old word, and its

@@ -61,12 +61,13 @@ struct PlayerCheckHelper: Sendable {
         return status == CheckExitStatus.done ? Self.nowPlaying(fromList: output) : [:]
     }
 
-    /// `--now-playing-list`'s lines (`NowPlayingListLine`).
+    /// `--now-playing-list`'s lines (`NowPlayingListLine`). An app with
+    /// several clients there (a browser's, one per page) plays while any does.
     static func nowPlaying(fromList output: String) -> [String: Bool] {
         var apps: [String: Bool] = [:]
         for case let app? in output.split(separator: "\n").map({ NowPlayingListLine(line: $0) })
         where !app.bundleID.isEmpty && app.state != NowPlayingListLine.removed {
-            apps[app.bundleID] = app.state == NowPlayingListLine.playing
+            apps[app.bundleID] = apps[app.bundleID] == true || app.state == NowPlayingListLine.playing
         }
         return apps
     }

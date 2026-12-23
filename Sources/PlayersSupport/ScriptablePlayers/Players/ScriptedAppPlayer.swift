@@ -32,6 +32,9 @@ package actor ScriptedAppPlayer: MusicPlayer {
     /// failed; never another document (the front one, say), which may be one
     /// the user paused.
     private var documentsInHand: [String] = []
+    /// Its documents' own volumes, kept from the read a fade starts with
+    /// until the next one: each fades by its own (`DocumentVolumes`).
+    private var documentVolumes: DocumentVolumes?
     /// The last read's failure, logged once until a read works or fails otherwise.
     private var lastFailure: String?
     private let sleep: VolumeFader.Sleep
@@ -205,30 +208,65 @@ package actor ScriptedAppPlayer: MusicPlayer {
     }
 
     /// Its documents' `property` (0–1) as AutoHush's 0–100: the first one's
-    /// a volume goes to.
+    /// a volume goes to. Unless a fade is under way, each one's own is noted
+    /// then, for the fade that may start with it (`documentVolumes`).
     private func documentVolume(_ property: String) async -> Int? {
-        guard case .documents(let documentClass, _) = setup.state, let pid = channel.processIdentifier(),
-              let target = try? await volumeTargets(of: pid).first,
-              let reply = try? await channel.send({
-                  ScriptedAppPlayer.makeGetDataEvent(
-                      ScriptedAppPlayer.propertySpecifier(property, of: ScriptedAppPlayer.documentSpecifier(documentClass, named: target)),
-                      processIdentifier: $0)
-              }, to: pid),
-              let value = reply.directObjectReal
-        else { return nil }
-        return Int((min(max(value, 0), 1) * 100).rounded())
+        guard let pid = channel.processIdentifier(), let targets = try? await volumeTargets(of: pid),
+              let first = targets.first else { return nil }
+        if let fade = fadeUnderWay(in: pid) {
+            // The one read as the app's closed or stopped: another's volume isn't the fade's.
+            guard first == fade.first else { return fade.last }
+            return try? await readVolume(property, of: first, pid: pid).map(DocumentVolumes.number)
+        }
+        let before = documentVolumes
+        var volumes: [(name: String, volume: Double)] = []
+        for target in targets {
+            if let volume = try? await readVolume(property, of: target, pid: pid) {
+                volumes.append((target, volume))
+            } else if target == first {
+                return nil
+            }
+        }
+        guard let read = DocumentVolumes(volumes, pid: pid) else { return nil }
+        // Unless a volume was set while they were read.
+        if documentVolumes == before { documentVolumes = read }
+        return read.firstVolume
     }
 
     private func setDocumentVolume(_ property: String, to volume: Int) async throws {
         guard case .documents(let documentClass, _) = setup.state else { return }
         let pid = try channel.runningProcessIdentifier()
-        for target in try await volumeTargets(of: pid) {
+        if documentVolumes?.pid != pid { documentVolumes = nil }
+        documentVolumes?.noteSet(volume)
+        let targets = try await volumeTargets(of: pid)
+        if let fade = documentVolumes {
+            for target in targets where fade.own[target] == nil {
+                if let own = try? await readVolume(property, of: target, pid: pid) { documentVolumes?.noteJoined(target, volume: own) }
+            }
+        }
+        for target in targets {
+            let value = documentVolumes?.value(of: target, at: volume) ?? Double(volume) / 100
             _ = try await channel.send({
                 ScriptedAppPlayer.makeSetDataEvent(
                     ScriptedAppPlayer.propertySpecifier(property, of: ScriptedAppPlayer.documentSpecifier(documentClass, named: target)),
-                    to: NSAppleEventDescriptor(double: Double(volume) / 100), processIdentifier: $0)
+                    to: NSAppleEventDescriptor(double: value), processIdentifier: $0)
             }, to: pid)
         }
+    }
+
+    /// The fade its documents are in, in the process running as `pid`.
+    private func fadeUnderWay(in pid: pid_t) -> DocumentVolumes? {
+        documentVolumes.flatMap { $0.pid == pid && $0.isFading ? $0 : nil }
+    }
+
+    /// The `property` (0–1) of the document `name`; `nil` when it isn't a number.
+    private func readVolume(_ property: String, of name: String, pid: pid_t) async throws -> Double? {
+        guard case .documents(let documentClass, _) = setup.state else { return nil }
+        return try await channel.send({
+            ScriptedAppPlayer.makeGetDataEvent(
+                ScriptedAppPlayer.propertySpecifier(property, of: ScriptedAppPlayer.documentSpecifier(documentClass, named: name)),
+                processIdentifier: $0)
+        }, to: pid).directObjectReal
     }
 
     private func get(_ property: String, of pid: pid_t) async throws -> PlayerReply {

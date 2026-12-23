@@ -22,7 +22,7 @@ struct AddWebAppView: View {
     /// dimmed field or the web app's window instead (2026-10-18/19).
     @AccessibilityFocusState private var focusedStep: String?
     /// Whether the window is key: back in front, the cursor goes to the step
-    /// again (`stepList`). (`appearsActive` replaces it from macOS 15.)
+    /// again (`steps`). (`appearsActive` replaces it from macOS 15.)
     @Environment(\.controlActiveState) private var activeState
     /// The step to do now, for that move a second later: `focusedStep`
     /// follows VoiceOver's cursor, wherever VoiceOver puts it.
@@ -204,38 +204,26 @@ struct AddWebAppView: View {
 
     // MARK: - The steps
 
-    @ViewBuilder private var steps: some View {
-        if let deadline = settings.learningPauseDeadline, case .learning(hasPlayed: true)? = settings.learning {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                stepList(remaining: max(0, deadline.timeIntervalSince(context.date)))
-            }
-        } else {
-            stepList(remaining: nil)
-        }
-    }
-
-    private func stepList(remaining: TimeInterval?) -> some View {
+    private var steps: some View {
         let locked = learningLocked
-        let groups = Self.stepGroups(for: model.phase, siteAsked: model.siteAsked, closedWithoutAdding: model.closedWithoutAdding,
-                                     madeIsChosen: model.madeBundleID == settings.chosenPlayerID,
-                                     learning: settings.learning,
-                                     remaining: remaining, note: settings.learningNote, pauseMode: settings.learningPauseMode,
-                                     locked: locked)
+        // The countdown changes neither the step to do nor its words. What
+        // follows the step is on this view, which stays: the list is a new
+        // one as the countdown comes or goes, in the same update as its step
+        // (K3a-1, the full check, 2026-12-23).
+        let groups = shownSteps(remaining: nil)
         let steps = groups.adding + groups.learning
-        // Locked, the permission comes right above the learning steps it
-        // unlocks.
-        let before = locked ? groups.adding : steps
-        let after = locked ? groups.learning : []
         // Waiting for a permission, VoiceOver hears why instead of a step.
         var announcement = steps.currentAnnouncement
         if locked, let control = settings.permissions.control, case .learning(let name, _) = model.phase {
             announcement = LearningPermissionStep.announcement(control, name: name)
         }
-        return VStack(alignment: .leading, spacing: 8) {
-            ForEach(before, id: \.title) { step($0, locked: false, last: $0.title == steps.last?.title) }
-            if locked, let control = settings.permissions.control, case .learning(let name, _) = model.phase {
-                LearningPermissionStep(model: settings, permission: control, access: settings.permissions.controlAccess, name: name)
-                ForEach(after, id: \.title) { step($0, locked: true, last: $0.title == steps.last?.title) }
+        return VStack(alignment: .leading, spacing: 0) {
+            if let deadline = settings.learningPauseDeadline, case .learning(hasPlayed: true)? = settings.learning {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    stepList(remaining: max(0, deadline.timeIntervalSince(context.date)))
+                }
+            } else {
+                stepList(remaining: nil)
             }
         }
         .announcesCurrentStep(announcement, atOnce: locked)
@@ -261,6 +249,32 @@ struct AddWebAppView: View {
         // Gone (the window closed), it moves nothing: a focus set once a view
         // was gone crashed macOS's focus system (CI, 2026-11-01).
         .onDisappear { refocus?.cancel() }
+    }
+
+    /// The steps as they stand, with the time left to pause it, if any.
+    private func shownSteps(remaining: TimeInterval?) -> (adding: [ChecklistStep], learning: [ChecklistStep]) {
+        Self.stepGroups(for: model.phase, siteAsked: model.siteAsked, closedWithoutAdding: model.closedWithoutAdding,
+                        madeIsChosen: model.madeBundleID == settings.chosenPlayerID,
+                        learning: settings.learning,
+                        remaining: remaining, note: settings.learningNote, pauseMode: settings.learningPauseMode,
+                        locked: learningLocked)
+    }
+
+    private func stepList(remaining: TimeInterval?) -> some View {
+        let locked = learningLocked
+        let groups = shownSteps(remaining: remaining)
+        let steps = groups.adding + groups.learning
+        // Locked, the permission comes right above the learning steps it
+        // unlocks.
+        let before = locked ? groups.adding : steps
+        let after = locked ? groups.learning : []
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(before, id: \.title) { step($0, locked: false, last: $0.title == steps.last?.title) }
+            if locked, let control = settings.permissions.control, case .learning(let name, _) = model.phase {
+                LearningPermissionStep(model: settings, permission: control, access: settings.permissions.controlAccess, name: name)
+                ForEach(after, id: \.title) { step($0, locked: true, last: $0.title == steps.last?.title) }
+            }
+        }
     }
 
     /// Once the web app is chosen, learning it needs its control permission

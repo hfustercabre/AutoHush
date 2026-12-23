@@ -169,6 +169,14 @@ struct PlayerCheckHelperTests {
         #expect(PlayerCheckHelper.nowPlaying(fromList: output) == ["com.example.discs": true, "com.example.tv": false])
     }
 
+    @Test("an app with several clients in Now Playing plays while any of them does, in whatever order they come (K4b-7 of 12-23)")
+    func nowPlayingListSeveralClients() {
+        let paused = "com.example.browser\t412\tPaused\t1\tBrowser", playing = "com.example.browser\t500\tPlaying\t0\tBrowser"
+        #expect(PlayerCheckHelper.nowPlaying(fromList: "\(playing)\n\(paused)") == ["com.example.browser": true])
+        #expect(PlayerCheckHelper.nowPlaying(fromList: "\(paused)\n\(playing)") == ["com.example.browser": true])
+        #expect(PlayerCheckHelper.nowPlaying(fromList: "\(paused)\n\(paused)") == ["com.example.browser": false])
+    }
+
     @Test("the apps that can play are those with a reason")
     func canPlay() {
         let output = "/Applications/Discs.app\tits bundle reports\telectron\tAXManualAccessibility\n/Applications/Notes.app\t\t\t\n"

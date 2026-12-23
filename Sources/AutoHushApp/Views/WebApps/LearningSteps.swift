@@ -35,7 +35,12 @@ struct LearningSteps: View {
     var action: @MainActor (StepButton) -> Void = { _ in }
 
     var body: some View {
-        Group {
+        // The countdown changes neither the step to do nor its words. Said on
+        // this view, which stays: the list is a new one as the countdown
+        // comes or goes, in the same update as its step (K3a-1, the full
+        // check, 2026-12-23).
+        let announcement = locked ? lockedAnnouncement : shown(remaining: nil).currentAnnouncement
+        VStack(alignment: .leading, spacing: 0) {
             if let deadline, hasPlayed, !hasPaused, !locked, pauseMode.pausesByHand {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     list(remaining: max(0, deadline.timeIntervalSince(context.date)))
@@ -44,16 +49,20 @@ struct LearningSteps: View {
                 list(remaining: nil)
             }
         }
+        .announcesCurrentStep(announces ? announcement : nil, atOnce: announces && locked)
+    }
+
+    /// The steps as they stand, with the time left to pause it, if any.
+    private func shown(remaining: TimeInterval?) -> [ChecklistStep] {
+        Self.steps(name: name, hasPlayed: hasPlayed, hasPaused: hasPaused, locked: locked,
+                   remaining: remaining, note: note, pauseMode: pauseMode)
     }
 
     private func list(remaining: TimeInterval?) -> some View {
-        let steps = Self.steps(name: name, hasPlayed: hasPlayed, hasPaused: hasPaused, locked: locked,
-                               remaining: remaining, note: note, pauseMode: pauseMode)
+        let steps = shown(remaining: remaining)
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(steps, id: \.title) { step($0, last: lastInCard && $0.title == steps.last?.title) }
         }
-        .announcesCurrentStep(announces ? (locked ? lockedAnnouncement : steps.currentAnnouncement) : nil,
-                              atOnce: announces && locked)
     }
 
     /// Play, then AutoHush pauses it: the one to do now has its tip, its

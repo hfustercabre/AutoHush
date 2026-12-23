@@ -10,6 +10,9 @@ package protocol OutputDisconnectWatching: AnyObject, Sendable {
     /// Calls `onDisconnect` each time the output in use goes away, until `stop()`.
     func start(onDisconnect: @escaping @Sendable () -> Void)
     func stop()
+    /// Whether the output that last went away is the one in use again: asked
+    /// as the Mac wakes, of one that went while it slept (G-1 of 12-23).
+    func isGoneOutputBack() async -> Bool
 }
 
 /// `OutputDisconnectWatching` through Core Audio. The output in use is
@@ -45,6 +48,12 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
     /// (`nil` for one without a jack to tell).
     private var output: AudioObjectID?
     private var jackConnected: Bool?
+    /// The lasting IDs of the output in use, of the one in use before it,
+    /// and of the last one that went away (`isGoneOutputBack`): read while
+    /// it's there, as its object ID changes when it comes back.
+    private var outputUID: String?
+    private var leftUID: String?
+    private var goneUID: String?
     let clock: @Sendable () -> Date
     private var told = DisconnectsTold()
     /// The output in use and the one just left (`check`).
@@ -82,8 +91,24 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
             systemListener = nil
             follow(nil)
             loss = OutputLoss()
+            leftUID = nil
+            goneUID = nil
             onDisconnect = nil
         }
+    }
+
+    package func isGoneOutputBack() async -> Bool {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in continuation.resume(returning: goneOutputIsBack()) }
+        }
+    }
+
+    /// By the output in use now, read afresh: a change of it may still be on
+    /// its way here. One whose jack tells isn't back while that's empty.
+    private func goneOutputIsBack() -> Bool {
+        guard let goneUID, let device = defaultOutput(), Self.uid(of: device) == goneUID else { return false }
+        var address = Self.jackAddress
+        return !AudioObjectHasProperty(device, &address) || Self.jackIsConnected(device)
     }
 
     /// The devices or the output in use changed: the one in use is gone
@@ -92,7 +117,10 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
     private func check() {
         guard onDisconnect != nil else { return }
         let current = defaultOutput()
-        if let reason = loss.update(output: output, current: current, devices: Self.devices(), now: clock()) {
+        let devices = Self.devices()
+        if let reason = loss.update(output: output, current: current, devices: devices, now: clock()) {
+            // The one in use, or, still there, the one just left.
+            goneUID = output.map(devices.contains) == false ? outputUID : leftUID
             disconnected(because: reason)
         }
         if current != output { follow(current) }
@@ -105,6 +133,8 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
             AudioObjectRemovePropertyListenerBlock(output, &address, queue, jackListener)
         }
         jackListener = nil
+        leftUID = outputUID
+        outputUID = device.flatMap(Self.uid)
         output = device
         jackConnected = nil
         guard let device else { return }
@@ -118,7 +148,10 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
     private func jackChanged() {
         guard onDisconnect != nil, let output else { return }
         let connected = Self.jackIsConnected(output)
-        if jackConnected == true, !connected { disconnected(because: "its jack was unplugged") }
+        if jackConnected == true, !connected {
+            goneUID = outputUID
+            disconnected(because: "its jack was unplugged")
+        }
         jackConnected = connected
     }
 
@@ -130,6 +163,10 @@ package final class CoreAudioOutputDisconnectWatcher: OutputDisconnectWatching, 
 
     private static func devices() -> [AudioObjectID] {
         CoreAudioProperty.objectIDs(kAudioHardwarePropertyDevices, of: CoreAudioProperty.systemObject)
+    }
+
+    private static func uid(of device: AudioObjectID) -> String? {
+        CoreAudioProperty.string(kAudioDevicePropertyDeviceUID, of: device)
     }
 
     private static func jackIsConnected(_ device: AudioObjectID) -> Bool {

@@ -486,4 +486,47 @@ extension PlaybackArbiterTests {
         await arbiter.waitUntilIdle()
         #expect(mute.unmuteCount == 1) // silent: its pause took
     }
+
+    @Test("a look left from a pause that's over doesn't judge the next one, a starting app's taken over: it stays AutoHush's, resumed once that app stops (K1a-5 of 12-23)")
+    func watchEndsWithItsPause() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), published = LastPublished(), scheduler = ManualDebounceScheduler()
+        let arbiter = await pausedForAnotherApp(player, clock: clock, published: published, scheduler: scheduler)
+        #expect(await arbiter.restartWatch != nil)
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await arbiter.waitForResume()
+        await TestWait.until { await player.playCallCount == 1 }
+        await arbiter.waitForResume()
+        // An app that pauses other players starts within that look's second.
+        let started = clock.now
+        clock.advance(by: 0.2)
+        await pausedElsewhere(player, arbiter)
+        await arbiter.sourceChanged("com.example.streamer", playing: true, heardSince: started)
+        #expect(await arbiter.pausedByUs)
+        for _ in scheduler.scheduledDelays { await scheduler.completeNext() }
+        await arbiter.waitUntilIdle()
+        #expect(await arbiter.pausedByUs)
+        #expect(published.state == .pausedByMonitor)
+        await arbiter.sourceChanged("com.example.streamer", playing: false)
+        await TestWait.until { await player.playCallCount == 2 }
+    }
+
+    @Test("an app pausing the music at once (no fade-out) during a resume's fade-in: that resume's end doesn't say it plays (K1a-7 of 12-23)")
+    func resumeEndKeepsNewerPause() async {
+        let player = MockMusicPlayer(), steps = FadeSteps(holdingAt: 3)
+        await player.setVolumeLevel(60)
+        var configuration = AppConfiguration.testing
+        configuration.fadeOutDuration = 0
+        configuration.fadeInDuration = 2
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
+                                      fadeSleep: { _ in await steps.step() })
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        await TestWait.until { await steps.count == 3 } // fading in
+        await arbiter.sourceChanged("com.example.streamer", playing: true)
+        #expect(await arbiter.pausedByUs)
+        await steps.letGo(3)
+        await arbiter.waitForResume()
+        #expect(await player.state == .paused)
+        #expect(await arbiter.playerState == .paused)
+    }
 }

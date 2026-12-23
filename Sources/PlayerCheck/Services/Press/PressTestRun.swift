@@ -119,12 +119,14 @@ import WebAppPlayers
 
     private func ready() -> Bool {
         guard going else { return false }
+        endIfAppQuit(pid)
         if trialRan, !isPlaying(pid), playAgain() {
             if firstState { noteLearningPlaying(pid: pid) }
             return true
         }
         going = waitUntilPlaying(pid)
         stopIfRequested(going ? nil : "stopped while waiting for \(appName) to play")
+        endIfAppQuit(pid)
         if !going {
             TestResults.notTried = "not tried: it didn't play"
             say("  stopped: \(appName) didn't play within 2 minutes")
@@ -174,6 +176,7 @@ import WebAppPlayers
         let states: [WindowState?] = TestScope.windowTest.map { $0.states } ?? [TestScope.windowsClosed ? .windowsClosed : nil]
         for (index, next) in states.enumerated() where going {
             stopIfRequestedHere()
+            endIfAppQuit(pid)
             state = next
             if let next {
                 say(CheckReportLine.windowState(index + 1, of: states.count, next))
@@ -183,6 +186,7 @@ import WebAppPlayers
                 let why = windowTest.putIn(next)
                 stopState.setInTrial(false)
                 stopIfRequestedHere()
+                endIfAppQuit(pid) // else each state left would read as its window out of reach
                 if let why {
                     say("\(CheckReportLine.notTested): \(why)")
                     windowTest.untested[next] = why
@@ -224,6 +228,7 @@ import WebAppPlayers
                     Polling.wait(seconds: 120, every: 0.5, runLoop: true, until: { !isPlaying(pid) || stopState.isRequested })
                     inputBlock.resume()
                     stopIfRequested("stopped while waiting for \(appName) to be paused")
+                    endIfAppQuit(pid)
                     if !isPlaying(pid) {
                         say("  it paused: learning")
                         learnPageButton(pid: pid)
@@ -280,6 +285,7 @@ import WebAppPlayers
             }
             firstState = false
         }
+        endIfAppQuit(pid)
         // The last trial's play may have failed (`.pausedOnly`): played again
         // before its window goes back, so the check ends where the app was
         // (`playAgain` says by which way).

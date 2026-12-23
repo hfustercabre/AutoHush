@@ -44,8 +44,9 @@ final class UpdateController {
     var availableUpdate: AppRelease? {
         didSet { reportOffer() }
     }
-    /// An update is being downloaded and installed.
-    @ObservationIgnored var isInstalling = false {
+    /// An update is being downloaded and installed. Observed: Settings →
+    /// About dims Check Now meanwhile.
+    var isInstalling = false {
         didSet { reportOffer() }
     }
 
@@ -67,8 +68,11 @@ final class UpdateController {
     @ObservationIgnored var checking: Task<Void, Never>?
     /// Someone asked for the check under way, so its result is shown.
     @ObservationIgnored var resultWanted = false
+    /// The download to keep under way, and its release's version: an
+    /// install of it asked for meanwhile waits for it.
+    @ObservationIgnored var downloading: (version: AppVersion, task: Task<Void, Never>)?
     /// An update is being downloaded to keep.
-    @ObservationIgnored var isDownloading = false
+    var isDownloading: Bool { downloading != nil }
     /// The latest version GitHub reported this session; a kept download of
     /// any other version is deleted.
     @ObservationIgnored var latestVersion: AppVersion?

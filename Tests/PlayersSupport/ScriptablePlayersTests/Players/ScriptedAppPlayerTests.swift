@@ -119,6 +119,70 @@ struct ScriptedAppPlayerTests {
         #expect(app.state.withLock { $0.documentVolumes } == ["Song A": 0.6, "Song B": 0.8])
     }
 
+    /// Two songs playing at once, each at its own volume.
+    private func twoPlaying() -> FakeScriptedApp {
+        FakeScriptedApp {
+            $0.documents = [("Song A", true), ("Song B", true)]
+            $0.documentVolumes = ["Song A": 1, "Song B": 0.25]
+        }
+    }
+
+    @Test("two documents playing at once fade each by its own volume, and each gets its own back (K4a-7 of 12-23)")
+    func documentsKeepTheirVolumes() async throws {
+        let app = twoPlaying()
+        let quickTime = documentVolumePlayer(app)
+        #expect(await quickTime.volume() == 100)
+        try await quickTime.setVolume(50)
+        #expect(app.state.withLock { $0.documentVolumes } == ["Song A": 0.5, "Song B": 0.125])
+        // Read during the fade (one called off coming back up): not taken for the user's.
+        #expect(await quickTime.volume() == 50)
+        try await quickTime.setVolume(0)
+        try await quickTime.pause()
+        try await quickTime.setVolume(100)
+        #expect(app.state.withLock { $0.documentVolumes } == ["Song A": 1, "Song B": 0.25])
+
+        // Changed by the user meanwhile: the next fade is from there.
+        app.state.withLock { $0.documentVolumes["Song B"] = 0.5 }
+        #expect(await quickTime.volume() == 100)
+        try await quickTime.setVolume(0)
+        try await quickTime.play()
+        try await quickTime.setVolume(100)
+        #expect(app.state.withLock { $0.documentVolumes } == ["Song A": 1, "Song B": 0.5])
+    }
+
+    @Test("during a fade, the first document closed leaves the other its own volume, and one that joins keeps its own")
+    func documentsChangeDuringFade() async throws {
+        let app = twoPlaying()
+        let quickTime = documentVolumePlayer(app)
+        #expect(await quickTime.volume() == 100)
+        try await quickTime.setVolume(50)
+        app.state.withLock {
+            $0.documents = [("Song B", true), ("Song C", true)]
+            $0.documentVolumes["Song C"] = 0.75
+        }
+        #expect(await quickTime.volume() == 50) // the fade's, not Song B's 0.125
+        try await quickTime.setVolume(20)
+        #expect(app.state.withLock { abs($0.documentVolumes["Song C"]! - 0.15) } < 0.001)
+        try await quickTime.setVolume(100)
+        #expect(app.state.withLock { $0.documentVolumes } == ["Song A": 0.5, "Song B": 0.25, "Song C": 0.75])
+    }
+
+    @Test("quit during a fade and opened again, its documents' volumes are read afresh")
+    func documentVolumesOfANewProcess() async throws {
+        let app = twoPlaying()
+        let quickTime = documentVolumePlayer(app)
+        #expect(await quickTime.volume() == 100)
+        try await quickTime.setVolume(10)
+        app.state.withLock {
+            $0.pid = 4343
+            $0.documents = [("Song D", true)]
+            $0.documentVolumes = ["Song D": 0.5]
+        }
+        #expect(await quickTime.volume() == 50)
+        try await quickTime.setVolume(50)
+        #expect(app.state.withLock { $0.documentVolumes } == ["Song D": 0.5])
+    }
+
     @Test("paused, a document's own volume is read from and set on the one it paused")
     func documentVolumeOfTheOneItPaused() async throws {
         let app = twoSongsApp()

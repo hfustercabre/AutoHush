@@ -12,19 +12,7 @@ extension PlaybackArbiter {
     /// is for what it can't tell: a sound that never stopped (a pause that
     /// didn't take), and a state that changed.
     func watchRestart(after delay: TimeInterval) {
-        if let restartWatch {
-            // Its wait ends at once, so the called-off watch is over now, not
-            // when its time would have come; its look then gives way, a newer
-            // watch in its place (B-4 of 11-11: cancelling its task did
-            // nothing, the wait it awaits running on).
-            restartWatch.wait.cancel()
-            let id = UUID()
-            calledOffWatches[id] = restartWatch
-            Task { [weak self] in
-                await restartWatch.task.value
-                await self?.watchEnded(id)
-            }
-        }
+        callOffRestartWatch()
         let wait = debounceScheduler.scheduleDebounce(after: delay)
         let task = Task { [weak self, debounceScheduler] in
             _ = await wait.value
@@ -32,6 +20,26 @@ extension PlaybackArbiter {
             await self?.lookForRestart(after: wait)
         }
         restartWatch = (task, wait)
+    }
+
+    /// The pending look is called off: a newer one takes its place, or the
+    /// pause it was for is over (`publishPlaybackState`), so it doesn't
+    /// judge the next one, which may be a starting app's, taken over, with
+    /// no look of its own (K1a-5 of 12-23).
+    func callOffRestartWatch() {
+        guard let restartWatch else { return }
+        self.restartWatch = nil
+        // Its wait ends at once, so the called-off watch is over now, not
+        // when its time would have come; its look then gives way, no longer
+        // the one pending (B-4 of 11-11: cancelling its task did nothing,
+        // the wait it awaits running on).
+        restartWatch.wait.cancel()
+        let id = UUID()
+        calledOffWatches[id] = restartWatch
+        Task { [weak self] in
+            await restartWatch.task.value
+            await self?.watchEnded(id)
+        }
     }
 
     private func watchEnded(_ id: UUID) { calledOffWatches[id] = nil }
@@ -248,10 +256,12 @@ extension PlaybackArbiter {
     /// Said to play again during AutoHush's pause with nothing measured, and
     /// not by the user: paused again (nothing to mute it by without its
     /// sound); refused, it's muted where it can be, else its pause failed.
+    /// Taking only once that pause ended with the music playing, it's undone
+    /// (`pressPause`; K1a-6 of 12-23).
     private func pauseAgain() async -> Bool {
         logger.info("[arbiter] \(self.player.name, privacy: .public) says it plays again during the pause, not by the user — paused again")
         do {
-            try await player.pause()
+            try await pressPause { [player] in try await player.pause() }
         } catch {
             return await muteInsteadOfPause("refused to pause again",
                                             failure: error as? MusicPlayerError ?? .playerCommandFailed(.pressFailed))

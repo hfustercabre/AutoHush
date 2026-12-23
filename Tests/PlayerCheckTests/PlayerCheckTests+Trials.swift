@@ -1,3 +1,4 @@
+import Foundation
 import AutoHushKit
 import Testing
 @testable import PlayerCheck
@@ -14,6 +15,24 @@ extension PlayerCheckTests {
         #expect(whyFailed(.menu, in: .visible, .didNotPause) == "no button to press")
         #expect(noRowProblem(rows: 0, mine: 0) == "the panel showed no rows")
         #expect(noRowProblem(rows: 3, mine: 2, showing: "Pause").hasPrefix("2 of the panel's rows with Pause show Calculator's song"))
+    }
+
+    @Test("the wait for it to play ends once its process is gone: opened again, it's another one (K4b-3 of 12-23)", .timeLimit(.minutes(1)))
+    @MainActor func waitEndsWithTheApp() {
+        let start = SteadyClock.now()
+        #expect(!waitUntilPlaying(.max - 1, seconds: 20)) // no process has this number
+        #expect(SteadyClock.now().timeIntervalSince(start) < 10)
+    }
+
+    @Test("a check whose app quit ends as failed, not as a stop nor as done; one whose app runs goes on (K4b-3 of 12-23)", .timeLimit(.minutes(1)))
+    func endsWithTheApp() async {
+        await #expect(processExitsWith: .exitCode(CheckExitStatus.failed)) {
+            await MainActor.run {
+                endIfAppQuit(getpid()) // it runs: nothing ends
+                guard !stopState.isPuttingBack else { return }
+                endIfAppQuit(.max - 1) // no process has this number
+            }
+        }
     }
 
     @Test("a trial: paused and played again, it works; not paused, the press is undone; a play that took late, only when pressed again, or not at all works only half; a track that ended meanwhile says so")

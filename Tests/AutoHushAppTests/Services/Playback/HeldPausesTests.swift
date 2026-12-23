@@ -221,7 +221,7 @@ struct HeldPausesTests {
         #expect(libraryMonitoring.configurations.map(\.musicPlayerBundleID) == ["com.example.library"])
     }
 
-    @Test("sleep forgets them all; quitting stops each with its volume back")
+    @Test("sleep forgets them all, each told of it before it stops (K1a-4 of 12-23); quitting stops each with its volume back")
     func sleepAndQuit() async {
         let held = HeldPauses()
         let viewerMonitoring = FakeMonitoring()
@@ -229,11 +229,47 @@ struct HeldPausesTests {
         held.keep(viewerMonitoring, token: UUID(), player: viewer)
         held.keep(streamerMonitoring, token: UUID(), player: streamer)
         held.stopAll()
-        #expect(viewerMonitoring.stops == 1 && streamerMonitoring.stops == 1 && held.isEmpty)
+        #expect(held.isEmpty)
+        await TestWait.until { viewerMonitoring.sleepStops == 1 && streamerMonitoring.sleepStops == 1 }
+        #expect(viewerMonitoring.stops == 0 && streamerMonitoring.stops == 0)
 
         let fading = FakeMonitoring()
         held.keep(fading, token: UUID(), player: viewer)
         await held.stopAndRestoreAll()
         #expect(fading.restoredStops == 1 && held.isEmpty)
+    }
+
+    @Test("one whose pause is ending as the Mac sleeps stops at once: it holds nothing to pause for real (K1a-4 of 12-23)")
+    func endingStopsAtOnceForSleep() {
+        let held = HeldPauses()
+        let ending = FakeMonitoring(), token = UUID()
+        held.keep(ending, token: token, player: viewer)
+        #expect(held.takes(.holdsPause(false), from: token)) // it plays again, fading in
+        held.stopAll()
+        #expect(ending.stops == 1 && ending.sleepStops == 0)
+    }
+
+    @Test("quitting while one still stops for a sleep waits for it, its player let go of only then (K1a-4 of 12-23)")
+    func quitWaitsForSleepStop() async {
+        let held = HeldPauses()
+        let sleeping = FakeMonitoring(), pressed = Gate(), answered = Gate(), ended = Locked(false)
+        held.onEnded = { _ in ended.value = true }
+        sleeping.whileStoppingForSleep = {
+            await pressed.open()
+            await answered.wait()
+        }
+        held.keep(sleeping, token: UUID(), player: viewer)
+        held.stopAll()
+        await pressed.wait()
+        #expect(held.isEmpty && held.isStoppingForSleep)
+        #expect(!ended.value)
+        let quit = Task {
+            await held.stopAndRestoreAll()
+            return sleeping.sleepStops
+        }
+        await Task.yield()
+        await answered.open()
+        #expect(await quit.value == 1)
+        #expect(ended.value && !held.isStoppingForSleep)
     }
 }

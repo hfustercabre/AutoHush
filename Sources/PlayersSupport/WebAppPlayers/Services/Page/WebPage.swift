@@ -1,4 +1,5 @@
 import Foundation
+import AutoHushKit
 
 /// A web app's pages, read and pressed through Accessibility. Calls block:
 /// `SafariWebAppPlayer` makes them on a queue of its own. A protocol, so
@@ -10,10 +11,12 @@ package protocol WebPage: Sendable {
     /// else (none there) on any Space; `nil` while it has no window. A
     /// window on another Space while one is here isn't read (each look
     /// would take the slower search of every Space): a button found there
-    /// earlier is still read by its handle.
-    func buttons(pid: pid_t) -> [PageButton]?
-    /// Whether the app has a window, on any Space (minimized ones too).
-    func hasWindow(pid: pid_t) -> Bool
+    /// earlier is still read by its handle. Throws when the app doesn't
+    /// answer which windows it has (busy): not the same as having none.
+    func buttons(pid: pid_t) throws(AXReadFailed) -> [PageButton]?
+    /// Whether the app has a window, on any Space (minimized ones too);
+    /// throws when it doesn't answer.
+    func hasWindow(pid: pid_t) throws(AXReadFailed) -> Bool
     /// The button as it is now; `nil` once it's gone (the page reloaded) or
     /// doesn't answer.
     func button(_ handle: ButtonHandle) -> PageButton?

@@ -86,7 +86,7 @@ struct Highlightable: ViewModifier {
             let enabled = isEnabled && isAvailable
             // Its own light: a move redraws the controls it concerns only.
             let light = keyboard.light(id)
-            let isOn = keyboard.shows(id, isEnabled: enabled)
+            let isOn = keyboard.shows(id, isEnabled: enabled, explains: reason != nil)
             let focusShows = isFocused && !keyboard.hidesFocus
             let lit = focusShows || isLit || isOn
             // The keyboard's focus (a click's, with keyboard navigation on) is the keys' too.
@@ -138,9 +138,11 @@ struct Highlightable: ViewModifier {
                                                 tabOnly: tabOnly,
                                                 scroll: scroll == nil ? nil : { actions.scroll?($0) ?? false }))
                 }
-                .onChange(of: enabled) { keyboard.update(id, isEnabled: enabled) }
-                // A reason that comes or goes while it stays (Option held in the players).
-                .onChange(of: reason != nil) { keyboard.update(id, explains: reason != nil) }
+                // Its reason comes or goes while it stays (Option held in the
+                // players), often as it's dimmed or not: told at once, or in
+                // between it would be dimmed with nothing to say, and lose
+                // the highlight (K3b-2, the full check, 2026-12-23).
+                .onChange(of: [enabled, reason != nil]) { keyboard.update(id, isEnabled: enabled, explains: reason != nil) }
                 .onChange(of: lit) { removal?.lit(lit) }
                 .onChange(of: Drawing(), initial: true) {
                     actions.press = press

@@ -391,4 +391,100 @@ extension PlaybackArbiterTests {
         await arbiter.waitUntilIdle()
         #expect(await arbiter.pausedByUs)
     }
+
+    @Test("a page muting itself in place of the pause at once as the output goes away is told that pause is forgotten: nothing else would lift its mute (K4a-5 of 12-23)")
+    func disconnectForgetsPagesMuteInPlace() async {
+        let player = MockMusicPlayer.webPage()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = PlaybackArbiter(player: MockMutingMusicPlayer(player), configuration: configuration,
+                                      debounceScheduler: ManualDebounceScheduler(), fadeSleep: { _ in })
+        await arbiter.handleOutputDisconnected()
+        #expect(await player.commandLog == ["pause", "forgetPause"])
+    }
+
+    @Test("so is one whose pause for an app is being pressed as the output goes away, or, the Mac asleep by then, once it wakes (K4a-5 of 12-23)",
+          arguments: [false, true])
+    func disconnectDuringPressForgetsPagesMute(asleep: Bool) async {
+        let player = MockMusicPlayer.webPage()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = PlaybackArbiter(player: MockMutingMusicPlayer(player), configuration: configuration,
+                                      debounceScheduler: ManualDebounceScheduler(), fadeSleep: { _ in })
+        await player.setBeforePause {
+            await arbiter.handleOutputDisconnected()
+            if asleep { await arbiter.setAsleep(true) }
+        }
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.waitUntilIdle()
+        #expect(await player.commandLog == (asleep ? ["pause"] : ["pause", "forgetPause"]))
+        #expect(await !arbiter.pausedByUs)
+        await arbiter.setAsleep(false)
+        await arbiter.waitUntilIdle()
+        #expect(await player.commandLog == ["pause", "forgetPause"])
+    }
+
+    @Test("so is one playing again by itself, paused once more by its backups as the output goes away while the tap standing for its pause is made (K4a-5 of 12-23)")
+    func disconnectWhileTapMadeForgetsPagesMute() async {
+        let player = MockMusicPlayer.webPage(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = await pausedForAnotherApp(player, clock: clock, mute: mute, published: published,
+                                                configuration: configuration, muting: true)
+        mute.whileMuting = { await arbiter.handleOutputDisconnected() }
+        await reportsPlaying(player, arbiter, clock: clock)
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 1)
+        #expect(await !arbiter.pausedByUs)
+        #expect(await player.uncoveredPauses == 1)
+        #expect(await player.commandLog.last == "forgetPause") // after that press, not only as its pause ended
+    }
+
+    @Test("paused by AutoHush, playing again by itself, and fading out again for a second app as the output goes away: that fade stops where it got to, and the music stays paused, the user's, once the apps stop (K1a-3 of 12-23)")
+    func disconnectDuringFadeOutOfHeldPause() async {
+        let player = MockMusicPlayer(state: .playing)
+        // Fade-out steps 1–10, the wait before its volume is set back 11, the second fade-out from 12.
+        let steps = FadeSteps(holdingAt: 14)
+        let arbiter = await disconnectArbiter(player, steps: steps)
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        #expect(await arbiter.pausedByUs)
+        await player.setState(.playing) // by itself, not reported yet
+        await arbiter.handleSourceChange(sourceID: "com.example.streamer", isPlaying: true)
+        await TestWait.until { await steps.count == 14 }
+        await arbiter.handleOutputDisconnected()
+        await steps.letGo(14)
+        await arbiter.waitUntilIdle()
+        #expect(await steps.count == 15) // no more of the fade, only the wait before the volume is set back
+        #expect(await player.state == .paused)
+        #expect(await player.volumeLevel == 60)
+        #expect(await !arbiter.pausedByUs)
+        for app in ["org.example.viewer", "com.example.streamer"] { await arbiter.sourceChanged(app, playing: false) }
+        await arbiter.waitUntilIdle()
+        #expect(await player.playCallCount == 0)
+    }
+
+    @Test("the same before that fade-out began: paused at once, without a fade, and left paused (K1a-3 of 12-23)")
+    func disconnectBeforeFadeOutOfHeldPause() async {
+        let player = MockMusicPlayer(state: .playing), hearing = Hearing(.unknown), steps = FadeSteps()
+        await player.setVolumeLevel(60)
+        var configuration = AppConfiguration.testing
+        configuration.pausesOnOutputDisconnect = true
+        let arbiter = PlaybackArbiter(player: player, configuration: configuration, debounceScheduler: ManualDebounceScheduler(),
+                                      fadeSleep: { _ in await steps.step() }, hearsPlayer: { await hearing.answer(since: $0) })
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await player.setState(.playing)
+        let faded = await steps.count
+        hearing.beforeAnswer = {
+            hearing.beforeAnswer = nil
+            await arbiter.handleOutputDisconnected()
+        }
+        await arbiter.sourceChanged("com.example.streamer", playing: true)
+        await arbiter.waitUntilIdle()
+        #expect(await steps.count == faded + 1) // only the wait before the volume is set back
+        #expect(await player.state == .paused)
+        #expect(await !arbiter.pausedByUs)
+        for app in ["org.example.viewer", "com.example.streamer"] { await arbiter.sourceChanged(app, playing: false) }
+        await arbiter.waitUntilIdle()
+        #expect(await player.playCallCount == 0)
+    }
 }

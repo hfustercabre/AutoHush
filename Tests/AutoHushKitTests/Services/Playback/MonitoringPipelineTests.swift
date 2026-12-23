@@ -84,6 +84,21 @@ struct MonitoringPipelineTests {
         #expect(!setup.outputs.isWatching)
     }
 
+    @Test("the output gone while the Mac sleeps: as it wakes, the watcher says whether it's back, and the player is paused only when it isn't (G-1 of 12-23)",
+          arguments: [false, true])
+    func outputGoneAsleep(isBack: Bool) async {
+        let player = MockMusicPlayer(state: .playing)
+        let setup = Setup(player: player, pausesOnOutputDisconnect: true)
+        await setup.pipeline.start()
+        setup.outputs.isBack.value = isBack
+        setup.pipeline.setAsleep(true)
+        setup.outputs.disconnect()
+        setup.pipeline.setAsleep(false)
+        await setup.pipeline.settled()
+        #expect(await player.pauseCallCount == (isBack ? 0 : 1))
+        setup.pipeline.stop()
+    }
+
     @Test("with Pause on disconnect, paused, an app playing, the output going away: the player starts by itself as AutoHush's pause at once reads it, its report waiting behind that press, the user clicking in it only after that report: the report's time reaches the arbiter, so that start isn't taken for the click after it, and is paused for the app (N1 of the F2 fix's round 12); the same on a pipeline's clock a day behind SteadyClock's: the report is timed on it too (R-4 of the 1.4.16 review)", arguments: [0, -86_400] as [TimeInterval])
     func reportWaitingBehindPressKeepsItsTime(clockOffset: TimeInterval) async throws {
         let player = MockMusicPlayer(state: .paused), inputAt = Locked<Date?>(nil), answers = ManualSleep()
@@ -190,7 +205,9 @@ struct MonitoringPipelineTests {
 
     @Test("a call that came into the pause taken over reaches the arbiter, and only then (C-1 of 1.4.7's review)", arguments: [false, true])
     func callDuringPauseTakenOver(_ call: Bool) async {
-        let setup = Setup(player: MockMusicPlayer(state: .paused))
+        // The waits by hand: a run that stalls doesn't resume the pause taken
+        // over before its call is read (T-1 of 12-23).
+        let setup = Setup(player: MockMusicPlayer(state: .paused), debounceScheduler: ManualDebounceScheduler())
         #expect(await setup.pipeline.start(takingOverPause: true, pauseHold: PauseHold(call: call)))
         #expect(await setup.pipeline.arbiter.pause.call == call)
         setup.pipeline.stop()

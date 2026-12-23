@@ -142,7 +142,8 @@ extension PlayerSession {
 
     /// What AutoHush paused stays paused after the Mac sleeps: the
     /// arbiter forgets the pause as the Mac falls asleep, when the other
-    /// apps' sound stops too, and decides nothing until it's awake.
+    /// apps' sound stops too, and decides nothing until it's awake. Those
+    /// held of players not chosen any more are told the same, then stop.
     func setAsleep(_ asleep: Bool) {
         guard asleep != isAsleep else { return }
         isAsleep = asleep
@@ -203,7 +204,7 @@ extension PlayerSession {
         // Those left with a pause held, which they then end with AutoHush.
         let left = Array(leftPlayers.values)
         leftPlayers = [:]
-        guard monitoring != nil || !heldPauses.isEmpty else {
+        guard monitoring != nil || !heldPauses.isEmpty || heldPauses.isStoppingForSleep else {
             let releasing = ([player].compactMap { $0 } + left).filter(\.releasesOnQuit)
             guard !releasing.isEmpty else { return nil }
             return Task { for each in releasing { await each.release() } }

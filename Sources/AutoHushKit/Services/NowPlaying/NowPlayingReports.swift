@@ -1,3 +1,4 @@
+import Darwin.membership
 import Foundation
 import OSLog
 
@@ -146,28 +147,65 @@ package final class NowPlayingReports: @unchecked Sendable {
     package var isAvailable: Bool { lock.withLock { given || (administrator && !failed && clock() >= restsUntil) } }
 
     /// Whether this account is an administrator's: macOS's log opens only to
-    /// the admin group (80). Unknown, it's taken as one, and opening the log tells.
+    /// the admin group (80).
     package static let isAdministrator: Bool = {
         var groups = [gid_t](repeating: 0, count: 256)
         let count = getgroups(Int32(groups.count), &groups)
-        return count < 0 || groups.prefix(Int(count)).contains(80)
+        return isAdministrator(groups: count < 0 ? nil : Array(groups.prefix(Int(count))), isMember: isInAdminGroup)
     }()
+
+    private static let adminGroup: gid_t = 80
+
+    /// Whether an account in `groups` (`getgroups`; `nil`: unread) is an
+    /// administrator's. That list ends at `NGROUPS_MAX` groups, so one that
+    /// long may leave the admin group out (a managed Mac's accounts are in
+    /// many): Directory Services is asked then (`isMember`). Unknown, it's
+    /// taken as one, and opening the log tells.
+    static func isAdministrator(groups: [gid_t]?, isMember: () -> Bool?) -> Bool {
+        guard let groups, !groups.contains(adminGroup) else { return true }
+        return groups.count >= Int(NGROUPS_MAX) ? isMember() ?? true : false
+    }
+
+    /// Whether Directory Services has this account in the admin group;
+    /// `nil` when it doesn't say.
+    static func isInAdminGroup() -> Bool? {
+        var user = [UInt8](repeating: 0, count: 16), group = user
+        var isMember: Int32 = 0
+        guard mbr_uid_to_uuid(getuid(), &user) == 0, mbr_gid_to_uuid(adminGroup, &group) == 0,
+              mbr_check_membership(&user, &group, &isMember) == 0 else { return nil }
+        return isMember != 0
+    }
+
+    /// What the log says of an app (`answer(of:)`).
+    package enum Answer: Equatable, Sendable {
+        case reported(Client)
+        /// The app reported nothing, or the log can't be read.
+        case nothing
+        /// The log's past is still being read (about half a second): what
+        /// the app reported isn't known yet.
+        case reading
+    }
 
     /// The app's newest client with a report (a web app's media process may
     /// come and go), whose process still runs: a crashed app's last report
-    /// doesn't outlive it. `nil` when it reported none, while the log is
-    /// first read (it's followed from then on), or when the log can't be read.
-    package func latest(of bundleID: String) -> Client? {
-        guard isAvailable else { return nil }
-        let ready = lock.withLock { () -> Bool in
+    /// doesn't outlive it. The log is followed from the first question on.
+    package func answer(of bundleID: String) -> Answer {
+        guard isAvailable else { return .nothing }
+        let answer = lock.withLock { () -> Answer? in
             lastAsked = clock()
-            return self.ready
+            guard ready else { return nil }
+            return Self.latest(of: bundleID, in: clients, stillRuns: processRuns).map { .reported($0) } ?? .nothing
         }
-        guard ready else {
-            followSoon()
-            return nil
-        }
-        return lock.withLock { Self.latest(of: bundleID, in: clients, stillRuns: processRuns) }
+        if let answer { return answer }
+        followSoon()
+        return .reading
+    }
+
+    /// The app's newest report (`answer(of:)`); `nil` when it reported none,
+    /// while the log is first read, or when the log can't be read.
+    package func latest(of bundleID: String) -> Client? {
+        guard case .reported(let client) = answer(of: bundleID) else { return nil }
+        return client
     }
 
     /// The newest of `clients` that is `bundleID`'s, reported a state, isn't

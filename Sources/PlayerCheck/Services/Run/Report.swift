@@ -193,12 +193,6 @@ func wayTitle(_ key: Way) -> String { CheckReportLine.wayTitle(key) }
             let worked = results.filter { $0.result == .worked }.map(\.state.title)
             let failed = results.filter { $0.result != .worked }.map(\.state.title)
             say("  It works with its window " + worked.joined(separator: ", ") + "; not " + failed.joined(separator: ", ") + ".")
-            if let browser = webAppBrowser,
-               results.contains(where: { $0.result != .worked && [WindowState.minimized, .hidden].contains($0.state) }) {
-                say("  \(browser) makes a page pressable only while its window can be seen, and this tool turns its switch on for")
-                say("  each press: minimized or hidden, that fails. Turned on while the window was in view and kept on (as a player")
-                say("  could keep it), presses take minimized too (a Chrome web app's did).")
-            }
             if launchedWithOption == false, results.contains(where: { $0.result != .worked && WindowState.outOfView.contains($0.state) }) {
                 say("  Opened with \(LaunchOption.occludedWindows), Chromium keeps its page taking presses while its window is covered")
                 say("  or on another desktop: relaunch it with that option (Add an App's Reopen, or the Player Check app's Relaunch)")

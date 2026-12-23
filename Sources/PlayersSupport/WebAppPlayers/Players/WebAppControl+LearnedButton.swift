@@ -5,7 +5,8 @@ import AutoHushKit
 // WebAppControl: pressing the learned button.
 extension WebAppControl {
     /// The learned button. With two windows of the web app there are two, in
-    /// the same place: the one that says the music plays wins.
+    /// the same place: the one that says the music plays wins. An app that
+    /// doesn't answer leaves the one known as it was.
     func lookup(_ recipe: PlayPauseRecipe, pid: pid_t, now: Date) -> Lookup {
         if let button, let found = page.button(button), let shown = recipe.state(of: found) {
             if shown != .playing, let other = playingElsewhere(recipe, pid: pid, now: now) {
@@ -15,8 +16,14 @@ extension WebAppControl {
             }
             return .found(found)
         }
+        let looked: [PageButton]?
+        do {
+            looked = try look(pid: pid, now: now)
+        } catch {
+            return .notAnswering
+        }
         button = nil
-        guard let buttons = look(pid: pid, now: now) else { return .noWindow }
+        guard let buttons = looked else { return .noWindow }
         guard let found = Self.playing(in: buttons, recipe: recipe, place: page.place(of:))
             ?? recipe.find(in: buttons, place: page.place(of:)) else { return .missing(buttons: buttons) }
         button = found.handle
@@ -31,7 +38,7 @@ extension WebAppControl {
     private func playingElsewhere(_ recipe: PlayPauseRecipe, pid: pid_t, now: Date) -> PageButton? {
         if let checked = otherWindowsCheckedAt, now.timeIntervalSince(checked) < Self.otherWindowsInterval { return nil }
         otherWindowsCheckedAt = now
-        guard page.isPlayingSound(pid: pid), let buttons = look(pid: pid, now: now) else { return nil }
+        guard page.isPlayingSound(pid: pid), let buttons = try? look(pid: pid, now: now) else { return nil }
         return Self.playing(in: buttons, recipe: recipe, place: page.place(of:))
     }
 
@@ -43,19 +50,21 @@ extension WebAppControl {
 
     /// The page's buttons; `nil` while the app has no window, and for a
     /// while after a look found none (longer each time), unless its sound is
-    /// on.
-    func look(pid: pid_t, now: Date) -> [PageButton]? {
+    /// on. Throws when the app doesn't answer: that says nothing of its
+    /// windows, so the next look waits for nothing.
+    func look(pid: pid_t, now: Date) throws(AXReadFailed) -> [PageButton]? {
         guard mayLookForWindows(pid: pid, now: now) else { return nil }
-        let buttons = page.buttons(pid: pid)
+        let buttons = try page.buttons(pid: pid)
         noteWindow(shows: buttons != nil, at: now)
         return buttons
     }
 
     /// Whether the app has a window, without reading its page; `false` for a
-    /// while after a look found none, as for `look`.
-    func windowShows(pid: pid_t, now: Date) -> Bool {
+    /// while after a look found none, and thrown when it doesn't answer, as
+    /// for `look`.
+    func windowShows(pid: pid_t, now: Date) throws(AXReadFailed) -> Bool {
         guard mayLookForWindows(pid: pid, now: now) else { return false }
-        let shows = page.hasWindow(pid: pid)
+        let shows = try page.hasWindow(pid: pid)
         noteWindow(shows: shows, at: now)
         return shows
     }

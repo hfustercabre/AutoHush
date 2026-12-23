@@ -58,6 +58,22 @@ extension AddAppModelTests {
         if offered { await TestWait.until { model.stage == .ready } } else { #expect(model.stage == .done(model.result!)) }
     }
 
+    @Test("a check cut short, its last window states not tested, offers Check Again beside Use; one whose Mac has no other desktop doesn't (K4b-1)",
+          arguments: [([CheckResult.WindowState.minimized, .hidden], true), ([.otherDesktop, .otherDesktopCovered, .fullScreen], false), ([], false)])
+    func cutShort(untested: [CheckResult.WindowState], offered: Bool) async {
+        let world = World()
+        let model = await AddAppModel.ready(on: world)
+        model.startCheck()
+        await TestWait.until { world.panel == ["shown"] }
+        let states = CheckResult.WindowState.trip.map { CheckResult.StateResult(state: $0, outcome: untested.contains($0) ? .untested : .worked) }
+        world.run.finish(.finished(CheckResult(
+            ways: [CheckResult.WayResult(kind: .menu, mark: .works, states: states)],
+            setup: PlayerSetup(bundleID: "com.example.player", name: "Player", appURL: URL(filePath: "/Applications/Player.app"),
+                               ways: [.menu(menuName: "Playback")]))))
+        await TestWait.until { model.result != nil }
+        #expect(model.state(of: .use) == .current && model.offersCheckAgain == offered)
+    }
+
     @Test("after Check Again beside Use, Back to Result brings the last result back until the new check starts: while it waits to play, and once it's ready")
     func backToResult() async {
         let world = World()

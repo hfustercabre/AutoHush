@@ -123,7 +123,7 @@ func stopNow(_ code: Int32) -> Never {
     if !changes.waitForSets(timeout: switchSetTimeout) {
         log("(a switch being set didn't finish within \(Int(switchSetTimeout)) s of the switches put back)")
     }
-    if let front = changes.frontToRestore { bringForward(front) }
+    if let front = changes.frontToRestore?.urlWhileRunning() { bringForward(front) }
     // Now Playing, when a press shows it meanwhile (the user hid it).
     NowPlayingSetting.restoreIfLeft(defaults: nowPlayingRecord)
     nowPlayingReports.stop()
@@ -142,6 +142,24 @@ func stopNow(_ code: Int32) -> Never {
     // The deadline waits for what follows (`StopState.putBackAllowance`).
     stopState.beginPuttingBack()
     say("  " + (line ?? "stopped: \(appName) was played again first"))
+    putBackAndStop(CheckExitStatus.stop)
+}
+
+/// The checked app quit (or crashed) during its test, its process `pid`
+/// gone: the check ends without a result, what it changed put back, rather
+/// than asking for a process that's gone to play, and judging its ways by
+/// that (K4b-3 of the 2026-12-23 full check). Opened again meanwhile, it's
+/// another process, in a window state of its own: to be checked again.
+@MainActor func endIfAppQuit(_ pid: pid_t) {
+    guard !NowPlayingReports.stillRuns(pid) else { return }
+    stopState.beginPuttingBack()
+    log("  \(appName) quit during the check: no result")
+    putBackAndStop(CheckExitStatus.failed)
+}
+
+/// Ends the test before its end: the app's window put back first, when it's
+/// away, then the rest (`stopNow`).
+@MainActor private func putBackAndStop(_ status: Int32) -> Never {
     // Input free before the window's state is read again for its line, as
     // when a check finishes (the 1.2.9 review: Stop held it a second more).
     let windowTest = stopState.isWindowAway ? TestScope.windowTest : nil
@@ -149,7 +167,7 @@ func stopNow(_ code: Int32) -> Never {
     if inputBlock.end() { say(CheckReportLine.free) }
     if let windowTest { say(windowTest.putBackLine(problem: problem)) }
     unmuteAfterTest("the check stopped")
-    stopNow(CheckExitStatus.stop)
+    stopNow(status)
 }
 
 /// Kept for as long as the tool runs.

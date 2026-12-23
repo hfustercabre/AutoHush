@@ -49,6 +49,7 @@ import ScriptablePlayers
         } else {
             playedFirst = waitUntilPlaying(pid)
             stopIfRequested("stopped while waiting for \(appName) to play: nothing was moved or pressed")
+            endIfAppQuit(pid)
             if playedFirst == false { say("  stopped: \(appName) didn't play within 2 minutes; nothing was moved or pressed") }
         }
     }
@@ -101,6 +102,9 @@ import ScriptablePlayers
                 + " each way that needs none is tried once, as it is")
         }
     }
+    // Quit since it was playing: reading its page may bring it forward,
+    // which would open it again.
+    if testing, let running { endIfAppQuit(running.processIdentifier) }
     guard !onlyItsPage else { return }
     if playedFirst == false {
         // The test stopped: its page isn't built (an Electron app's may be

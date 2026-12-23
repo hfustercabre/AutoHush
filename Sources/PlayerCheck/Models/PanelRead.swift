@@ -40,7 +40,7 @@ struct PanelRead {
     /// Why `row` was taken as the app's, for the log (never its text).
     @MainActor func why(_ row: PanelRow, remembered: String?) -> String {
         if showsApp(row) { return rowFound(row, by: texts) }
-        if row.text == remembered { return remembered == panelRowText ? "the row pressed before" : "the row it changed with before" }
+        if let remembered, PanelRows.isSame(row.text, remembered) { return remembered == panelRowText ? "the row pressed before" : "the row it changed with before" }
         return "the only row playing, while it holds Now Playing"
     }
 }

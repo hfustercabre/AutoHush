@@ -9,6 +9,7 @@ final class MockUpdateInstaller: UpdateInstalling, @unchecked Sendable {
     private var _prepareError: any Error?
     private var _downloadError: any Error?
     private var _calls: [String] = []
+    private var _putBacks = 0
     private var _lowDataModeAllowed: [Bool] = []
     /// Runs while an update is prepared, e.g. to make AutoHush busy meanwhile.
     private let onPrepare: @Sendable () async -> Void
@@ -68,6 +69,13 @@ final class MockUpdateInstaller: UpdateInstalling, @unchecked Sendable {
 
     func discard(_ update: PreparedUpdate) {
         record("discard \(update.version)")
+    }
+
+    /// How many times it was asked to put back what a quit left.
+    var putBacks: Int { lock.withLock { _putBacks } }
+
+    func putBackWhatWasLeft() async {
+        lock.withLock { _putBacks += 1 }
     }
 
     private func record(_ call: String) {

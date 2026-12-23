@@ -530,6 +530,19 @@ extension AppDelegateTests {
     }
 
     @MainActor
+    @Test("nor is the player the user's while other apps play: the AutoHush opened after the update would pause it for them (G-2 of 12-23)")
+    func playerLeftToUserIsNoQuietMoment() async {
+        let scratch = Scratch()
+        scratch.windowOpen = false
+        let (sut, monitorings) = makeSUT(scratch)
+        await start(sut)
+        monitorings.made[0].send(.leftToUser(true))
+        #expect(!sut.isQuietMoment)
+        monitorings.made[0].send(.leftToUser(false)) // the apps stopped
+        #expect(sut.isQuietMoment)
+    }
+
+    @MainActor
     @Test("while Add an App's check runs, the player session's pause is held until the check ends, and the menu says so")
     func pauseHeldForCheck() async {
         let (sut, monitorings) = makeSUT()

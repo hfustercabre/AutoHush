@@ -94,6 +94,39 @@ extension PlaybackArbiterTests {
         #expect(await player.playCallCount == 0)
     }
 
+    @Test("the same, the page playing by the time that press's turn comes, and refusing it: it's paused for the app, as at its start (R-2 of 1.4.13's review)")
+    func pageMuteWhilePressWaitsPausedOnceItFails() async {
+        let player = MockMusicPlayer(state: .paused), presses = OutputGonePresses(), gate = Gate()
+        await player.setPlaysAnyway(true)
+        let muting = MockMutingMusicPlayer(player)
+        let arbiter = raceArbiter(muting, presses: presses)
+        let other = await otherMonitoringsPress(player, presses: presses, gate: gate)
+        let asked = await presses.asked
+        let handling = Locked<Task<Void, Never>?>(nil)
+        await muting.setBeforeMute {
+            await muting.setBeforeMute(nil)
+            handling.value = Task { await arbiter.handleOutputDisconnected() }
+            await TestWait.until { await presses.asked == asked + 1 } // its press waits its turn
+        }
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.waitForPause()
+        #expect(await !arbiter.pausedByUs)
+        await player.setPlaysAnyway(false)
+        await player.setState(.playing) // the ad over
+        await player.setFailPause(StubError.failed) // that press refused
+        let pressed = Locked(0)
+        await player.setBeforePause {
+            pressed.value += 1
+            if pressed.value > 1 { await player.setFailPause(nil) } // the app's pause takes
+        }
+        await gate.open()
+        await other.value
+        await handling.value?.value
+        await arbiter.waitUntilIdle()
+        #expect(await player.state == .paused)
+        #expect(await arbiter.pausedByUs)
+    }
+
     @Test("a page playing, an app starting, AutoHush's pause reading it as the output goes away, its pause at once taking during that read, the page heard anyway (its ignored press muting it): that mute isn't held as AutoHush's pause on top, the page is told its pause is forgotten, never resumed on the next output once the app stops (R-2 of 1.4.13's review)")
     func pageMuteAfterPressAtOnceNotHeld() async {
         let player = MockMusicPlayer(state: .playing)

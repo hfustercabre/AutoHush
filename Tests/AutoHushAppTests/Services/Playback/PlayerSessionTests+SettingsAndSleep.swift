@@ -47,7 +47,7 @@ extension PlayerSessionTests {
         session.setAsleep(true)
         session.setAsleep(true)
         #expect(current.asleep == [true])
-        #expect(held.isStopped)
+        await TestWait.until { held.sleepStops == 1 } // told before it stops (K1a-4 of 12-23)
 
         session.retry() // the player relaunched in a dark wake, say
         await TestWait.until { bench.monitorings.of(Players.second).count == 2 }

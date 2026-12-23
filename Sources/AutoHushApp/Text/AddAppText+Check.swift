@@ -205,6 +205,14 @@ extension AddAppText {
                          table: "AddApp", comment: "Add an App window, under “The menu bar’s Now Playing panel” when it worked in a check that found the app's windows closed (tried once, nothing moved)")
                 : String(localized: "With its windows closed",
                          table: "AddApp", comment: "Add an App window, under a way that paused and played the app in a check that found its windows closed (tried once, nothing moved)")
+        // Some states couldn't be tested (a Mac with one desktop), or the
+        // check was cut short (K4b-1, the user's pick, 2026-12-23).
+        case .works where way.states.contains { $0.outcome == .untested }:
+            way.kind == .panel
+                ? String(localized: "In the window states tested, but it opens on screen for a moment",
+                         table: "AddApp", comment: "Add an App window, under “The menu bar’s Now Playing panel” when it worked in every state of the app's window the check could test, but some couldn't be tested (e.g. on another desktop, with only one)")
+                : String(localized: "In the window states tested",
+                         table: "AddApp", comment: "Add an App window, under a way that paused and played the app in every state of its window the check could test, but some couldn't be tested (e.g. on another desktop, with only one)")
         case .works:
             way.kind == .panel
                 ? String(localized: "In every window state, but it opens on screen for a moment",

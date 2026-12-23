@@ -50,6 +50,40 @@ extension PlaybackArbiterTests {
         #expect(calls.value == [true, false])
     }
 
+    @Test("a player that doesn't answer as its pause is taken over is read again, as a resume does: taken over once it says it's paused, given up after its tries (G-4 of 12-23)",
+          arguments: [1, 2, 3])
+    func takenOverOnceAnswered(unanswered: Int) async {
+        let player = MockMusicPlayer(state: .paused), scheduler = ManualDebounceScheduler()
+        await player.setUnansweredStateQueries(unanswered)
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler)
+        let taking = Task { await arbiter.takeOverPause() }
+        let waits = min(unanswered, PlaybackArbiter.resumeRetries)
+        for wait in 1...waits {
+            await TestWait.until { scheduler.scheduledDelays.count == wait }
+            #expect(scheduler.scheduledDelays.last == PlaybackArbiter.resumeRetryDelay)
+            await scheduler.completeNext()
+        }
+        let answered = unanswered <= PlaybackArbiter.resumeRetries
+        #expect(await taking.value == answered)
+        #expect(await arbiter.pausedByUs == answered)
+        #expect(await player.stateQueryCount == waits + 1)
+    }
+
+    @Test("the Mac going to sleep, or the monitoring stopping, while a player that doesn't answer is waited for: its pause isn't taken over, and it's read no more (G-4 of 12-23)",
+          arguments: [false, true])
+    func takeOverGivenUpMeanwhile(stops: Bool) async {
+        let player = MockMusicPlayer(state: .paused), scheduler = ManualDebounceScheduler()
+        await player.setUnansweredStateQueries(1)
+        let arbiter = PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler)
+        let taking = Task { await arbiter.takeOverPause() }
+        await TestWait.until { scheduler.scheduledDelays.count == 1 }
+        if stops { await arbiter.shutdown() } else { await arbiter.setAsleep(true) }
+        await scheduler.completeNext()
+        #expect(await !taking.value)
+        #expect(await !arbiter.pausedByUs)
+        #expect(await player.stateQueryCount == 1)
+    }
+
     @Test("how the pause is held is told once for each change, never the same twice in a row: a mute and a call taken back, then the pause over")
     func pauseHoldToldOncePerChange() async {
         var configuration = AppConfiguration.testing

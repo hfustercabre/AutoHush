@@ -12,7 +12,9 @@ import Foundation
 /// press through its panel, then hidden again (the user, 2026-10-16), and
 /// the value to put back is kept until it is, with the process that showed
 /// it, so a quit or a crash meanwhile is put right at the next start
-/// (`restoreIfLeft`).
+/// (`restoreIfLeft`). From macOS 27.3 it does nothing: Now Playing is a Live
+/// Activity there, with a switch of its own, and the panel opens without it
+/// (`AccessibilityNowPlayingPanel.isLiveActivity`).
 package enum NowPlayingSetting {
     /// The flag that hides it.
     static let hiddenFlag = 8
@@ -49,8 +51,9 @@ package enum NowPlayingSetting {
         CFPreferencesSynchronize(domain as CFString, kCFPreferencesCurrentUser, kCFPreferencesCurrentHost)
     }
 
-    /// Whether the user hid Now Playing from the menu bar.
-    package static var isHidden: Bool { isHidden(read()) }
+    /// Whether the user hid Now Playing from the menu bar, so that the panel
+    /// can't be opened: never from macOS 27.3.
+    package static var isHidden: Bool { !AccessibilityNowPlayingPanel.isLiveActivity && isHidden(read()) }
 
     /// Whether `value` hides it; never set, it shows.
     static func isHidden(_ value: Int?) -> Bool { value.map { $0 & hiddenFlag != 0 } ?? false }

@@ -13,8 +13,8 @@ typealias Scripting = ScriptingDictionary
 @MainActor var scriptingNote: String?
 
 /// The app's dictionary, as AutoHush reads it (`ScriptingDictionary.read`):
-/// its .sdef as it is; else, as `sdef` prints it, only while the app runs:
-/// `sdef` opens an app to ask it, and this tool never launches one, as
+/// its .sdef as it is; else, as macOS makes one, only while the app runs:
+/// macOS opens an app to ask it, and this tool never launches one, as
 /// AutoHush never does. `nil` when it has none.
 @MainActor func readScripting(_ url: URL) -> Scripting? {
     let running = NSRunningApplication.running(bundleID) != nil

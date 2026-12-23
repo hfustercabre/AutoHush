@@ -174,6 +174,34 @@ struct PlayerSessionTakeBackTests {
         await session.quit()?.value
     }
 
+    @Test("a held player muted in place of its pause, another one chosen since, is paused for real as the Mac sleeps, before its mute is lifted: it doesn't wake playing (K1a-4 of 12-23)")
+    func heldMuteSleeps() async {
+        let rig = Rig()
+        let player = MockMusicPlayer(bundleID: ChoosablePlayers.first, name: "First", failPauseWith: MockMusicPlayer.refused)
+        let session = await rig.mutedForVideo(player)
+        session.choose(rig.other)
+        await TestWait.until { session.state.health == .ready && rig.pipelines.count == 2 }
+        await player.setFailPause(nil) // it takes its pause now
+        let mutedAsPressed = Locked<[Bool]>([])
+        await player.setBeforePause { [sound = rig.sound] in mutedAsPressed.append(sound.isMuted) }
+        session.setAsleep(true)
+        await TestWait.until(otherwise: { "\(rig.sound.changes)" }) { !rig.sound.isMuted }
+        #expect(await player.state == .paused)
+        #expect(mutedAsPressed.value == [true])
+        await session.quit()?.value
+    }
+
+    @Test("a held page muted in place of its pause, which refuses that pause, isn't left muted as the Mac sleeps: nothing follows it after (K1a-4 of 12-23)")
+    func heldPageMuteSleeps() async {
+        let rig = Rig()
+        let session = await rig.mutedForVideo(await rig.player(.page))
+        session.choose(rig.other)
+        await TestWait.until { session.state.health == .ready && rig.pipelines.count == 2 }
+        session.setAsleep(true)
+        await TestWait.until(otherwise: { "\(rig.sound.changes)" }) { !rig.sound.isMuted }
+        await session.quit()?.value
+    }
+
     @Test("AutoHush quitting while the start that takes it back checks the player: the mute is lifted, and nothing starts after")
     func quitDuringTakeBack() async {
         let rig = Rig()

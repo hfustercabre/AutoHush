@@ -172,7 +172,8 @@ package final class MonitoringPipeline {
             inputToPlayer: readers.playerInput(player.bundleID, clock),
             playerMute: readers.playerMute(player.bundleID) { tapsAllowed.withLock { $0 } },
             tapsAllowed: { tapsAllowed.withLock { $0 } },
-            outputGonePresses: outputGonePresses
+            outputGonePresses: outputGonePresses,
+            goneOutputIsBack: { [outputDisconnects = readers.outputDisconnects] in await outputDisconnects.isGoneOutputBack() }
         )
         let monitor = AudioMonitor(
             configuration: configuration,
@@ -322,6 +323,19 @@ package final class MonitoringPipeline {
         forwarders.forEach { $0.cancel() }
         let arbiter = arbiter
         shutdown = Task { await arbiter.shutdown(handingOver: handingOver) }
+    }
+
+    /// Stops as the Mac goes to sleep, once its arbiter has been told: it
+    /// won't follow its player after waking, so a player muted in place of
+    /// its pause is paused for real first, as the chosen one is
+    /// (`PlaybackArbiter.setAsleep`; K1a-4 of 12-23). Told directly, as
+    /// `start` does, ahead of the commands on their way: it ends with it.
+    package func stopForSleep() async {
+        guard !isStopped else { return }
+        sleepChanges += 1
+        await arbiter.setAsleep(true, change: sleepChanges)
+        await arbiter.releaseMuteForgottenInSleep()
+        stop()
     }
 
     /// Stops, and waits until a faded-down player has its volume back, and

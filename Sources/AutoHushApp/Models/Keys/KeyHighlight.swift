@@ -251,32 +251,25 @@ final class KeyHighlight {
     /// A highlighted control dimmed, or gone, gives the highlight to the
     /// innermost other one still under the pointer (the card around the
     /// card's Try Again), as leaving it does; none, without one. One that
-    /// `explains` itself keeps the keys' highlight.
-    func update(_ id: UUID, isEnabled: Bool) {
+    /// `explains` itself (`HighlightReason`) keeps the keys' highlight, until
+    /// it has no reason any more. Both are told together: they may change at
+    /// once.
+    func update(_ id: UUID, isEnabled: Bool, explains: Bool = false) {
         controls[id]?.isEnabled = isEnabled
-        orderOnArrival = nil
-        guard !isEnabled, highlighted == id else { return }
-        if controls[id]?.explains == true, lights[id]?.byKeys == true { return }
-        point(at: innermostHovered(excluding: id))
-    }
-
-    /// A reason to be dimmed came or went (`HighlightReason`) without the
-    /// control drawn anew: the keys stop on it while it has one; dimmed
-    /// and highlighted, it gives the highlight up once it has none, as
-    /// `update(_:isEnabled:)` does.
-    func update(_ id: UUID, explains: Bool) {
         controls[id]?.explains = explains
         orderOnArrival = nil
-        guard !explains, highlighted == id, controls[id]?.isEnabled == false else { return }
+        guard !isEnabled, highlighted == id else { return }
+        if explains, lights[id]?.byKeys == true { return }
         point(at: innermostHovered(excluding: id))
     }
 
     /// Whether `id` shows the highlight now: enabled, or dimmed but
-    /// explaining itself to the keys.
-    func shows(_ id: UUID, isEnabled: Bool) -> Bool {
+    /// explaining itself to the keys. Both as it's being drawn: `update` tells
+    /// them only after, and that draws nothing again.
+    func shows(_ id: UUID, isEnabled: Bool, explains: Bool) -> Bool {
         let light = light(id)
         guard light.isOn else { return false }
-        return isEnabled || (controls[id]?.explains == true && light.byKeys)
+        return isEnabled || (explains && light.byKeys)
     }
 
     func remove(_ id: UUID) {

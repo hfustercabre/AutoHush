@@ -107,12 +107,15 @@ struct TextChoiceTests {
                 return CheckResult.WayKind.allCases.map { Row("\($0)", WayText.title($0)) }
             case .wayNote:
                 func note(_ kind: CheckResult.WayKind, _ mark: CheckResult.Mark, failed: [CheckResult.WindowState] = [],
-                          windowsClosed: Bool = false) -> String {
-                    AddAppText.wayNote(.init(kind: kind, mark: mark, failedStates: failed), app: app, windowsClosed: windowsClosed)
+                          untested: [CheckResult.WindowState] = [], windowsClosed: Bool = false) -> String {
+                    AddAppText.wayNote(.init(kind: kind, mark: mark, failedStates: failed, states: untested.map { .init(state: $0, outcome: .untested) }),
+                                       app: app, windowsClosed: windowsClosed)
                 }
                 return [
                     Row("works", note(.menu, .works), note(.script, .works)),
                     Row("works, the panel", note(.panel, .works)),
+                    Row("works, a state not tested", note(.menu, .works, untested: [.fullScreen])),
+                    Row("works, the panel, a state not tested", note(.panel, .works, untested: [.fullScreen])),
                     Row("works, windows closed", note(.menu, .works, windowsClosed: true)),
                     Row("works, the panel, windows closed", note(.panel, .works, windowsClosed: true)),
                     Row("some", note(.page, .some, failed: [.covered, .otherDesktop])),
@@ -278,8 +281,9 @@ struct TextChoiceTests {
 
     /// What Add an App's last step says of a way the check tried.
     private func wayNote(_ kind: CheckResult.WayKind, _ mark: CheckResult.Mark, failed: [CheckResult.WindowState] = [],
-                         windowsClosed: Bool = false) -> String {
-        AddAppText.wayNote(.init(kind: kind, mark: mark, failedStates: failed), app: Self.app, windowsClosed: windowsClosed)
+                         untested: [CheckResult.WindowState] = [], windowsClosed: Bool = false) -> String {
+        AddAppText.wayNote(.init(kind: kind, mark: mark, failedStates: failed, states: untested.map { .init(state: $0, outcome: .untested) }),
+                           app: Self.app, windowsClosed: windowsClosed)
     }
 
     @Test("the check's notes say when AppleScript only toggles, a permission is missing, Now Playing is hidden, or which window states failed")
@@ -294,6 +298,9 @@ struct TextChoiceTests {
         #expect(wayNote(.menu, .works, windowsClosed: true) == "With its windows closed")
         #expect(wayNote(.panel, .works, windowsClosed: true) == "With its windows closed, but it opens on screen for a moment")
         #expect(wayNote(.menu, .works) == "In every window state")
+        // Some states not tested (one desktop, a check cut short): never said to work in every one (K4b-1).
+        #expect(wayNote(.menu, .works, untested: [.otherDesktop, .otherDesktopCovered]) == "In the window states tested")
+        #expect(wayNote(.panel, .works, untested: [.hidden]) == "In the window states tested, but it opens on screen for a moment")
         #expect(wayNote(.page, .noWindow) == "Not checked: its windows were closed")
         // A way that failed with its windows closed says so: it may work with one open (2026-10-28).
         #expect(wayNote(.menu, .none, windowsClosed: true) == "It didn’t pause and play \(Self.app) with its windows closed")

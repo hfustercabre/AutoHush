@@ -6,6 +6,15 @@ import WebAppPlayers
 
 // CheckedPlayer: its state, from its sure signs, its level and its reports.
 extension CheckedPlayer {
+    /// What a read of its signs went through on its way.
+    struct SignReads {
+        /// Its page was read.
+        var page = false
+        /// macOS's log was still being first read, so what it reported to
+        /// Now Playing isn't known yet.
+        var logPending = false
+    }
+
     /// Asked when AutoHush is about to pause or play it (and as it starts):
     /// its level may be listened to then.
     package func playerState() async -> PlayerState {
@@ -21,17 +30,21 @@ extension CheckedPlayer {
 
     private func state(polled: Bool) async -> PlayerState {
         guard let pid = processIdentifier() else { return .notRunning }
-        var pageRead = false
-        var sure = await sureState(pid: pid, polled: polled, pageRead: &pageRead)
+        var reads = SignReads()
+        var sure = await sureState(pid: pid, polled: polled, reads: &reads)
         // Its page's read lifted its mute (paused for real, the ad over): its
         // signs, read before that pause, are read again (U1 of 11-27: its
         // script's "playing" skipped the resume, the music left paused).
-        if !pageRead, await readMutedPage() { sure = await sureState(pid: pid, polled: polled, pageRead: &pageRead) }
+        if !reads.page, await readMutedPage() { sure = await sureState(pid: pid, polled: polled, reads: &reads) }
         if sure != .unknown { return sure }
         // Told by its level, which isn't listened to now: an open output
         // tells nothing (Qobuz keeps its own open while paused).
         let soundIsOn = await soundOnNow(pid)
         if polled, parts.hearing != nil { return soundIsOn ? .unknown : .paused }
+        // Its report isn't read yet (the log's first half second, after a
+        // launch or a minute unasked): a pause whose output is still open
+        // isn't taken for playing meanwhile, and dropped.
+        if soundIsOn, reads.logPending { return .unknown }
         return soundIsOn ? .playing : .paused
     }
 
@@ -57,8 +70,8 @@ extension CheckedPlayer {
     /// presses are checked by this, and a script that only toggles asks it.
     func sureState() async -> PlayerState {
         guard let pid = processIdentifier() else { return .notRunning }
-        var pageRead = false
-        return await sureState(pid: pid, polled: false, pageRead: &pageRead)
+        var reads = SignReads()
+        return await sureState(pid: pid, polled: false, reads: &reads)
     }
 
     /// Its page muted in place of a pause, though another sign told its
@@ -76,9 +89,9 @@ extension CheckedPlayer {
     /// `polled`: read once a second, its sound isn't listened to (the user,
     /// 2026-10-16: else macOS's recording dot stays on all day): one told by
     /// its level goes by its keep-awake assertion then, and a report isn't
-    /// checked against its level. `pageRead`: whether its page was read.
-    private func sureState(pid: pid_t, polled: Bool, pageRead: inout Bool) async -> PlayerState {
-        if let state = await signsSay(parts.signs, pid: pid, polled: polled, pageRead: &pageRead) { return state }
+    /// checked against its level. `reads`: what was read on the way.
+    private func sureState(pid: pid_t, polled: Bool, reads: inout SignReads) async -> PlayerState {
+        if let state = await signsSay(parts.signs, pid: pid, polled: polled, reads: &reads) { return state }
         // Its Now Playing row (and report) doesn't follow it: only its sound
         // tells, and between decisions its keep-awake assertion.
         if parts.hearing != nil {
@@ -88,21 +101,21 @@ extension CheckedPlayer {
             }
             return await heardNow(pid).map { $0 ? .playing : .paused } ?? .unknown
         }
-        if let reported = await reported(pid: pid, polled: polled) { return reported }
+        if let reported = await reported(pid: pid, polled: polled, reads: &reads) { return reported }
         guard routes else { return .unknown }
-        return await signsSay(parts.backupSigns, pid: pid, polled: polled, backups: true, pageRead: &pageRead) ?? .unknown
+        return await signsSay(parts.backupSigns, pid: pid, polled: polled, backups: true, reads: &reads) ?? .unknown
     }
 
     /// The first of `signs` that tells its state; a backup's AppleScript is
     /// asked only once Automation for it is allowed, so macOS asks nothing.
-    /// `pageRead`: set once its page is read.
+    /// `reads`: its page is noted once read.
     private func signsSay(_ signs: [any MusicPlayer], pid: pid_t, polled: Bool, backups: Bool = false,
-                          besidesPage: Bool = false, pageRead: inout Bool) async -> PlayerState? {
+                          besidesPage: Bool = false, reads: inout SignReads) async -> PlayerState? {
         for sign in signs where !(besidesPage && sign is SafariWebAppPlayer) {
             if backups, sign is ScriptedAppPlayer, await !backupAllowed(.script, pid) { continue }
             let state: PlayerState
             if let page = sign as? SafariWebAppPlayer {
-                pageRead = true
+                reads.page = true
                 state = polled ? await page.polledPlayerState() : await page.playerState()
             } else {
                 state = await sign.playerState()
@@ -120,11 +133,11 @@ extension CheckedPlayer {
     /// follow (a minimized Deezer's stay, 2026-11-03).
     func stateBesidesPage() async -> PlayerState {
         guard let pid = processIdentifier() else { return .notRunning }
-        var pageRead = false // never: its page asks this
-        if let state = await signsSay(parts.signs, pid: pid, polled: false, besidesPage: true, pageRead: &pageRead) { return state }
-        if parts.hearing == nil, let reported = await reported(pid: pid, polled: false) { return reported }
+        var reads = SignReads() // its page never read: it asks this
+        if let state = await signsSay(parts.signs, pid: pid, polled: false, besidesPage: true, reads: &reads) { return state }
+        if parts.hearing == nil, let reported = await reported(pid: pid, polled: false, reads: &reads) { return reported }
         if routes, let state = await signsSay(parts.backupSigns, pid: pid, polled: false, backups: true, besidesPage: true,
-                                              pageRead: &pageRead) { return state }
+                                              reads: &reads) { return state }
         return await heardNow(pid).map { $0 ? .playing : .paused } ?? .unknown
     }
 

@@ -104,6 +104,35 @@ struct FocusAutoPauseTests {
         #expect(setup.preferences.focusAutoPause == nil)
     }
 
+    @Test("what the user set by hand during the first Focus stands after a second one, whether AutoHush saw it start or was opened during it (K2-1)", arguments: [false, true])
+    func userChangeStandsAfterASecondFocus(atLaunch: Bool) {
+        let setup = Setup(now: now) // on
+        setup.focus.follow(true, now: now)
+        setup.settings.setAutoPause(false) // from the menu, during the first
+
+        if atLaunch {
+            setup.relaunched().followAtLaunch(false, now: now)
+        } else {
+            setup.focus.follow(false, now: now)
+        }
+        setup.focus.follow(nil, now: now)
+        #expect(!setup.settings.isAutoPauseActive)
+        #expect(setup.preferences.focusAutoPause == nil)
+    }
+
+    @Test("a second Focus's end brings back a “Turn off for” the user set during the first (K2-1)")
+    func snoozeStandsAfterASecondFocus() {
+        let setup = Setup(now: now)
+        setup.focus.follow(true, now: now)
+        setup.settings.snooze(.oneHour, now: now)
+        let set = setup.preferences.autoPause
+
+        setup.focus.follow(false, now: now)
+        #expect(setup.preferences.focusAutoPause == FocusAutoPauseNote(noted: set, applied: false))
+        setup.focus.follow(nil, now: now)
+        #expect(setup.preferences.autoPause == set)
+    }
+
     @Test("a Focus's end is still followed after the app was quit during it")
     func noteSurvivesRelaunch() {
         let setup = Setup(now: now)

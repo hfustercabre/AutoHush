@@ -506,6 +506,15 @@ extension AppDelegateTests {
     }
 
     @MainActor
+    @Test("an update AutoHush quit while preparing is cleaned up at the next launch (K2-4)")
+    func nextLaunchCleansUpAnUpdate() async {
+        let installer = MockUpdateInstaller()
+        let (next, _) = makeSUT(updateInstaller: installer)
+        next.putBackWhatWasLeft()
+        await TestWait.until { installer.putBacks == 1 }
+    }
+
+    @MainActor
     @Test("the Mac's volume lowered for the music (Level the volume) stays as it is as AutoHush quits and at the next launch; an older version's record of it is forgotten")
     func loweredVolumeLeft() {
         let scratch = Scratch()

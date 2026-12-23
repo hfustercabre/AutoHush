@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Testing
 @testable import PlayerCheck
@@ -10,5 +11,13 @@ struct WindowTestTests {
         #expect(!WindowTest.canGoFullScreen(buttonSubroles: [kAXCloseButtonSubrole, kAXZoomButtonSubrole, kAXMinimizeButtonSubrole, nil]))
         #expect(WindowTest.canGoFullScreen(buttonSubroles: [kAXCloseButtonSubrole, kAXFullScreenButtonSubrole, kAXMinimizeButtonSubrole]))
         #expect(WindowTest.canGoFullScreen(buttonSubroles: [nil, nil]))
+    }
+
+    @Test("the app the test came from is come back to only while it runs: quit meanwhile, it isn't opened again (K4b-2 of 12-23)")
+    func homeGone() {
+        let home = NSRunningApplication.current
+        #expect(WindowTest.running(home, stillRuns: { _ in true }) == home)
+        #expect(WindowTest.running(home, stillRuns: { _ in false }) == nil)
+        #expect(WindowTest.running(nil, stillRuns: { _ in true }) == nil)
     }
 }

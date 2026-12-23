@@ -61,7 +61,10 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// and the player left to the user after it. Its call is told on each
     /// change (`publishPauseHold`).
     var pause = PauseState() {
-        didSet { publishPauseHold() }
+        didSet {
+            publishPauseHold()
+            publishLeftToUser()
+        }
     }
     /// AutoHush holds the player's pause (or its mute in place of one).
     var pausedByUs: Bool { pause.held }
@@ -162,6 +165,10 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// A pause held when the Mac went to sleep, forgotten: the player is
     /// told once the Mac is awake.
     var forgotPauseInSleep = false
+    /// The output went away while the Mac slept, when nothing can be
+    /// pressed: handled once it's awake, unless that output is back by then
+    /// (`setAsleep`; G-1 of 12-23).
+    var outputGoneAsleep = false
     /// The number of the latest sleep or wake applied (see `setAsleep`).
     private var sleepChange = 0
     /// While held, nothing paused by us is resumed (see `holdResumes`).
@@ -279,12 +286,22 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// session's, which every monitoring shares; R5 of the 1.4.12 fixes'
     /// review). Nonisolated, so tests see which one it has.
     nonisolated let outputGonePresses: OutputGonePresses
+    /// Whether the output that went away is the one in use again
+    /// (`OutputDisconnectWatching.isGoneOutputBack`): nothing is paused on
+    /// waking for one that went and came back while the Mac slept (G-1 of
+    /// 12-23).
+    let goneOutputIsBack: @Sendable () async -> Bool
     var autoPauseEnabled: Bool
-    var activeSources: Set<String> = []
+    var activeSources: Set<String> = [] {
+        didSet { publishLeftToUser() }
+    }
     /// The apps playing with their microphone on (calls).
     var callSources: Set<String> = []
     /// How the pause is held as the app was last told (`publishPauseHold`).
     var publishedPauseHold = PauseHold()
+    /// Whether the player is the user's while other apps play, as the app
+    /// was last told (`publishLeftToUser`).
+    var publishedLeftToUser = false
     var pendingResumeTask: Task<Void, Never>?
     var pendingResumeID: UUID?
     /// The resume under way: the player plays and fades back in
@@ -299,6 +316,16 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// brings is set only once Auto-Pause is on again by then (N3-1 of the
     /// race fixes' review).
     var resumesOutputGone: [UUID: (gone: OSAllocatedUnfairLock<Bool>, withAutoPause: Bool)] = [:]
+    /// The pause (its `generation`) whose end left the music playing: a
+    /// press for it still under way then, taking after, stops music nobody
+    /// would play again (`pressPause`; K1a-2 of 12-23). `nil` once the
+    /// output goes away or the Mac sleeps: a stop then is to stay.
+    var endedPlaying: Int?
+    /// The presses of the player's pause for one held already, and the
+    /// looks at what each did once that one ended meanwhile (`pressPause`),
+    /// each until it's over: a resume isn't over before them
+    /// (`waitForResume`).
+    var pausePresses: [UUID: Task<Void, Never>] = [:]
     /// A pause waiting for apps tracked while auto-pause was off to be
     /// measured again (see `setAutoPauseEnabled`).
     var pendingPauseTask: Task<Void, Never>?
@@ -408,7 +435,8 @@ actor PlaybackArbiter: PlaybackArbiting {
         inputToPlayer: @escaping @Sendable (Date) -> Bool = { _ in true },
         playerMute: (any PlayerMuting)? = nil,
         tapsAllowed: @escaping @Sendable () -> Bool = { true },
-        outputGonePresses: OutputGonePresses = OutputGonePresses()
+        outputGonePresses: OutputGonePresses = OutputGonePresses(),
+        goneOutputIsBack: @escaping @Sendable () async -> Bool = { false }
     ) {
         self.player = player
         self.fader = VolumeFader(
@@ -437,6 +465,7 @@ actor PlaybackArbiter: PlaybackArbiting {
         self.playerMute = playerMute
         self.tapsAllowed = tapsAllowed
         self.outputGonePresses = outputGonePresses
+        self.goneOutputIsBack = goneOutputIsBack
     }
 
     /// Stops all future actions, including an already scheduled resume.

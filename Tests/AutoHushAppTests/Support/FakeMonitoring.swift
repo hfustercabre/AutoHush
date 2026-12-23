@@ -19,6 +19,8 @@ final class FakeMonitoring: SessionMonitoring {
     /// Stops that handed the pause over to the monitoring that took it back.
     private(set) var handOverStops = 0
     private(set) var restoredStops = 0
+    /// Stops as the Mac went to sleep.
+    private(set) var sleepStops = 0
     private(set) var autoPause: Bool?
     private(set) var ignored: Set<String>?
     private(set) var asleep: [Bool] = []
@@ -41,7 +43,7 @@ final class FakeMonitoring: SessionMonitoring {
         self.onUpdate = onUpdate
     }
 
-    var isStopped: Bool { stops + restoredStops + handOverStops > 0 }
+    var isStopped: Bool { stops + restoredStops + handOverStops + sleepStops > 0 }
 
     /// Runs inside `start`, before it answers, so a test can do something
     /// while it starts (the user choosing another player).
@@ -72,6 +74,13 @@ final class FakeMonitoring: SessionMonitoring {
 
     func stop() { stops += 1 }
     func stop(handingOver: Bool) { if handingOver { handOverStops += 1 } else { stops += 1 } }
+    /// Runs inside `stopForSleep`, before it has stopped (its player's
+    /// pause pressed).
+    var whileStoppingForSleep: (@MainActor () async -> Void)?
+    func stopForSleep() async {
+        if let whileStoppingForSleep { await whileStoppingForSleep() }
+        sleepStops += 1
+    }
     func stopAndRestoreVolume() async { restoredStops += 1 }
     func setAutoPauseEnabled(_ enabled: Bool) { autoPause = enabled }
     func setIgnoredSources(_ ids: Set<String>) { ignored = ids }

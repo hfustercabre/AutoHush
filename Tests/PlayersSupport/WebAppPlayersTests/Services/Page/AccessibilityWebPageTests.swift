@@ -34,6 +34,12 @@ struct AccessibilityWebPageTests {
         #expect(AccessibilityWebPage.windows(of: nobody) { _ in nil }.windows.isEmpty)
     }
 
+    @Test("an app that doesn't answer isn't taken for one without a window (K4a-1 of 12-23)")
+    func notAnswering() {
+        #expect(throws: AXReadFailed.self) { try AccessibilityWebPage().hasWindow(pid: nobody) }
+        #expect(throws: AXReadFailed.self) { try AccessibilityWebPage().buttons(pid: nobody) }
+    }
+
     @Test("no player bar around an element with nothing around it")
     func noPlayerBar() {
         #expect(AccessibilityWebPage.playerBar(around: AXUIElement.application(nobody, timeout: 0.5)) == nil)

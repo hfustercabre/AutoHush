@@ -12,7 +12,11 @@ extension PlaybackArbiter {
         }
         if pausedByUs != publishedPausedByUs {
             publishedPausedByUs = pausedByUs
-            if !pausedByUs { pause.notePauseOver(); mute.notePauseOver() } // that pause is over
+            if !pausedByUs { // that pause is over, and so is its look
+                pause.notePauseOver()
+                mute.notePauseOver()
+                callOffRestartWatch()
+            }
             // A mute standing for it, or kept through it, is lifted: the
             // player plays on, heard, or can be played.
             if !pausedByUs, endPauseMute() {
@@ -41,6 +45,16 @@ extension PlaybackArbiter {
         guard hold != publishedPauseHold else { return }
         publishedPauseHold = hold
         onStatusUpdate(.pauseHold(hold))
+    }
+
+    /// Tells the app whether the player is the user's while other apps play,
+    /// once that changed: that's lost with this AutoHush, so it doesn't
+    /// restart for an update then (G-2 of 12-23).
+    func publishLeftToUser() {
+        let left = pause.leftToUser && !activeSources.isEmpty
+        guard left != publishedLeftToUser else { return }
+        publishedLeftToUser = left
+        onStatusUpdate(.leftToUser(left))
     }
 
     /// Audio levels only matter while they can change a decision: whether to

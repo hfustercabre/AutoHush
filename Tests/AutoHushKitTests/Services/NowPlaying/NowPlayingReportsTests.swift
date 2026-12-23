@@ -287,6 +287,48 @@ struct NowPlayingReportsTests {
         withExtendedLifetime(scratch) {}
     }
 
+    @Test("while its past is still being read, it says so, not that the app reported nothing (G-4 of 12-23)")
+    func saysItIsReading() async {
+        let readable = Locked(false)
+        let reports = NowPlayingReports(idleLimit: nil, streamCommand: ["/bin/sh", "-c", "exec sleep 60"], isAdministrator: true) { _ in
+            let deadline = TestWait.deadline
+            while !readable.value, Date() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+            return [:]
+        }
+        defer { reports.stop() }
+        #expect(reports.answer(of: "com.example.app") == .reading)
+        #expect(reports.answer(of: "com.example.app") == .reading)
+        #expect(reports.latest(of: "com.example.app") == nil)
+        readable.value = true
+        await TestWait.until { reports.answer(of: "com.example.app") == .nothing }
+
+        // A log this account can't read says nothing, never that it's being read.
+        let unread = NowPlayingReports(idleLimit: nil, isAdministrator: false) { _ in [:] }
+        #expect(unread.answer(of: "com.example.app") == .nothing)
+    }
+
+    @Test("an administrator is told by the account's groups; a list as long as the system gives may leave the admin group out, so Directory Services is asked (K1b-4 of 12-23)")
+    func administrator() {
+        let asked = Locked(0)
+        func isAdministrator(_ groups: [gid_t]?, member: Bool? = nil) -> Bool {
+            NowPlayingReports.isAdministrator(groups: groups) {
+                asked.increment()
+                return member
+            }
+        }
+        let many = Array(gid_t(500)..<gid_t(500 + NGROUPS_MAX))
+        #expect(isAdministrator([20, 80]))
+        #expect(!isAdministrator([20, 12]))
+        #expect(isAdministrator(nil)) // unknown: opening the log tells
+        #expect(asked.value == 0)
+        #expect(isAdministrator(many, member: true))
+        #expect(!isAdministrator(many, member: false))
+        #expect(isAdministrator(many, member: nil))
+        #expect(asked.value == 3)
+        // Both ways agree on this account, whose groups are few here.
+        #expect(NowPlayingReports.isInAdminGroup() == NowPlayingReports.isAdministrator)
+    }
+
     @Test("its idle time is its clock's: followed while that clock stands still, then stopped once it passes the idle limit (G-1 of the 1.4.16 release's fixes)")
     func idleOnItsClock() async throws {
         let scratch = TemporaryFolder("NowPlayingReportsTests")

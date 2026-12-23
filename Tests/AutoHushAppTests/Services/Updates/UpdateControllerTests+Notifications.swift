@@ -63,6 +63,44 @@ extension UpdateControllerTests {
         #expect(h.quits == 1)
     }
 
+    /// A download to keep, held at `gate`, with an install of it asked for meanwhile.
+    private func installDuringDownload(_ gate: Gate, _ installer: MockUpdateInstaller) async throws -> (Harness, Task<Void, Never>) {
+        let h = Harness(checker: .latestRelease("v0.3.0"), installer: installer, mode: .download)
+        let run = Task { await h.controller.runAutomaticTasks() }
+        await TestWait.until { await gate.waiting == 1 }
+        let release = try #require(h.controller.availableUpdate)
+        let install = Task { await h.controller.install(release, userInitiated: true) }
+        await TestWait.until { h.controller.isInstalling }
+        #expect(h.installer.calls == ["download 0.3.0"]) // it waits
+        #expect(h.offer?.state == .installing)
+        return (h, Task { await run.value; await install.value })
+    }
+
+    @Test("an install asked for while the update downloads waits for that download and uses it, unannounced (K2-2)")
+    func installWaitsForTheDownload() async throws {
+        let gate = Gate()
+        let (h, both) = try await installDuringDownload(gate, MockUpdateInstaller(onDownload: { await gate.wait() }))
+        await gate.open()
+        await both.value
+        #expect(h.installer.calls == ["download 0.3.0", "prepare 0.3.0 from kept image", "install 0.3.0"])
+        #expect(h.statuses.suffix(2) == ["Downloading version 0.3.0…", "Installing version 0.3.0…"])
+        #expect(h.notifier.announced.isEmpty)
+        #expect(h.quits == 1 && h.keptFiles.isEmpty)
+    }
+
+    @Test("an install that waited for a download that failed downloads the update itself (K2-2)")
+    func installAfterAFailedDownload() async throws {
+        let gate = Gate()
+        let (h, both) = try await installDuringDownload(gate, MockUpdateInstaller(
+            downloadError: URLError(.notConnectedToInternet), onDownload: { await gate.wait() }))
+        await gate.open()
+        await both.value
+        #expect(h.installer.calls == ["download 0.3.0", "prepare 0.3.0", "install 0.3.0"])
+        #expect(h.installer.lowDataModeAllowed == [false, true])
+        #expect(h.statuses.suffix(2) == ["Downloading version 0.3.0…", "Installing version 0.3.0…"])
+        #expect(h.quits == 1)
+    }
+
     @Test("a kept download that changed is downloaded afresh to install")
     func changedDownload() async throws {
         let h = Harness(checker: .latestRelease("v0.3.0"), mode: .download)

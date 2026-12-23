@@ -270,9 +270,9 @@ flowchart LR
   R3["A held pause: resumed when<br/>the apps stop, unless you play<br/>or quit it first; chosen again,<br/>it’s taken back as it was"]
   R4["What AutoHush paused comes<br/>back at once (stays paused<br/>with Resume playback off);<br/>nothing new is paused"]
   R5["Back on by itself: apps still<br/>playing pause the player once<br/>measured again"]
-  R6["Auto-Pause follows the Focus,<br/>then goes back as it was,<br/>unless you changed it"]
+  R6["Auto-Pause follows the Focus,<br/>then goes back as it was,<br/>unless you changed it (during<br/>an earlier Focus too)"]
   R7["The pause is forgotten: the<br/>player stays paused after<br/>waking (muted instead: paused,<br/>then unmuted); nothing is<br/>paused or resumed while asleep"]
-  R8["Apps playing pause<br/>the player as usual"]
+  R8["Apps playing pause<br/>the player as usual; the<br/>output gone meanwhile and<br/>not back (Pause on disconnect<br/>on): paused at once, and<br/>left paused"]
   R9["The hand-over: the next<br/>AutoHush, opened within<br/>a minute, takes it over<br/>as it was"]
   R10["Paused while a check runs:<br/>nothing is resumed until<br/>it ends"]
   R11["Paused at once, no fade, and<br/>left paused: a pause AutoHush<br/>held becomes yours (with<br/>Auto-Pause on); muted instead<br/>and refusing that pause,<br/>it stays muted, even once<br/>the apps stop, until it<br/>pauses or you pause or<br/>quit it (muted as it was heard<br/>while it said it’s paused:<br/>still heard after that pause,<br/>muted until it’s silent or<br/>the apps stop)"]
@@ -291,7 +291,7 @@ flowchart LR
   E11 --> R11
 ```
 
-The events, besides other apps’ sound, that change what AutoHush does. Pause on disconnect (off by default) is Settings → Behavior’s. Shortcuts’ **Get Auto-Pause** only reads the switch, and **Set Auto-Pause** On also ends a Turn off for. A Focus or a Shortcuts action works even when AutoHush isn’t running: macOS opens it, and a Focus that started or ended meanwhile is followed at launch.
+The events, besides other apps’ sound, that change what AutoHush does. Pause on disconnect (off by default) is Settings → Behavior’s. Shortcuts’ **Get Auto-Pause** only reads the switch, and **Set Auto-Pause** On also ends a Turn off for. A Shortcuts action works even when AutoHush isn’t running: macOS opens it. It doesn’t for a Focus: one that started or ended meanwhile is followed at the next launch.
 
 ## The player’s states
 
@@ -332,7 +332,7 @@ stateDiagram-v2
   Muted --> Idle : you pause or quit it, or it stays paused (Resume playback off, a call, the Mac sleeps, the output goes away)
   Muted --> Muted : it stays paused (Resume playback off, a call, the output goes away), and it refuses that pause (kept muted, even once the apps stop or the Mac sleeps, its pause still tried, until it pauses, you pause or quit it, or AntiDot mode pauses it, then yours; muted as it was heard while it said it’s paused: refused as the output goes away if still heard, unmuted once the apps stop)
   Playing --> Silent : not heard while an app plays
-  Silent --> FadingOut : heard while an app plays
+  Silent --> FadingOut : heard while an app plays, or AntiDot mode turned on
   Silent --> Playing : the apps stop (nothing measures it)
   Silent --> Idle : you pause or quit it
   Playing --> Elsewhere : another device
@@ -586,6 +586,7 @@ flowchart TD
   USE["Use: added under Other<br/>Apps, Checked by you, made<br/>the media player, its backup<br/>controls’ two switches kept"]
   NPH["Now Playing couldn’t be<br/>shown: Open Menu Bar<br/>Settings…, then Check Again"]
   CLW["Checked with its windows<br/>closed, a way didn’t work<br/>or wasn’t checked for want<br/>of a window: a note to open<br/>one, Check Again beside Use"]
+  CUT["The check was cut short (it<br/>stopped playing, say): the<br/>ways say “In the window<br/>states tested”; Check Again<br/>beside Use"]
   AGN["After Check Again: 4 · Play<br/>something (a window open<br/>too, if its windows were<br/>closed); Back to Result until<br/>the new check starts"]
   MUT{"Audio Recording<br/>allowed, AntiDot<br/>mode off?"}
   MII["Mute It Instead: added<br/>as Muted only, made<br/>the media player"]
@@ -613,7 +614,9 @@ flowchart TD
   ANY -->|"yes"| CARDS --> USE
   CARDS -.->|"Now Playing not shown"| NPH
   CARDS -.->|"windows closed"| CLW
+  CARDS -.->|"cut short"| CUT
   CLW -->|"Check Again"| AGN
+  CUT -->|"Check Again"| AGN
   NPH -->|"Check Again"| AGN
   MUT -.->|"Check Again"| AGN
   AGN -->|"Back to Result"| ANY
@@ -623,7 +626,7 @@ flowchart TD
   MUT -->|"no"| ANTI
 
   class USE,MII ref
-  class FAIL,STOPPED,PERM,NPH,CLW,ANTI warn
+  class FAIL,STOPPED,PERM,NPH,CLW,CUT,ANTI warn
   classDef ref fill:#f1e7fc,stroke:#8a3fd1,stroke-width:1.5px,stroke-dasharray: 5 3,color:#1d1b22
   classDef warn fill:#fff3e2,stroke:#c47812,stroke-width:1.5px,color:#1d1b22
 ```
@@ -642,8 +645,8 @@ flowchart TD
   SCR["Its AppleScript<br/>(fades when it<br/>has a volume)"]
   PAGE["Its page’s Play/Pause<br/>(its switch for assistive<br/>tools kept on)"]
   MENU["Its playback<br/>menu’s Play/Pause"]
-  PANEL["Its row in the menu bar’s<br/>Now Playing panel (shown<br/>for about half a second)"]
-  HID{"Now Playing<br/>hidden?"}
+  PANEL["Its row in the menu bar’s<br/>Now Playing panel (shown<br/>for about half a second; from<br/>macOS 27.3, in Control Center<br/>when nothing plays, for<br/>about a second)"]
+  HID{"Now Playing hidden<br/>(before macOS 27.3)?"}
   SHOWN["Shown for the press, then<br/>hidden again; put back<br/>even after a crash"]
   CANT["It can’t be shown:<br/>the pause fails, saying<br/>where to show it"]
   STALE{"Its row<br/>follows it?"}
@@ -708,7 +711,7 @@ An app added with Add an App is paused and played by its main control, the way c
 ```mermaid
 flowchart TD
   AUTO(["An automatic check: GitHub,<br/>once a day; at once as Get<br/>release candidates turns on,<br/>or off while one runs"])
-  ASK(["Updates in the menu,<br/>or Check Now in Settings"])
+  ASK(["Updates in the menu,<br/>or Check Now in Settings<br/>(dimmed during an install)"])
   NEW{"A newer version? (Get<br/>release candidates on: the<br/>newest release or release<br/>candidate; off while one<br/>runs: the latest release)"}
   UTD["Up to date, or it<br/>couldn’t check: said<br/>only when you asked"]
   CAN{"Can this copy<br/>install it?"}
@@ -717,10 +720,10 @@ flowchart TD
   MODE{"Settings → About,<br/>Updates: when an<br/>update is found"}
   NOT["A notification; the icon’s<br/>arrow, Updates in the accent<br/>color, Install AutoHush in<br/>the menu"]
   DL["Downloaded (not in<br/>Low Data Mode), kept<br/>up to 7 days"]
-  AI["Waits for a quiet moment:<br/>no pause held, no window<br/>or menu open"]
+  AI["Waits for a quiet moment:<br/>no pause held, the player not<br/>yours over other apps, no<br/>window or menu open"]
   OFFER["The offer, with what’s new<br/>(a release candidate, or the<br/>latest release back from one,<br/>says so): Download and Install<br/>(or Install and Relaunch),<br/>Open Release Page, Later"]
   LATER["Later: still offered<br/>in the menu"]
-  PREP["Downloaded, or the kept<br/>download, then checked:<br/>GitHub’s checksum, the version,<br/>the same developer team, and<br/>the macOS it needs"]
+  PREP["Downloaded, or the kept<br/>download (one under way is<br/>waited for), then checked:<br/>GitHub’s checksum, the version,<br/>the same developer team, and<br/>the macOS it needs"]
   OK{"Checked, and<br/>still quiet?"}
   BUSY["Got busy meanwhile<br/>(automatic): at the next<br/>quiet moment"]
   ERR["Couldn’t install (it needs a newer<br/>macOS, say): an alert with Open<br/>Release Page if you asked, else a<br/>notification; not tried again<br/>until AutoHush reopens; a copy<br/>not swapped in goes to the Trash"]

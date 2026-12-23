@@ -127,8 +127,8 @@ its tabs and other web apps too.
 
 Each step is a section of the report, in this order:
 
-1. **Scripting Dictionary:** its `.sdef` (or, while it runs, what `sdef`
-   prints): play and pause commands, `player state`, `sound volume`.
+1. **Scripting Dictionary:** its `.sdef` (or, while it runs, the one
+   macOS makes from its older kind): play and pause commands, `player state`, `sound volume`.
 2. **Permissions** (a test only): above.
 3. **Playback Menu:** the menu with Play/Pause first and ⌘← ⌘→, as
    AutoHush finds it, else one whose first item is on Space with other
@@ -186,7 +186,9 @@ Each step is a section of the report, in this order:
    windows' titles (its player bar, its current track) goes in its result
    with the panel (`PanelClues`), so AutoHush reads the same there. The
    panel's icon is found in the menu bar's own windows, whatever covers it.
-   With Now Playing hidden in the menu bar, the tool shows it for the
+   From macOS 27.3 it's there only while something plays: otherwise the
+   panel is opened in Control Center, for about a second. Before macOS 27.3,
+   with Now Playing hidden in the menu bar, the tool shows it for the
    moment of a press, then puts the setting back (unless the user changed
    it meanwhile), as AutoHush does; one left shown by a check cut short is
    put back by AutoHush at its next start, or by the tool as it stops. A
@@ -350,6 +352,12 @@ stops is turned off again, and one the app said it refused is set off all
 the same, unless the app didn’t answer whether it was on; one that couldn’t
 be set back is named in its log), the app that was in front comes back, and
 a Now Playing shown for a press is hidden again.
+
+An app that quits (or crashes) during its test ends the check at once, with
+no result: its process is gone, and opened again it's another one, in a
+window of its own. What was changed is put back as at a stop, and the exit
+status is 1. An app the check would bring back to the front (AutoHush, or
+whichever was in front) isn't opened again when it quit meanwhile.
 
 ## Playing and pausing (`--play`, `--pause`)
 

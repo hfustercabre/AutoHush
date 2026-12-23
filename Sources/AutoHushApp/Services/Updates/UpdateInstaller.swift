@@ -19,7 +19,8 @@ import AutoHushKit
 /// AutoHush isn't notarized, so Gatekeeper would refuse to open a copy marked
 /// as downloaded. The signature check takes Gatekeeper's place: once a copy
 /// passes it, its quarantine mark is removed, as the Homebrew cask does.
-/// The disk image is in `+DiskImage`, the checks in `+Signature`.
+/// The disk image is in `+DiskImage`, the checks in `+Signature`, what a quit
+/// in between leaves in `+Left`.
 struct UpdateInstaller: UpdateInstalling {
     typealias Download = @Sendable (URLRequest) async throws -> (URL, URLResponse)
     /// Opens the app at a URL once AutoHush has quit; returns a way to call that off.
@@ -40,6 +41,8 @@ struct UpdateInstaller: UpdateInstalling {
     /// How long each of them may take (`diskImageToolTimeout`).
     let diskImageTimeout: TimeInterval
     private let trash: Trash
+    /// The folders it prepares updates in, noted until they're gone (`noteStaging`).
+    let staging: KeyedDefaults
 
     /// How long a disk image tool may take before it's stopped and the image
     /// taken as damaged: one that hangs (DiskArbitration stuck) would
@@ -53,7 +56,8 @@ struct UpdateInstaller: UpdateInstalling {
         relaunch: @escaping Relaunch = RelaunchWaiter.openAfterExit,
         diskImageTools: [DiskImageTool] = DiskImageTool.inOrderOfPreference,
         diskImageTimeout: TimeInterval = UpdateInstaller.diskImageToolTimeout,
-        trash: @escaping Trash = { try? FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+        trash: @escaping Trash = { try? FileManager.default.trashItem(at: $0, resultingItemURL: nil) },
+        defaults: UserDefaults = .standard
     ) {
         self.appURL = appURL
         self.requirement = requirement
@@ -62,6 +66,7 @@ struct UpdateInstaller: UpdateInstalling {
         self.diskImageTools = diskImageTools
         self.diskImageTimeout = diskImageTimeout
         self.trash = trash
+        staging = KeyedDefaults(key: Self.leftKey, defaults: defaults)
     }
 
     var unavailability: UpdateInstallUnavailability? {
@@ -104,6 +109,7 @@ struct UpdateInstaller: UpdateInstalling {
         let folder = try FileManager.default.url(
             for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: appURL, create: true
         )
+        noteStaging(folder)
         do {
             let imageFile: URL
             if let kept {
@@ -120,11 +126,9 @@ struct UpdateInstaller: UpdateInstalling {
             return PreparedUpdate(version: release.version, app: app, folder: folder)
         } catch {
             // Never a folder removed with an image still mounted in it (one
-            // that mounted after its tool gave up): the removal would fail
-            // and the volume stay hidden there.
-            let mountPoint = folder.appending(path: "Volume", directoryHint: .isDirectory)
-            if Self.isMounted(at: Self.resolvedPath(mountPoint)) { await detach(mountPoint, openedWith: 0) }
-            try? FileManager.default.removeItem(at: folder)
+            // that mounted after its tool gave up).
+            await detachIfMounted(Self.mountPoint(in: folder))
+            removeStaging(folder)
             throw error
         }
     }
@@ -144,7 +148,7 @@ struct UpdateInstaller: UpdateInstalling {
     }
 
     func discard(_ update: PreparedUpdate) {
-        try? FileManager.default.removeItem(at: update.folder)
+        removeStaging(update.folder)
     }
 
     // MARK: - System

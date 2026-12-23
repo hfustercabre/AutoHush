@@ -9,8 +9,14 @@ extension UpdateController {
     /// download is tried again at the next automatic run.
     func download(_ release: AppRelease) async {
         guard !isDownloading else { return }
-        isDownloading = true
-        defer { isDownloading = false }
+        let task = Task { await runDownload(release) }
+        downloading = (release.version, task)
+        await task.value
+    }
+
+    /// Its end says nothing while an update installs (one asked for
+    /// meanwhile): the status and the notifications are the install's then.
+    private func runDownload(_ release: AppRelease) async {
         let version = release.version.description
         logger.info("Downloading \(version, privacy: .public)")
         showStatus(String(localized: "Downloading version \(version)…",
@@ -19,26 +25,39 @@ extension UpdateController {
             try await downloads.store(release, at: now(), allowsConstrainedNetwork: false)
             logger.info("Downloaded \(version, privacy: .public), kept for 7 days")
             preferences.expiredUpdateVersion = nil
-            isDownloading = false
+            downloading = nil
             tidy() // a setting changed meanwhile
             reportOffer()
+            guard !isInstalling else { return }
             showStatus(availableStatus(release))
             if downloads.isKept(release) { announce(.downloaded(release.version)) }
         } catch {
+            downloading = nil
             logger.error("Downloading \(version, privacy: .public) failed: \(error)")
+            guard !isInstalling else { return }
             showStatus(String(localized: "Couldn’t download version \(version).",
                               table: "Updates", comment: "Update status in Settings; %@ is a version number"))
         }
     }
 
-    /// Installs `release`, from a kept download when there's an intact one,
-    /// then quits so that the new version opens. An automatic install gives
+    /// At launch: cleans up after an update AutoHush quit while preparing.
+    func putBackWhatWasLeft() {
+        Task { await installer.putBackWhatWasLeft() }
+    }
+
+    /// Installs `release`, from a kept download when there's an intact one
+    /// (one under way is waited for), then quits so that the new version
+    /// opens. An automatic install gives
     /// up quietly when AutoHush got busy meanwhile; a failed one is reported:
     /// in an alert when the user asked for it, otherwise in a notification.
     func install(_ release: AppRelease, userInitiated: Bool) async {
         guard !isInstalling else { return }
         isInstalling = true
         let version = release.version.description
+        if let downloading, downloading.version == release.version {
+            logger.info("\(version, privacy: .public) is being downloaded: it installs after that")
+            await downloading.task.value
+        }
         let image = await downloads.image(for: release)
         logger.info("Installing \(version, privacy: .public) (\(userInitiated ? "asked for" : "automatic", privacy: .public), \(image == nil ? "downloading it" : "from the kept download", privacy: .public))")
         showStatus(String(localized: "Installing version \(version)…",

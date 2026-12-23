@@ -172,18 +172,20 @@ struct KeyHighlightSourceTests {
         keyboard.move(1)
         keyboard.move(1)
         #expect(keyboard.highlighted == dimmed)
-        #expect(keyboard.shows(dimmed, isEnabled: false))
+        #expect(keyboard.shows(dimmed, isEnabled: false, explains: true))
         #expect(!keyboard.press())
         #expect(presses == 0)
         keyboard.move(1) // past the one that says nothing, round to the first
         #expect(keyboard.highlighted == first)
         keyboard.hover(dimmed, true) // the pointer has its help tag instead
-        #expect(!keyboard.shows(dimmed, isEnabled: false) && keyboard.highlighted == nil)
+        #expect(!keyboard.shows(dimmed, isEnabled: false, explains: true) && keyboard.highlighted == nil)
 
         let enabled = control(keyboard, 150, explains: true)
         keyboard.move(-1) // from nothing, up: the last row
         #expect(keyboard.highlighted == enabled)
-        keyboard.update(enabled, isEnabled: false) // dimmed under the keys: it says why
+        keyboard.update(enabled, isEnabled: true, explains: false) // Option held in the players: its reason gone
+        #expect(keyboard.shows(enabled, isEnabled: false, explains: true)) // let go: drawn before `update` tells it
+        keyboard.update(enabled, isEnabled: false, explains: true) // dimmed under the keys: it says why
         #expect(keyboard.highlighted == enabled)
     }
 
@@ -193,12 +195,12 @@ struct KeyHighlightSourceTests {
         let first = control(keyboard, 0)
         let dimmed = control(keyboard, 50, enabled: false) // registered with no reason yet
         #expect(keyboard.rows == [[first]])
-        keyboard.update(dimmed, explains: true) // its reason came (Option let go in the players)
+        keyboard.update(dimmed, isEnabled: false, explains: true) // its reason came (Option let go in the players)
         #expect(keyboard.rows == [[first], [dimmed]])
         keyboard.move(1)
         keyboard.move(1)
-        #expect(keyboard.highlighted == dimmed && keyboard.shows(dimmed, isEnabled: false))
-        keyboard.update(dimmed, explains: false) // gone again: nothing to say, nothing to stop on
+        #expect(keyboard.highlighted == dimmed && keyboard.shows(dimmed, isEnabled: false, explains: true))
+        keyboard.update(dimmed, isEnabled: false, explains: false) // gone again: nothing to say, nothing to stop on
         #expect(keyboard.rows == [[first]])
         #expect(keyboard.highlighted == nil)
     }

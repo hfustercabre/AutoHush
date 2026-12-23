@@ -63,10 +63,16 @@ extension AXUIElement {
     /// Its children, each one's reads waiting at most `timeout` seconds.
     package func children(timeout: Float) -> [AXUIElement] { elements(kAXChildrenAttribute, timeout: timeout) }
 
+    /// The attribute's elements as `elements(_:timeout:)`, but throwing when
+    /// the app didn't answer (busy, gone), told apart from none.
+    package func readElements(_ attribute: String, timeout: Float) throws(AXReadFailed) -> [AXUIElement] {
+        AXUIElement.elements(in: try read(attribute)).map { $0.waiting(timeout) }
+    }
+
     /// Its children as `children(timeout:)`, but throwing when the app
     /// didn't answer (busy, gone), told apart from an element without any.
     package func readChildren(timeout: Float) throws(AXReadFailed) -> [AXUIElement] {
-        AXUIElement.elements(in: try read(kAXChildrenAttribute)).map { $0.waiting(timeout) }
+        try readElements(kAXChildrenAttribute, timeout: timeout)
     }
 
     /// The attribute's string as `string(_:)`, but throwing when the app

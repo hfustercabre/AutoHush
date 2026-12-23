@@ -16,4 +16,7 @@ package final class MockOutputDisconnects: OutputDisconnectWatching, @unchecked 
     package func start(onDisconnect: @escaping @Sendable () -> Void) { lock.withLock { handler = onDisconnect } }
     package func stop() { lock.withLock { handler = nil } }
     package func disconnect() { lock.withLock { handler }?() }
+    /// Whether the output that went away is in use again.
+    package let isBack = Locked(false)
+    package func isGoneOutputBack() async -> Bool { isBack.value }
 }

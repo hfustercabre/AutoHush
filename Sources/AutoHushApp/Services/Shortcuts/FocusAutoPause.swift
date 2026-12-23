@@ -21,17 +21,23 @@ final class FocusAutoPause {
     func follow(_ choice: Bool?, now: Date = Date()) {
         if let choice {
             // A second Focus keeps the first one's note: the state to come
-            // back to is the one before it.
-            let noted = preferences.focusAutoPause?.noted ?? control.autoPauseSetting
+            // back to is the one before it, unless the user changed it
+            // during the first: then it's what they set.
+            let first = preferences.focusAutoPause.flatMap { stands($0) ? $0 : nil }
+            let noted = first?.noted ?? control.autoPauseSetting
             preferences.focusAutoPause = FocusAutoPauseNote(noted: noted, applied: choice)
             control.setAutoPause(choice)
         } else if let note = preferences.focusAutoPause {
             // What the user set during the Focus (menu, Settings, an action) stands.
-            if control.autoPauseSetting == AutoPauseSetting(isEnabled: note.applied, snoozedUntil: nil) {
-                control.restoreAutoPause(note.noted, now: now)
-            }
+            if stands(note) { control.restoreAutoPause(note.noted, now: now) }
             preferences.focusAutoPause = nil
         }
+    }
+
+    /// Whether Auto-Pause still is as `note`'s Focus set it: the user
+    /// hasn't changed it since.
+    private func stands(_ note: FocusAutoPauseNote) -> Bool {
+        control.autoPauseSetting == AutoPauseSetting(isEnabled: note.applied, snoozedUntil: nil)
     }
 
     /// The launch call, with the filter macOS reports now (nil: none). It

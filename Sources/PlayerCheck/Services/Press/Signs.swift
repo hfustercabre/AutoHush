@@ -101,7 +101,8 @@ let scriptRecheck: TimeInterval = 2
 
 /// Waits until it plays, asking whoever runs the tool to start it (the
 /// Player Check app shows the "waiting:" line as a request): true once it
-/// plays, false after `seconds` (or at a stop).
+/// plays, false after `seconds` (or at a stop, or once its process is gone:
+/// `endIfAppQuit`).
 @MainActor func waitUntilPlaying(_ pid: pid_t, seconds: Double = 120) -> Bool {
     if isPlaying(pid) {
         countOtherPages(pid)
@@ -117,7 +118,7 @@ let scriptRecheck: TimeInterval = 2
     let plays = Polling.wait(seconds: seconds, every: 0.5, runLoop: true, from: false, reading: {
         countPagesBeforePlaying(pid, saying: false)
         return isPlaying(pid)
-    }, until: { $0 || stopState.isRequested })
+    }, until: { $0 || stopState.isRequested || !NowPlayingReports.stillRuns(pid) })
     guard plays else { return false }
     say("  it plays: testing")
     Polling.runLoop(for: 1.5) // it settles, and reports to Now Playing

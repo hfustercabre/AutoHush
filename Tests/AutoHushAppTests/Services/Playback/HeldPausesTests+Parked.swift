@@ -73,11 +73,13 @@ extension HeldPausesTests {
         #expect(replaced.stops == 0 && held.bundleIDs == ["org.example.viewer"])
         _ = held.takesBack("com.example.library")
         held.stopAll()
-        #expect(replaced.stops == 1)
+        await TestWait.until { replaced.sleepStops == 1 }
 
         let asleep = parked()
         held.stopAll()
-        #expect(asleep.stops == 1 && held.isEmpty)
+        #expect(held.isEmpty)
+        await TestWait.until { asleep.sleepStops == 1 } // told of the sleep first (K1a-4 of 12-23)
+        #expect(asleep.stops == 0)
         let starting = parked()
         let takeBack = try #require(held.takesBack("org.example.viewer"))
         held.stopAll() // while its start runs: that start finds nothing to hand over
@@ -103,8 +105,8 @@ extension HeldPausesTests {
         #expect(!held.releasesOnceParkedStops(old))
         #expect(await old.releases == 0)
         held.stopAll()
-        #expect(current.stops == 1)
         await TestWait.until { await old.releases == 1 }
+        #expect(current.sleepStops == 1)
 
         // Quitting: its volume back, then the old player let go of.
         let quitting = FakeMonitoring()

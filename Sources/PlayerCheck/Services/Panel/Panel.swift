@@ -55,19 +55,20 @@ let hostAppID: String? = {
 /// elements answer nothing once it closes).
 typealias ShownRow = AccessibilityNowPlayingPanel.ShownRow
 
-/// The menu bar's Now Playing item (macOS 26 on), found by hit-testing along
-/// the menu bar: the menu bar's own list doesn't name it.
-func nowPlayingMenuItem() -> AXUIElement? { AccessibilityNowPlayingPanel.menuItem() }
+/// What opens the panel, as AutoHush finds it: Now Playing in the menu bar,
+/// or Control Center (`PanelOpener`).
+func nowPlayingOpener() -> PanelOpener? { AccessibilityNowPlayingPanel.opener() }
 
 /// The open panel's rows; none while it's closed.
 func panelRows() -> [ShownRow] { AccessibilityNowPlayingPanel.rows() }
 
-/// Opens the panel and waits up to 2 s for its rows; nil when the item
-/// didn't open. It shows under the menu bar, and takes the keyboard.
-func openPanel(_ item: AXUIElement) -> [ShownRow]? { AccessibilityNowPlayingPanel.open(item) }
+/// Opens the panel and waits up to 2 s for its rows; nil when it didn't
+/// open. It shows under the menu bar, and takes the keyboard. Its `opener`
+/// is what opened it, to close it with.
+func openPanel(_ opener: PanelOpener) -> (opener: PanelOpener, rows: [ShownRow])? { AccessibilityNowPlayingPanel.open(opener) }
 
 /// Closes it, waiting up to 2 s for its rows to go.
-func closePanel(_ item: AXUIElement) { AccessibilityNowPlayingPanel.close(item) }
+func closePanel(_ opener: PanelOpener) { AccessibilityNowPlayingPanel.close(opener) }
 
 /// The texts of the page's player bar (the song and the artist, where
 /// a web app's window may keep a generic title), each element read waiting

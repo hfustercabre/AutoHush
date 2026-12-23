@@ -44,9 +44,82 @@ extension PlaybackArbiterTests {
     }
 
     private func makeHearingArbiter(_ player: MockMusicPlayer, hearing: Hearing, scheduler: ManualDebounceScheduler,
-                                    published: LastPublished) -> PlaybackArbiter {
+                                    published: LastPublished, tapsAllowed: Locked<Bool> = Locked(true)) -> PlaybackArbiter {
         PlaybackArbiter(player: player, configuration: .testing, debounceScheduler: scheduler,
-                        onStatusUpdate: statuses(playback: { published.set($0) }), hearsPlayer: { await hearing.answer(since: $0) })
+                        onStatusUpdate: statuses(playback: { published.set($0) }), hearsPlayer: { await hearing.answer(since: $0) },
+                        tapsAllowed: { tapsAllowed.value })
+    }
+
+    @Test("AntiDot mode turned on while the player plays silently over an app: nothing measures it any more, so it's paused, as any then (G-5 of 12-23)")
+    func silentPausedAsAntiDotTurnsOn() async {
+        let player = MockMusicPlayer(), hearing = Hearing(.silent), tapsAllowed = Locked(true)
+        let scheduler = ManualDebounceScheduler(), published = LastPublished()
+        let arbiter = makeHearingArbiter(player, hearing: hearing, scheduler: scheduler, published: published, tapsAllowed: tapsAllowed)
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        #expect(published.state == .playingSilently)
+        tapsAllowed.value = false
+        hearing.now = .unknown
+        await arbiter.setTapsAllowed(false)
+        await arbiter.waitForPause()
+        #expect(await player.pauseCallCount == 1)
+        #expect(published.state == .pausedByMonitor)
+    }
+
+    @Test("that pause refused: the look at its silence called off, it isn't pressed again by it (G-5 of 12-23)")
+    func silentLookCalledOffAsAntiDotTurnsOn() async {
+        let player = MockMusicPlayer(), tapsAllowed = Locked(true), scheduler = ManualDebounceScheduler()
+        let arbiter = makeHearingArbiter(player, hearing: Hearing(.silent), scheduler: scheduler, published: LastPublished(),
+                                         tapsAllowed: tapsAllowed)
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed))
+        tapsAllowed.value = false
+        await arbiter.setTapsAllowed(false)
+        await arbiter.waitUntilIdle()
+        let presses = await player.pauseCallCount
+        #expect(presses > 0)
+        await scheduler.completeNext() // that look's wait
+        await arbiter.waitUntilIdle()
+        #expect(await player.pauseCallCount == presses)
+    }
+
+    @Test("AntiDot mode turned on as the Mac sleeps, the player silent over an app: no longer said to play silently, nor pressed (G-5 of 12-23)")
+    func silentOverAsAntiDotTurnsOnAsleep() async {
+        let player = MockMusicPlayer(), tapsAllowed = Locked(true), published = LastPublished()
+        let arbiter = makeHearingArbiter(player, hearing: Hearing(.silent), scheduler: ManualDebounceScheduler(), published: published,
+                                         tapsAllowed: tapsAllowed)
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.setAsleep(true)
+        #expect(published.state == .playingSilently)
+        tapsAllowed.value = false
+        await arbiter.setTapsAllowed(false)
+        await arbiter.waitUntilIdle()
+        #expect(published.state == .musicPlaying)
+        #expect(await player.pauseCallCount == 0)
+    }
+
+    @Test("AntiDot mode turned on as the player is measured silent, before that's answered: paused all the same, not left playing silently (G-5 of 12-23)")
+    func silentAnswerAfterAntiDotTurnedOn() async {
+        let player = MockMusicPlayer(), hearing = Hearing(.silent), tapsAllowed = Locked(true)
+        let scheduler = ManualDebounceScheduler(), published = LastPublished()
+        let arbiter = makeHearingArbiter(player, hearing: hearing, scheduler: scheduler, published: published, tapsAllowed: tapsAllowed)
+        hearing.beforeAnswer = {
+            tapsAllowed.value = false
+            await arbiter.setTapsAllowed(false)
+        }
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        #expect(await player.pauseCallCount == 1)
+        #expect(published.state == .pausedByMonitor)
+    }
+
+    @Test("the last app stopping while the Mac sleeps: the player no longer plays silently, it's back to playing (G-5 of 12-23)")
+    func silentOverOnceAppsStopAsleep() async {
+        let player = MockMusicPlayer(), scheduler = ManualDebounceScheduler(), published = LastPublished()
+        let arbiter = makeHearingArbiter(player, hearing: Hearing(.silent), scheduler: scheduler, published: published)
+        await arbiter.sourceChanged("org.example.viewer", playing: true)
+        await arbiter.setAsleep(true)
+        #expect(published.state == .playingSilently)
+        await arbiter.sourceChanged("org.example.viewer", playing: false)
+        #expect(published.state == .musicPlaying)
     }
 
     @Test("a player that says it plays but isn't heard isn't paused: it's playing silently, asked again every second, and paused once heard")

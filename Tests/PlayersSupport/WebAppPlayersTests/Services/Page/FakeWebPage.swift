@@ -1,5 +1,6 @@
 import Foundation
 import os
+import AutoHushKit
 @testable import WebAppPlayers
 
 /// A web app's page in memory: buttons by number, each with its words and
@@ -17,6 +18,7 @@ final class FakeWebPage: WebPage, @unchecked Sendable {
     private let lock = NSLock()
     private var _buttons: [Int: Button] = [:]
     private var _hasWindow = true
+    private var _answers = true
     private var _sound = false
     private var _trusted = true
     private var _presses: [Int] = []
@@ -37,6 +39,11 @@ final class FakeWebPage: WebPage, @unchecked Sendable {
     var hasWindow: Bool {
         get { lock.withLock { _hasWindow } }
         set { lock.withLock { _hasWindow = newValue } }
+    }
+    /// Whether the app answers Accessibility (false: busy, as a stuck one).
+    var answers: Bool {
+        get { lock.withLock { _answers } }
+        set { lock.withLock { _answers = newValue } }
     }
     var sound: Bool {
         get { lock.withLock { _sound } }
@@ -85,15 +92,17 @@ final class FakeWebPage: WebPage, @unchecked Sendable {
 
     func isTrusted(prompt: Bool) -> Bool { trusted }
 
-    func hasWindow(pid: pid_t) -> Bool {
-        lock.withLock {
+    func hasWindow(pid: pid_t) throws(AXReadFailed) -> Bool {
+        guard answers else { throw AXReadFailed() }
+        return lock.withLock {
             _windowLooks += 1
             return _hasWindow
         }
     }
 
-    func buttons(pid: pid_t) -> [PageButton]? {
-        lock.withLock {
+    func buttons(pid: pid_t) throws(AXReadFailed) -> [PageButton]? {
+        guard answers else { throw AXReadFailed() }
+        return lock.withLock {
             _looks += 1
             guard _hasWindow else { return nil }
             if _blankLooks > 0 {
@@ -109,7 +118,7 @@ final class FakeWebPage: WebPage, @unchecked Sendable {
     func button(_ handle: ButtonHandle) -> PageButton? {
         lock.withLock {
             _buttonReads += 1
-            guard let number = handle.element.base as? Int, let button = _buttons[number] else { return nil }
+            guard _answers, let number = handle.element.base as? Int, let button = _buttons[number] else { return nil }
             return PageButton(handle: handle, label: button.label, isEnabled: button.isEnabled)
         }
     }

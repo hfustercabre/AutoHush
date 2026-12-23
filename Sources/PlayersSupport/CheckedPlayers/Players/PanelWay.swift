@@ -161,8 +161,7 @@ actor PanelWay: MusicPlayer {
                 guard let row = PanelRows.row(in: rows, pausing: pausing, appName: name, otherApps: now.otherApps, texts: now.texts,
                                               remembered: remembered, holdsNowPlaying: pausing && now.holdsNowPlaying, asToggle: asToggle)
                 else { return nil }
-                // Remembered without its times (`withoutTimes`), as the row is compared.
-                let isTold = remembered.map({ PanelRows.withoutTimes(row.text) == PanelRows.withoutTimes($0) }) == true
+                let isTold = remembered.map({ PanelRows.isSame(row.text, $0) }) == true
                     || !PanelRows.appRows([row], appName: name, otherApps: now.otherApps, texts: now.texts).isEmpty
                 guard !told || isTold else {
                     declined = true

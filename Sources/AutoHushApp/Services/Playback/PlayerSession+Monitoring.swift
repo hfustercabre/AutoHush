@@ -53,6 +53,8 @@ extension PlayerSession {
             state.pauseHold = hold
         case .holdsPause(let holds):
             state.holdsPause = holds
+        case .leftToUser(let left):
+            state.leftToUser = left
         case .resumeFailure(let error):
             state.resumeError = error.map { ControlError($0, player: player?.name ?? "", antiDot: settings.detection.isAntiDot) }
         }
@@ -104,6 +106,7 @@ extension PlayerSession {
         stopped.detection = .pending
         stopped.pauseHold = PauseHold()
         stopped.holdsPause = false
+        stopped.leftToUser = false
         stopped.resumeError = nil
         state = stopped
     }

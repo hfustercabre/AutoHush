@@ -5,6 +5,43 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- On macOS 27.3, the **Now Playing panel** works again as a way to pause and
+  resume a player: AutoHush opens it from its new icon in the menu bar or,
+  when nothing plays, in Control Center.
+- A web app, or an app controlled by its page, that doesn’t answer for a
+  moment no longer keeps the music from coming back.
+- **Add an App…** no longer makes macOS ask to install the developer tools
+  on Macs without them.
+- **Add an App…** says when a way was only tested in some window states,
+  offers **Check Again** when its check was cut short, ends the check when
+  the app quits, and no longer reopens AutoHush if you quit it during one.
+- **Pause on disconnect** also works when the output goes away while the Mac
+  sleeps: the music doesn’t wake up on the speakers. If the output is back
+  as the Mac wakes, nothing is paused.
+- The music no longer stays paused for good when the other apps stop just as
+  AutoHush pauses it again, or when you unmute it just then.
+- An update installed automatically waits while you’re playing music over
+  other apps, and a pause handed over to the new version isn’t lost.
+- Going to sleep pauses a muted player that you’ve since changed for another.
+- Turning on AntiDot mode over a player that was playing silently pauses it
+  as usual.
+- Auto-Pause changed by hand during a Focus stays as you set it when another
+  Focus follows.
+- Installing an update while it’s downloading waits for that download, and
+  **Check Now** is dimmed during an install. A quit during an install no
+  longer leaves its disk image mounted.
+- Return in the menu’s player search no longer chooses another player when
+  the highlighted one is dimmed, and the highlight stays there as Option is
+  pressed or released.
+- VoiceOver says the step with a time limit when AutoHush learns an app’s
+  Play/Pause.
+- Two QuickTime Player movies at different volumes each fade back to their
+  own.
+
 ## [1.4.19] — 2026-12-15
 
 ### Fixed

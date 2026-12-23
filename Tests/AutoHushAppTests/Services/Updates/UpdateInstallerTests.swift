@@ -21,6 +21,8 @@ struct UpdateInstallerTests {
         var download: URL { folder.appending(path: "download.dmg") }
         /// Where the installer opened disk images.
         let mounts = MountLog()
+        /// Where the installer notes the folder it prepares an update in.
+        let defaults = MemoryDefaults()
         /// What the installer moved to the Trash, in order.
         let trashed = Locked<[URL]>([])
 
@@ -106,7 +108,8 @@ struct UpdateInstallerTests {
             relaunch: relaunchLog.relaunch,
             diskImageTools: scratch.mounts.noting(diskImageTools),
             diskImageTimeout: diskImageTimeout,
-            trash: { [trashed = scratch.trashed] in trashed.append($0) }
+            trash: { [trashed = scratch.trashed] in trashed.append($0) },
+            defaults: scratch.defaults
         )
     }
 

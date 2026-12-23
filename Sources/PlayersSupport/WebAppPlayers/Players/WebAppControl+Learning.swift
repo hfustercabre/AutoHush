@@ -140,12 +140,12 @@ extension WebAppControl {
     /// after `firstLookWait` (`looksAgain`), in case that was its first look.
     private func readablePage(pid: pid_t, looksAgain: Bool = true) -> [PageButton]? {
         func look() -> [PageButton]? {
-            guard let buttons = page.buttons(pid: pid), buttons.contains(where: { !$0.label.isEmpty }) else { return nil }
+            guard let buttons = try? page.buttons(pid: pid), buttons.contains(where: { !$0.label.isEmpty }) else { return nil }
             return buttons
         }
         if let buttons = look() { return buttons }
         // Maybe the page's first look ever (see `firstLookWait`): once more.
-        guard looksAgain, page.hasWindow(pid: pid) else { return nil }
+        guard looksAgain, (try? page.hasWindow(pid: pid)) == true else { return nil }
         sleep(Self.firstLookWait)
         return look()
     }

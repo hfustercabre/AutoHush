@@ -283,9 +283,13 @@ package actor CheckedPlayer: AddedAppPlayer {
     /// `reportIsStale`): a report that it isn't playing while its output is
     /// open is checked once against its level (half a second of listening,
     /// with Audio Recording, not in AntiDot mode), at the first read that
-    /// isn't `polled`.
-    func reported(pid: pid_t, polled: Bool) async -> PlayerState? {
-        guard !reportIsStale, let client = reports?.latest(of: bundleID), let state = client.state else { return nil }
+    /// isn't `polled`. While the log is first read, nothing yet, noted in
+    /// `reads`.
+    func reported(pid: pid_t, polled: Bool, reads: inout SignReads) async -> PlayerState? {
+        guard !reportIsStale, let reports else { return nil }
+        let answer = reports.answer(of: bundleID)
+        reads.logPending = answer == .reading
+        guard case .reported(let client) = answer, let state = client.state else { return nil }
         guard !polled, state != .playing, client.changed != reportHeardAt, tapsAllowed.withLock({ $0 }) else { return state }
         guard await soundOnNow(pid) else { return state }
         reportHeardAt = client.changed

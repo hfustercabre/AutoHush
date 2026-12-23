@@ -6,7 +6,7 @@ extension UpdateInstaller {
     /// Opens the disk image read-only and out of sight in Finder, and copies
     /// AutoHush.app out of it.
     func copyApp(outOf imageFile: URL, into folder: URL) async throws -> URL {
-        let mountPoint = folder.appending(path: "Volume", directoryHint: .isDirectory)
+        let mountPoint = Self.mountPoint(in: folder)
         try FileManager.default.createDirectory(at: mountPoint, withIntermediateDirectories: false)
         let opener = try await attach(imageFile, at: mountPoint)
 

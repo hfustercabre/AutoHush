@@ -212,10 +212,12 @@ extension PlaybackArbiter {
     }
 
     /// Muted, its pause pressed again by a way that shows nothing
-    /// (`pauseQuietly`), noting when, or how many failed in a row.
+    /// (`pauseQuietly`), noting when, or how many failed in a row. Taking
+    /// only once that pause ended with the music playing, it's undone
+    /// (`pressPause`; K1a-2 of 12-23).
     func pressPauseWhileMuted() async {
         let now = clock()
-        do { try await player.pauseQuietly() } catch {
+        do { try await pressPause { [player] in try await player.pauseQuietly() } } catch {
             let failures = mute.notePauseFailed(at: now)
             logger.debug("[arbiter] muted \(self.player.name, privacy: .public): its pause failed (\(failures, privacy: .public) in a row): \(error)")
             return
@@ -247,6 +249,8 @@ extension PlaybackArbiter {
             return .playerCommandFailed(.pressIgnored)
         } else {
             playerState = .paused
+            // A page's press may have muted it in place of the pause (K4a-5 of 12-23).
+            await forgetPauseAsOutputWent()
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) paused by another way, and stays paused")
             return nil
         }
@@ -295,6 +299,7 @@ extension PlaybackArbiter {
     func unmuteInstead() {
         guard !isShutDown, pausedByUs, mutedInstead else { return }
         logger.info("[arbiter] \(self.player.name, privacy: .public) unmuted from the player card: the user’s until the other apps stop")
+        if !mute.whileQuiet { endedPlaying = pause.generation }
         pause.end(leftToUser: true) // the mute is lifted as it's published
         publishPlaybackState()
     }
@@ -306,8 +311,12 @@ extension PlaybackArbiter {
     /// Pressed in the player's turn (`OutputGonePresses`): a disconnect's
     /// real pause pressed meanwhile, both reading it playing, would toggle
     /// it twice and play it on the next output (C-2 of 1.4.13's review).
+    /// A player playing silently isn't measured any more: it's paused, as
+    /// any that says it plays then (G-5 of 12-23).
     func setTapsAllowed(_ allowed: Bool) async {
-        guard !allowed, !isShutDown, mute.kind != .off else { return }
+        guard !allowed, !isShutDown else { return }
+        if playsSilently { pauseNoLongerSilent() }
+        guard mute.kind != .off else { return }
         let disconnects = outputGoneWhileHeld, heldPause = pause.generation
         var refused: MusicPlayerError?
         if mutedInstead {
@@ -366,6 +375,17 @@ extension PlaybackArbiter {
         }
         // Still paused by AutoHush, as shown; the Muted note goes with the mute.
         logger.info("[arbiter] AntiDot mode: \(self.player.name, privacy: .public) paused, and no longer muted")
+    }
+
+    /// The player played silently over the apps, and AntiDot mode is on now:
+    /// nothing can tell it's silent any more, so it's shown as it says, and
+    /// paused for them, unless it's paused already or the user's.
+    private func pauseNoLongerSilent() {
+        playsSilently = false
+        publishPlaybackState()
+        guard autoPauseEnabled, !isAsleep, !activeSources.isEmpty, !pausedByUs, !pause.leftToUser else { return }
+        cancelPendingPause()
+        startPause()
     }
 
     /// AntiDot mode's real pause (`setTapsAllowed`), in the player's turn:

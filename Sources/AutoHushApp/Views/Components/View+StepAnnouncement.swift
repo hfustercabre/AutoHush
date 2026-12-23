@@ -9,9 +9,20 @@ extension View {
     /// AutoHush once another app is in front, as the web app's window is a
     /// second after Add a Web App's Continue (heard in the VM, 2026-10-19).
     func announcesCurrentStep(_ announcement: String?, atOnce: Bool = false) -> some View {
-        onChange(of: announcement, initial: atOnce) { _, announcement in
+        modifier(StepAnnouncement(announcement: announcement, atOnce: atOnce))
+    }
+}
+
+/// `announcesCurrentStep`, through the window's `StepAnnouncer`.
+private struct StepAnnouncement: ViewModifier {
+    let announcement: String?
+    let atOnce: Bool
+    @Environment(\.stepAnnouncer) private var announcer
+
+    func body(content: Content) -> some View {
+        content.onChange(of: announcement, initial: atOnce) { _, announcement in
             guard let announcement else { return }
-            postStepAnnouncement(announcement)
+            announcer.say(announcement)
         }
     }
 }

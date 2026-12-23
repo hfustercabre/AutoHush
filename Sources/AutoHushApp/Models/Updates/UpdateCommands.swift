@@ -30,6 +30,8 @@ protocol UpdateCommands: AnyObject {
     var getsReleaseCandidates: Bool { get }
     /// The update the last check found, if any.
     var availableUpdate: AppRelease? { get }
+    /// An update is being downloaded and installed.
+    var isInstalling: Bool { get }
     /// Why this copy of AutoHush can't install updates, or nil when it can.
     var installUnavailability: UpdateInstallUnavailability? { get }
     /// The last check's, download's or install's outcome in one line, e.g.

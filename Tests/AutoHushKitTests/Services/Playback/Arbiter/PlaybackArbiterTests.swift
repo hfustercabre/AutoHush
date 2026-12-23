@@ -89,7 +89,7 @@ struct PlaybackArbiterTests {
             case .pauseFailure(let failure): pauseFailure(failure)
             case .resumeFailure(let failure): resumeFailure(failure)
             case .pauseHold: holdChanges(update)
-            case .activeSources, .detection, .learnedAssertions, .holdsPause: break
+            case .activeSources, .detection, .learnedAssertions, .holdsPause, .leftToUser: break
             }
         }
     }

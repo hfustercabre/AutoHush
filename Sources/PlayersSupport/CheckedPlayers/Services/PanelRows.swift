@@ -20,7 +20,44 @@ package enum PanelRows {
     /// is found again by the rest (2026-10-27: MacMusicPlayer's resumes
     /// failed, its row remembered with the time it was pressed at).
     package static func withoutTimes(_ text: String) -> String {
-        text.replacing(/\s*[−-]?\d{1,2}(?::\d{2}){1,2}/, with: "")
+        text.replacing(/[\s\u{200E}\u{200F}]*[−-]?\d{1,2}(?::\d{2}){1,2}/, with: "")
+    }
+
+    /// Whether two rows' texts are the same row's: the same but for their
+    /// times (`withoutTimes`), or, `orAlbum`, for the album that one leaves
+    /// out, as macOS 27.3's Live Activity does. Two different albums, or two
+    /// names with a dash of their own, are never the same row's.
+    package static func isSame(_ one: String, _ other: String, orAlbum: Bool = AccessibilityNowPlayingPanel.isLiveActivity) -> Bool {
+        // The direction mark ahead of a time too: 1.4.19 kept it in the row it remembered.
+        let edges = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{200E}\u{200F}"))
+        let (one, other) = (withoutTimes(one).trimmingCharacters(in: edges), withoutTimes(other).trimmingCharacters(in: edges))
+        return one == other || orAlbum && (leavesOutAlbum(one, of: other) || leavesOutAlbum(other, of: one))
+    }
+
+    /// Whether `text` is `full` with no album: "Song, Artist –" for "Song,
+    /// Artist – Album", or, with no artist, "Song" for "Song,  – Album".
+    private static func leavesOutAlbum(_ text: String, of full: String) -> Bool {
+        (text.hasSuffix(" –") && full.hasPrefix(text + " ")) || "\(full) ".hasPrefix("\(text),  – ")
+    }
+
+    /// The row of `rows` with the `remembered` text: the very same, else the
+    /// one that differs by its album (`orAlbum`, from macOS 27.3); `nil`
+    /// when that's not one row.
+    package static func rememberedRow(_ remembered: String, in rows: [PanelRow],
+                                      orAlbum: Bool = AccessibilityNowPlayingPanel.isLiveActivity) -> PanelRow? {
+        for orAlbum in orAlbum ? [false, true] : [false] {
+            let same = rows.filter { isSame($0.text, remembered, orAlbum: orAlbum) }
+            if !same.isEmpty { return same.count == 1 ? same[0] : nil }
+        }
+        return nil
+    }
+
+    /// A row's text without the elapsed and remaining times at its end, which
+    /// Control Center shows when one app is alone in it ("Tone.m4a 00:03
+    /// −04:57", a direction mark before the minus): never one in the song's
+    /// own name ("4:33"), unlike `withoutTimes`.
+    private static func withoutPlaybackTimes(_ text: String) -> String {
+        text.replacing(/[\s\u{200E}\u{200F}]+\d{1,2}(?::\d{2}){1,2}[\s\u{200E}\u{200F}]+[−-]\d{1,2}(?::\d{2}){1,2}\s*$/, with: "")
     }
 
     /// What a row's song can be: its text up to each ", " ahead of
@@ -28,7 +65,8 @@ package enum PanelRows {
     /// DILE REWORK), Jake Dile - Mixes, Bootlegs, Mashups – "); the whole
     /// text without one ("QuickTime Player"). A session with no song shows
     /// its app's name ("TIDAL,  – ").
-    static func songs(ofRow text: String) -> [String] {
+    static func songs(ofRow row: String) -> [String] {
+        let text = withoutPlaybackTimes(row)
         let end = text.range(of: " –", options: .backwards)?.lowerBound ?? text.endIndex
         var songs: [String] = [], from = text.startIndex
         while let comma = text.range(of: ", ", range: from..<end) {
@@ -64,7 +102,7 @@ package enum PanelRows {
 
     /// The row to press for the app, showing Pause when `pausing`, else
     /// Play: its song's or name's; else the one it changed with before,
-    /// `remembered` (its times left out: `withoutTimes`); else, pausing, the
+    /// `remembered` (`rememberedRow`); else, pausing, the
     /// only one playing when the app holds
     /// Now Playing. `asToggle`: whatever it shows, for a row that doesn't
     /// follow the app (`PlayerSetup.panelRowIsStale`), its song's, name's or
@@ -75,10 +113,7 @@ package enum PanelRows {
         let mine = appRows(candidates, appName: appName, otherApps: otherApps, texts: texts)
         if mine.count == 1 { return mine[0] }
         guard mine.isEmpty else { return nil }
-        if let remembered {
-            let same = candidates.filter { withoutTimes($0.text) == withoutTimes(remembered) }
-            if same.count == 1 { return same[0] }
-        }
+        if let remembered, let same = rememberedRow(remembered, in: candidates) { return same }
         return !asToggle && pausing && holdsNowPlaying && candidates.count == 1 ? candidates[0] : nil
     }
 

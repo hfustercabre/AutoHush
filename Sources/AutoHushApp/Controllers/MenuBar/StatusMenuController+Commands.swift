@@ -30,7 +30,9 @@ extension StatusMenuController {
         case .chooseHighlighted:
             // The first player the search left, only while something is typed
             // (the full check, 2026-10-18: with none, Return changed the player).
-            guard !model.sideKeyboard.press(), !model.playerSearch.isEmpty,
+            // A lit one that can't be pressed (dimmed, its reason showing)
+            // isn't nothing lit: Return does nothing then.
+            guard !model.sideKeyboard.press(), model.sideKeyboard.highlighted == nil, !model.playerSearch.isEmpty,
                   let id = model.players.choosable.first?.id else { return }
             perform(.choosePlayer(id))
         case .openSide(let part):

@@ -692,17 +692,19 @@ extension StatusMenuControllerTests {
         }
     }
 
-    @Test("among the players, Option-Return or Option-Space on an added app's row, lit by the keys, removes it after asking, as an Option-click; the highlight stays on the row as Option goes down and up (X1)")
-    func optionReturnRemovesAddedApp() async throws {
+    @Test("among the players, Option-Return or Option-Space on an added app's row, lit by the keys, removes it after asking, as an Option-click; the highlight stays on the row as Option goes down and up (X1), also on one dimmed in AntiDot mode, which can only be muted (K3b-2)",
+          arguments: [false, true])
+    func optionReturnRemovesAddedApp(dimmed: Bool) async throws {
+        if dimmed { settings.setDetectionMethod(.playbackSignals) }
         for space in [false, true] {
             let sut = makeController()
             defer { sut.remove() }
             var status = readyStatus()
-            status.playerOptions = [
-                Self.first,
-                PlayerOption(bundleID: "com.example.checked", name: "Checked", appURL: URL(fileURLWithPath: "/Applications/Checked.app"),
-                             kind: .checkedApp),
-            ]
+            var added = PlayerOption(bundleID: "com.example.checked", name: "Checked", appURL: URL(fileURLWithPath: "/Applications/Checked.app"),
+                                     kind: .checkedApp)
+            added.pausesByMuting = dimmed
+            added.needsAudioLevels = dimmed
+            status.playerOptions = [Self.first, added]
             status.chosenPlayerID = ChoosablePlayers.first
             sut.status = status
             sut.open() // on screen: its rows register themselves
@@ -711,12 +713,21 @@ extension StatusMenuControllerTests {
             // First, Checked, Add an App…, Add a Web App…
             await TestWait.until { keyboard.rows.count == 4 && !keyboard.controls.values.contains { $0.frame == .zero } }
             let checked = keyboard.rows[1][0]
+            #expect(keyboard.controls[checked]?.isEnabled == !dimmed)
+            let unlit = try #require(keyboard.controls[checked]?.frame.height)
             keyboard.highlight(checked)
+            // Lit, a dimmed row says why, in more lines.
+            if dimmed { await TestWait.until { keyboard.controls[checked]?.frame.height != unlit } }
+            let lit = keyboard.controls[checked]?.frame.height
             for held in [true, false, true] { // Option down, up and down again: the row redrawn, still lit
                 sut.model.isOptionHeld = held
                 await Task.yield()
-                await TestWait.until { keyboard.rows.count == 4 }
+                await TestWait.until { keyboard.rows.count == 4 && keyboard.controls[checked]?.isEnabled == (held || !dimmed) }
                 #expect(keyboard.highlighted == checked)
+                guard dimmed else { continue }
+                // Drawn without its reason, then lit again, its reason with it.
+                await TestWait.until { (keyboard.controls[checked]?.frame.height == lit) == !held }
+                #expect((keyboard.controls[checked]?.frame.height == lit) == !held)
             }
             #expect(sut.handleKey(MenuPanelTests.key(space ? 49 : 36, flags: .option, characters: space ? "\u{A0}" : "\r")))
             await TestWait.until { log.calls.contains("remove com.example.checked") }

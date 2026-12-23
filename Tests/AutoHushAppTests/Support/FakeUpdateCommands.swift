@@ -1,10 +1,12 @@
 import Foundation
+import Observation
 import AutoHushKit
 @testable import AutoHushApp
 
 /// Stands in for the updates: each command is logged; what Settings shows
-/// of them is as the test sets it.
+/// of them is as the test sets it, observed as the real updates'.
 @MainActor
+@Observable
 final class FakeUpdateCommands: UpdateCommands {
     let log: CallLog
     init(log: CallLog = CallLog()) { self.log = log }
@@ -50,6 +52,7 @@ final class FakeUpdateCommands: UpdateCommands {
     var mode = AutomaticUpdates.install
     var getsReleaseCandidates = false
     var availableUpdate: AppRelease?
+    var isInstalling = false
     var installUnavailability: UpdateInstallUnavailability?
     var status: String?
     var lastCheck: Date?

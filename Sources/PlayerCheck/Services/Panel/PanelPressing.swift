@@ -15,7 +15,7 @@ import CheckedPlayers
 }
 
 /// Presses `row`'s Play/Pause in the open panel, taken as the one pressed
-/// (`notePanelRow`), only Control Center's own, as AutoHush presses it
+/// (`notePanelRow`), only macOS's own, as AutoHush presses it
 /// (`AccessibilityNowPlayingPanel.pressOwnButton`); whether it took.
 @MainActor func pressRow(_ row: PanelRow, in rows: [ShownRow], why: String) -> Bool {
     guard let index = rows.firstIndex(where: { $0.row == row }) else { return false }
@@ -34,12 +34,12 @@ import CheckedPlayers
     // Read before the panel opens: a page takes a moment, its level half a second.
     let read = choice == .lastOnly ? nil : PanelRead(pid, pausing: pausing, heard: heard)
     let remembered = choice == .lastElseApp ? panelRowText ?? keptPanelRow() : keptPanelRow()
-    return withOpenPanel(failing: false) { item, rows in
-        defer { closePanel(item) }
+    return withOpenPanel(failing: false) { opener, rows in
+        defer { closePanel(opener) }
         let shown = rows.map(\.row)
         let state = pausing ? "Pause" : "Play"
         guard let read else {
-            guard let row = shown.first(where: { $0.playing == pausing && $0.text == panelRowText }) else {
+            guard let row = panelRowText.flatMap({ PanelRows.rememberedRow($0, in: shown.filter { $0.playing == pausing }) }) else {
                 panelProblem = rows.isEmpty ? "the panel showed no rows" : "the row pressed before (\(panelRowSaid ?? "")) no longer shows \(state)"
                 return false
             }
@@ -69,28 +69,31 @@ import CheckedPlayers
     panelProblem = problem
 }
 
-/// Opens the Now Playing panel for a press, and runs `body` with its menu
-/// bar item and its rows (`body` closes it); `failed` when the item isn't
+/// Why the panel didn't open, for the log.
+let panelDidNotOpen = "the Now Playing item didn't open"
+
+/// Opens the Now Playing panel for a press, and runs `body` with what opened
+/// it and its rows (`body` closes it); `failed` when the item isn't
 /// found or doesn't open, `panelProblem` saying which. Hidden by the user,
 /// Now Playing is shown for this press only, as AutoHush does (the user,
 /// 2026-10-16), and the log says so.
-@MainActor func withOpenPanel<T>(failing failed: T, _ body: (_ item: AXUIElement, _ rows: [ShownRow]) -> T) -> T {
+@MainActor func withOpenPanel<T>(failing failed: T, _ body: (_ opener: PanelOpener, _ rows: [ShownRow]) -> T) -> T {
     func open() -> T {
-        guard let item = nowPlayingMenuItem() else {
+        guard let found = nowPlayingOpener() else {
             log("    no Now Playing item found; in front: \(WindowStates.frontName)")
             panelItemMissing = true
             panelProblem = noPanelItem
             return failed
         }
         panelItemSeen = true
-        guard let rows = openPanel(item) else {
-            panelProblem = "the Now Playing item didn't open"
+        guard let panel = openPanel(found) else {
+            panelProblem = panelDidNotOpen
             return failed
         }
-        return body(item, rows)
+        return body(panel.opener, panel.rows)
     }
-    if nowPlayingMenuItem() == nil, NowPlayingSetting.isHidden,
-       let result = NowPlayingSetting.whileShown(defaults: nowPlayingRecord, until: { nowPlayingMenuItem() != nil }, open) {
+    if nowPlayingOpener() == nil, NowPlayingSetting.isHidden,
+       let result = NowPlayingSetting.whileShown(defaults: nowPlayingRecord, until: { nowPlayingOpener() != nil }, open) {
         log("    Now Playing, hidden in the menu bar, shown for the press and hidden again")
         return result
     }
@@ -118,32 +121,33 @@ import CheckedPlayers
     if !PageState.read { _ = useRememberedBar(pid: pid) }
     var read = PanelRead(pid, pausing: pausing, heard: nil)
     let remembered = keptPanelRow()
-    return withOpenPanel(failing: PanelPress.notPressed) { item, rows in
-        var rows = rows
+    return withOpenPanel(failing: PanelPress.notPressed) { opener, rows in
+        var opener = opener, rows = rows
         var row = read.row(in: rows.map(\.row), pausing: pausing, remembered: remembered)
         var own = read.row(in: rows.map(\.row), pausing: pausing, remembered: remembered, asToggle: true)
         // None told by its song or by memory: its page's player bar may show its song.
-        @MainActor func toldByIt(_ row: PanelRow) -> Bool { read.showsApp(row) || row.text == remembered }
+        @MainActor func toldByIt(_ row: PanelRow) -> Bool { read.showsApp(row) || remembered.map { PanelRows.isSame(row.text, $0) } == true }
         if own == nil, row.map({ toldByIt($0) }) != true, !PageState.read, isWebApp || hiddenInterface != nil || hasWebPage(pid: pid) {
-            closePanel(item)
+            closePanel(opener)
             readPage()
             read.texts.bar = playerBarTexts(pid)
-            guard let again = openPanel(item) else {
-                panelProblem = "the Now Playing item didn't open"
+            // What opened it may be gone since: a Live Activity goes with the sound.
+            guard let again = nowPlayingOpener().flatMap(openPanel) else {
+                panelProblem = panelDidNotOpen
                 return .notPressed
             }
-            rows = again
+            (opener, rows) = again
             row = read.row(in: rows.map(\.row), pausing: pausing, remembered: remembered)
             own = read.row(in: rows.map(\.row), pausing: pausing, remembered: remembered, asToggle: true)
         }
         if row == nil, let own {
             if let stale = staleRow(in: rows.map(\.row), pausing: pausing, read: read, remembered: remembered) {
                 let pressed = pressRow(stale, in: rows, why: "its own row, which doesn't follow it")
-                closePanel(item)
+                closePanel(opener)
                 return pressed ? .pressed : .notPressed
             }
             notePanelRow(own, rows.firstIndex { $0.row == own } ?? 0, of: rows.count, why: read.why(own, remembered: remembered))
-            closePanel(item)
+            closePanel(opener)
             // A remembered row that's that way already may be another app's:
             // the app itself must be so too.
             guard !read.showsApp(own), isPlaying(pid) == pausing else { return .already }
@@ -151,24 +155,24 @@ import CheckedPlayers
             return .notPressed
         }
         guard let row else {
-            closePanel(item)
+            closePanel(opener)
             panelProblem = noRowProblem(rows: rows.count, mine: rows.filter { read.showsApp($0.row) }.count)
             return .notPressed
         }
         guard pressRow(row, in: rows, why: read.why(row, remembered: remembered)) else {
-            closePanel(item)
+            closePanel(opener)
             panelProblem = "its row's \(pausing ? "Pause" : "Play") didn't take the press"
             return .notPressed
         }
         // Told by its song, it shows the press take.
         guard read.showsApp(row) else {
-            closePanel(item)
+            closePanel(opener)
             return .pressed
         }
         let changed = Polling.wait(seconds: 2, every: 0.05, lookingFirst: false) {
             panelRows().first { $0.row.text == row.text }?.row.playing == !pausing
         }
-        closePanel(item)
+        closePanel(opener)
         return changed ? .changed : .pressed
     }
 }

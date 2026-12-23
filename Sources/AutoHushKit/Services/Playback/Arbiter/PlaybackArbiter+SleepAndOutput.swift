@@ -13,8 +13,14 @@ extension PlaybackArbiter {
     /// disconnect, seen again (another monitoring's watcher across a
     /// hand-over, after a take-back's replay): its answer stands, not pressed
     /// again (`outputGoneCheckJustEnded`; R2-2 of 1.4.12's review).
+    /// While the Mac sleeps nothing can be pressed: noted, and handled as it
+    /// wakes (`setAsleep`; G-1 of 12-23).
     func handleOutputDisconnected() async {
-        guard !isShutDown, configuration.pausesOnOutputDisconnect, !isAsleep else { return }
+        guard !isShutDown, configuration.pausesOnOutputDisconnect else { return }
+        guard !isAsleep else {
+            if autoPauseEnabled { outputGoneAsleep = true }
+            return
+        }
         // A resume under way, past its pause's end, reads paused until its
         // play takes, and would play on through the next output: called
         // off, its play isn't pressed, or the music is paused at once once it
@@ -31,6 +37,7 @@ extension PlaybackArbiter {
         }
         publishPauseHold()
         guard autoPauseEnabled else { return }
+        endedPlaying = nil // stopped from here on, it stays so (`pressPause`)
         // A resume still pending is called off: it would unmute a player
         // whose real pause is refused, and play it on the next output (K1-3).
         if pausedByUs {
@@ -42,8 +49,19 @@ extension PlaybackArbiter {
                 return
             }
             logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) stays paused")
+            // Playing again by itself, it's being paused anew for another
+            // app: that one, not held either, pauses where its fade-out got
+            // to, or, not come to it yet, the music is paused at once below,
+            // as when it plays (K1a-3 of 12-23).
+            let pausedAnew = pauseTask != nil && !mutedInstead
+            if pauseTask != nil { pause.noteOutputGone() }
+            var cutShort = false
+            if isFadingOut {
+                cutShort = await fader.cutFadeOutShort()
+                if !cutShort { pause.forgetOutputGone() }
+            }
             await keepPaused(outputGone: true)
-            return
+            guard pausedAnew, !cutShort, !pausedByUs, !isShutDown, !isAsleep else { return }
         }
         // A fade-out under way pauses where it got to, rather than fading
         // on through the next output (the user, 2026-10-21), and isn't held.
@@ -76,6 +94,9 @@ extension PlaybackArbiter {
             return
         }
         playerState = .paused
+        // A page's press may have muted it in place of the pause, which
+        // nothing holds: only this lifts that mute (K4a-5 of 12-23).
+        await forgetPauseAsOutputWent()
         logger.info("[arbiter] the output went away: \(self.player.name, privacy: .public) paused at once, and stays paused")
         publishPlaybackState()
     }
@@ -216,7 +237,10 @@ extension PlaybackArbiter {
     /// in place of a kept pause whose real pause is refused again stays
     /// (K1-2 of 11-11), not looked at until the Mac wakes. While asleep
     /// nothing is paused or resumed (a web page can't be pressed then); once
-    /// awake, apps playing pause the music as usual.
+    /// awake, music playing is paused at once if the output went away
+    /// meanwhile and isn't back (G-1 of 12-23), and apps playing pause it as
+    /// usual, unless it's muted in place of that pause already (its looks
+    /// press it, as when an app starts: K1a-10).
     ///
     /// `change` numbers the changes as they happened, when they can arrive
     /// by more than one way: one older than the latest applied comes late,
@@ -232,6 +256,7 @@ extension PlaybackArbiter {
             // mid-fade): it's forgotten all the same.
             if pauseTask != nil { pause.noteSlept() }
             pauseFailure = nil
+            endedPlaying = nil // stopped from here on, it stays so (`pressPause`)
             cancelPendingPause()
             forgetPendingResume()
             if pausedByUs {
@@ -259,11 +284,30 @@ extension PlaybackArbiter {
         } else {
             logger.info("[arbiter] the Mac is awake")
             await tellForgottenPause()
+            if outputGoneAsleep {
+                outputGoneAsleep = false
+                if await goneOutputIsBack() {
+                    logger.info("[arbiter] the output that went away while the Mac slept is back")
+                } else {
+                    await handleOutputDisconnected()
+                }
+            }
             // A kept mute, not looked at while asleep: looked at again.
             if pausedByUs, pauseLookedAt, restartWatch == nil, tapsAllowed() { watchRestart(after: nextLookDelay) }
-            if autoPauseEnabled, !activeSources.isEmpty { startPause() }
+            if autoPauseEnabled, !activeSources.isEmpty, !(pausedByUs && mutedInstead) { startPause() }
         }
         publishPlaybackState()
+    }
+
+    /// Its monitoring stops as the Mac goes to sleep (a held player's,
+    /// `MonitoringPipeline.stopForSleep`): a mute of the player's own that
+    /// held its pause has nothing left to lift it once the page is paused
+    /// (`tellForgottenPause` comes only on waking), so it's lifted now, as
+    /// `shutdown` lifts one still held (K1a-4 of 12-23).
+    func releaseMuteForgottenInSleep() async {
+        guard forgotPauseInSleep else { return }
+        forgotPauseInSleep = false
+        await (player as? any MutingMusicPlayer)?.releaseMute()
     }
 
     /// A pause forgotten in a sleep is told to the player, once the Mac is

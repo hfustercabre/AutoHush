@@ -90,10 +90,19 @@ import PlayerCheckKit
 
     private var element: AXUIElement? { AppWindows.main(of: pid)?.element }
 
+    /// `home` while it still runs: quit meanwhile (AutoHush, during its
+    /// check), bringing it forward would open it again (K4b-2 of the
+    /// 2026-12-23 full check). Not by `isTerminated`, which changes only as
+    /// the main run loop runs.
+    nonisolated static func running(_ home: NSRunningApplication?,
+                                    stillRuns: (pid_t) -> Bool = NowPlayingReports.stillRuns) -> NSRunningApplication? {
+        home.flatMap { stillRuns($0.processIdentifier) ? $0 : nil }
+    }
+
     /// Back to the app the test came from (`show`).
     private func comeHome() {
-        guard let home else {
-            // Started from a shell with the checked app in front: back to the
+        guard let home = Self.running(home) else {
+            // Started from a shell with the checked app in front, or that app quit: back to the
             // desktop the test started on, or a window moved to another one
             // reads as on screen from there (2026-10-29).
             if let homeDesktop, homeDesktop != Desktops.all()?.current, WindowStates.showDesktop(homeDesktop) {
@@ -351,7 +360,7 @@ import PlayerCheckKit
             }
         }
         if let homeWindow { WindowStates.setFrame(homeWindow.element, homeWindow.frame) }
-        if original != .hidden || home != nil { comeHome() }
+        if original != .hidden || Self.running(home) != nil { comeHome() }
         stopState.windowBack()
         return problem
     }

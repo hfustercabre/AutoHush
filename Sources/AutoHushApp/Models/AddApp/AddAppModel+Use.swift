@@ -28,10 +28,20 @@ extension AddAppModel {
 
     /// Check Again is offered in the last step: with nothing to use (beside
     /// Mute It Instead), and beside Use when Now Playing was hidden in the
-    /// menu bar, so its panel wasn't tried (the user, 2026-10-16), or when a
-    /// way failed or wasn't checked with the app's windows closed.
+    /// menu bar, so its panel wasn't tried (the user, 2026-10-16), when a
+    /// way failed or wasn't checked with the app's windows closed, or when
+    /// the check was cut short (K4b-1, the user's pick, 2026-12-23).
     var offersCheckAgain: Bool {
-        result != nil && (choosableWays.isEmpty || nowPlayingHidden || closedWaysMayWork)
+        result != nil && (choosableWays.isEmpty || nowPlayingHidden || closedWaysMayWork || wasCutShort)
+    }
+
+    /// The check ended before the last window state (the app stopped playing
+    /// and wasn't started again, say): a way it tried before wasn't tried
+    /// there. A state this Mac or the window can't have (another desktop,
+    /// full screen) never comes last.
+    private var wasCutShort: Bool {
+        guard let last = CheckResult.WindowState.trip.last else { return false }
+        return result?.ways.contains { way in way.states.contains { $0.state == last && $0.outcome == .untested } } == true
     }
 
     /// The check found the app's windows closed, and a way didn't work or

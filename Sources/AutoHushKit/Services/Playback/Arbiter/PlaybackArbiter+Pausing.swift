@@ -155,7 +155,9 @@ extension PlaybackArbiter {
         }
         // Unknown once the other app's output closes (nothing is measured
         // then): what was silent stays so, with nothing left to pause for.
-        if hearing == .silent || (hearing == .unknown && playsSilently) {
+        // Not in AntiDot mode, turned on while it was asked or since: nothing
+        // would tell once it's heard, so it's paused as any (G-5 of 12-23).
+        if tapsAllowed(), hearing == .silent || (hearing == .unknown && playsSilently) {
             guard !isShutDown, autoPauseEnabled, !activeSources.isEmpty else { return }
             if !playsSilently {
                 logger.info("[arbiter] \(self.player.name, privacy: .public) says it plays but isn’t heard — not pausing")
@@ -236,7 +238,14 @@ extension PlaybackArbiter {
         playerState = .paused
         pause.notePressed(at: clock())
         logger.info("[arbiter] \(self.player.name, privacy: .public) paused, because these apps play: \(self.playingApps, privacy: .public)")
-        guard holdPause() else { return }
+        let outputGone = pause.outputGone
+        guard holdPause() else {
+            // A page's press may have muted it in place of the pause: told
+            // it's forgotten, as in `muteIfPlayingAnyway`, or nothing would
+            // lift that mute (K4a-5 of 12-23).
+            if outputGone { await forgetPauseAsOutputWent() }
+            return
+        }
         if !autoPauseEnabled {
             // Auto-pause was turned off while we were pausing: undo it.
             scheduleResume(after: nil)
@@ -287,11 +296,9 @@ extension PlaybackArbiter {
         let crossed = pausingAsOutputWent || pausesAsOutputWentTaken != taken
         let outputGone = pause.outputGone || crossed
         guard !crossed, holdPause() else {
-            if outputGone, isAsleep || pause.slept {
-                forgotPauseInSleep = true
-            } else if outputGone {
-                if pausingAsOutputWent { pauseLeftWhilePausing = true }
-                await muting.forgetPause()
+            if outputGone {
+                if !isAsleep, !pause.slept, pausingAsOutputWent { pauseLeftWhilePausing = true }
+                await forgetPauseAsOutputWent()
             }
             return true
         }
@@ -299,6 +306,20 @@ extension PlaybackArbiter {
         // Things may have changed while it was measured.
         if !isShutDown, !autoPauseEnabled || activeSources.isEmpty { scheduleResume(after: nil) }
         return true
+    }
+
+    /// The music paused as the output went away, no pause held: the player
+    /// is told that pause is forgotten, at once, or, the Mac asleep
+    /// meanwhile, once it's awake, as a pause forgotten in a sleep is
+    /// (`tellForgottenPause`). Not once its monitoring stopped handing its
+    /// pause over: a page's mute is the new one's then (`keepPaused`).
+    func forgetPauseAsOutputWent() async {
+        guard !shutDownHandingOver else { return }
+        guard !isAsleep, !pause.slept else {
+            forgotPauseInSleep = true
+            return
+        }
+        await (player as? any MutingMusicPlayer)?.forgetPause()
     }
 
     /// A player heard while it says it's paused or stopped, as other apps

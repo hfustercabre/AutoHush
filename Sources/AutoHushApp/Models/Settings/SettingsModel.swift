@@ -194,6 +194,9 @@ final class SettingsModel {
         actions?.openSettings(page: page)
     }
 
+    /// An update is being installed: Check Now waits, as the menu's Updates.
+    var isInstallingUpdate: Bool { updates.isInstalling }
+
     /// The row with Check Now: what the last check found ("AutoHush 0.3.11
     /// is up to date.", "Checking…"), or this version before any check.
     var updateTitle: String {

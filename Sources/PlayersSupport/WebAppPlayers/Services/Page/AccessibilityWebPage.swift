@@ -45,13 +45,13 @@ package struct AccessibilityWebPage: WebPage {
         AccessibilityPermission.isTrusted(prompt: prompt)
     }
 
-    package func hasWindow(pid: pid_t) -> Bool {
-        !windows(of: pid).isEmpty
+    package func hasWindow(pid: pid_t) throws(AXReadFailed) -> Bool {
+        try !windows(of: pid).isEmpty
     }
 
-    package func buttons(pid: pid_t) -> [PageButton]? {
+    package func buttons(pid: pid_t) throws(AXReadFailed) -> [PageButton]? {
         showPage(pid: pid)
-        let windows = windows(of: pid)
+        let windows = try windows(of: pid)
         guard !windows.isEmpty else { return nil }
         return windows.flatMap { Self.pageElements(in: $0, access: access) }.compactMap { button(ButtonHandle($0)) }
     }
@@ -160,7 +160,7 @@ package struct AccessibilityWebPage: WebPage {
     /// without such a button or bar. `PanelWay` tells the app's row in the
     /// Now Playing panel by them, as its check did (2026-10-19).
     package func playerBarTexts(pid: pid_t, labels: Set<String>) -> [String] {
-        for button in buttons(pid: pid) ?? [] where labels.contains(button.label) {
+        for button in (try? buttons(pid: pid)) ?? [] where labels.contains(button.label) {
             guard let element = Self.element(of: button.handle), let bar = Self.playerBar(around: element) else { continue }
             var texts: [String] = []
             Self.walk(from: bar, limit: Self.controlsReadLimit, maxDepth: Self.barTextDepth) { element, _ in
@@ -265,7 +265,7 @@ package struct AccessibilityWebPage: WebPage {
             // Electron's reads back off even while it's on (Deezer): its page
             // showing tells it's on.
             app.value(attribute) as? Bool == true
-                || (attribute == PageAccess.electronSwitch && windows(of: pid).contains { !Self.webAreas(in: $0).isEmpty })
+                || (attribute == PageAccess.electronSwitch && ((try? windows(of: pid)) ?? []).contains { !Self.webAreas(in: $0).isEmpty })
         }, turnOn: {
             AXUIElementSetAttributeValue(app, attribute as CFString, kCFBooleanTrue)
         })

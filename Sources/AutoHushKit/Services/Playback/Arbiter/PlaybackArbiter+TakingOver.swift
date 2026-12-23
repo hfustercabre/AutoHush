@@ -26,6 +26,9 @@ extension PlaybackArbiter {
     /// and answered again once the monitoring runs
     /// (`handleOutputGoneTakenBack`), not resumed till then (R-1 of 1.4.12's
     /// review).
+    /// Not answering, it's read again as a resume does (`resumeRetries`), so
+    /// a pause isn't lost to one timed-out read (G-4 of 12-23); a tap's mute
+    /// is made again whatever it says, so at once.
     /// `false` when there was no pause to take over: the player isn't
     /// paused, nor muted again.
     @discardableResult
@@ -42,7 +45,13 @@ extension PlaybackArbiter {
     private func takeOver(_ hold: PauseHold) async -> Bool {
         // Handed over while the Mac sleeps: forgotten, as any pause then.
         guard !isShutDown, !isAsleep else { return false }
-        let state = await livePlayerState()
+        var state = await livePlayerState(), triesLeft = Self.resumeRetries
+        while state == .unknown, triesLeft > 0, !hold.isMutedByTap {
+            triesLeft -= 1
+            _ = await debounceScheduler.scheduleDebounce(after: Self.resumeRetryDelay).value
+            guard !isShutDown, !isAsleep else { return false }
+            state = await livePlayerState()
+        }
         guard !isShutDown else { return false }
         if hold.mute != nil, let taken = await takeOverMute(hold, found: state) { return taken }
         guard state == .paused else { return false }

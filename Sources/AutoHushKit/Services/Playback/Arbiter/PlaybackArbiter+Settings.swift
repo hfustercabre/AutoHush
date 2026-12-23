@@ -77,6 +77,7 @@ extension PlaybackArbiter {
     /// heard again, the user's, never resumed.
     func endUnshownKeptMute() {
         logger.info("[arbiter] \(self.player.name, privacy: .public) stays muted with nothing to show it: unmuted, the user’s")
+        if !mute.whileQuiet { endedPlaying = pause.generation }
         pause.end(leftToUser: true) // the mute is lifted as it's published
         publishPlaybackState()
     }

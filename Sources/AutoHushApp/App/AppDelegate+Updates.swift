@@ -42,10 +42,13 @@ extension AppDelegate {
 
     /// A moment when AutoHush can restart for an update unnoticed: it isn't
     /// holding the music paused (the new version would take that pause over,
-    /// but there is no need to rely on it), and none of its menus, windows or
+    /// but there is no need to rely on it), nor leaving the player to the
+    /// user while other apps play (the new version wouldn't know, and would
+    /// pause it for them: G-2 of 12-23), and none of its menus, windows or
     /// alerts is open.
     var isQuietMoment: Bool {
         !session.isHoldingPause
+            && !session.state.leftToUser
             && statusMenu?.isMenuOpen != true
             && !hasOpenWindow()
     }

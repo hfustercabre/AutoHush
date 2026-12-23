@@ -12,6 +12,9 @@ protocol HeldMonitoring: AnyObject {
     /// again for a start begun anew by `restartsTakeBack`): a mute of the
     /// player's own stays (see `MonitoringPipeline.stop(handingOver:)`).
     func stop(handingOver: Bool)
+    /// Stops as the Mac goes to sleep, a player muted in place of its pause
+    /// paused for real first: see `MonitoringPipeline.stopForSleep`.
+    func stopForSleep() async
     /// Stops, and waits until a faded-down player has its volume back.
     func stopAndRestoreVolume() async
     /// Returns once no resume is under way, the music fading back in included.
@@ -39,7 +42,9 @@ protocol HeldMonitoring: AnyObject {
 /// pick, 2026-11-07). A player chosen again is taken back (`choose`,
 /// `takesBack`), its monitoring parked until the new one has taken the
 /// pause over (`handOver`); the Mac sleeping forgets them all (`stopAll`),
-/// as any pause then (decision S2); quitting hands them over
+/// as any pause then (decision S2), each told of it before it stops, so one
+/// muted in place of its pause is paused for real first (K1a-4 of 12-23);
+/// quitting hands them over
 /// (`handedOverBundleIDs`, `stopAndRestoreAll`), but not one whose real pause
 /// is pressed as the output went away, not answered yet (R-2 of 1.4.12's
 /// review).
@@ -190,7 +195,15 @@ final class HeldPauses {
     /// in its app can go back off (`PlayerSession.releaseLeft`).
     var onEnded: @MainActor (String) -> Void = { _ in }
 
+    /// Those told that the Mac goes to sleep, still stopping (`stopAll`):
+    /// their players' pauses pressed for real first (K1a-4 of 12-23).
+    private var stoppingForSleep: [UUID: Task<Void, Never>] = [:]
+
     // MARK: - Queries
+
+    /// Some are still stopping for a sleep: a quit meanwhile waits for them
+    /// (`stopAndRestoreAll`).
+    var isStoppingForSleep: Bool { !stoppingForSleep.isEmpty }
 
     /// None kept or parked, a pause still ending (its player fading back
     /// in) included.
@@ -813,20 +826,47 @@ final class HeldPauses {
 
     // MARK: - Stopping
 
-    /// The parked ones too, their mutes lifted, as before they were parked.
+    /// The Mac goes to sleep: every pause is forgotten. Those kept, and the
+    /// one parked for a start still to come, are told of it first, so a
+    /// player muted in place of its pause doesn't wake playing out loud
+    /// (`HeldMonitoring.stopForSleep`; K1a-4 of 12-23). One whose pause is
+    /// ending has none to press, and one a start took is that start's new
+    /// monitoring's to end, told of the sleep itself: they stop at once.
     func stopAll() {
-        let (ended, parked) = forgetAll()
-        for each in parked { stopParked(each) }
-        for each in ended {
+        let waiting = parked
+        let (kept, parked) = forgetAll()
+        for each in parked where each.monitoring !== waiting?.monitoring { stopParked(each) }
+        for each in kept where each.isEnding {
             stopHeld(each)
             onEnded(each.bundleID)
+        }
+        if let waiting { stopForSleep(waiting.monitoring, releasing: waiting.releasing) }
+        for each in kept where !each.isEnding {
+            stopForSleep(each.monitoring, releasing: each.releasesPlayer ? each.player : nil) { [weak self] in
+                self?.onEnded(each.bundleID)
+            }
+        }
+    }
+
+    /// `monitoring` stops as the Mac goes to sleep, `releasing` let go of and
+    /// its pause said to be over (`ended`) only once it has.
+    private func stopForSleep(_ monitoring: any HeldMonitoring, releasing: (any MusicPlayer)?,
+                              ended: @escaping @MainActor () -> Void = {}) {
+        let id = UUID()
+        stoppingForSleep[id] = Task { [weak self] in
+            await monitoring.stopForSleep()
+            await releasing?.release()
+            ended()
+            self?.stoppingForSleep[id] = nil
         }
     }
 
     /// AutoHush quits: each stops, its player's volume back first (one
-    /// fading in, say); a parked one lets go of its player too.
+    /// fading in, say); a parked one lets go of its player too. Those still
+    /// stopping for a sleep are waited for (K1a-4 of 12-23).
     func stopAndRestoreAll() async {
         let (stopping, parked) = forgetAll()
+        for sleeping in Array(stoppingForSleep.values) { await sleeping.value }
         for each in stopping {
             await each.monitoring.stopAndRestoreVolume()
             if each.releasesPlayer { await each.player.release() }

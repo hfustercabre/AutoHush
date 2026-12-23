@@ -70,12 +70,14 @@ extension AppDelegate {
 
     /// At launch, what AutoHush changed for a moment and didn't put back,
     /// should it have quit or crashed meanwhile: Now Playing shown for a
-    /// press while the user hid it, the Mac's output muted for a check. An
+    /// press while the user hid it, the Mac's output muted for a check, the
+    /// disk image an update was copied out of. An
     /// older version's record of a volume lowered for the music is
     /// forgotten: the volume stays as it is (Level the volume never raises it).
     func putBackWhatWasLeft() {
         NowPlayingSetting.restoreIfLeft(defaults: nowPlayingDefaults, setting: nowPlayingSetting)
         addApp.putBackWhatWasLeft()
+        updates.putBackWhatWasLeft()
         volumeLeveler.forgetLeft()
     }
 

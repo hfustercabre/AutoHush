@@ -333,6 +333,23 @@ extension StatusMenuControllerTests {
         #expect(log.calls == ["menuWillOpen", "player com.example.Acme Music"])
     }
 
+    @Test("Return on a lit player that can't be chosen, its reason showing, chooses no other (K3b-1)")
+    func playerSearchReturnOnDimmed() async {
+        let sut = menuWithManyPlayers()
+        defer { sut.remove() }
+        sut.perform(.searchPlayers("music"))
+        let dimmed = UUID()
+        sut.model.sideKeyboard.register(dimmed, .init(frame: CGRect(x: 0, y: 0, width: 200, height: 24), isEnabled: false,
+                                                      explains: true, press: {}))
+        sut.model.sideKeyboard.highlight(dimmed)
+        sut.perform(.chooseHighlighted)
+        #expect(sut.model.isChoosingPlayer && sut.model.sideKeyboard.highlighted == dimmed)
+        sut.model.sideKeyboard.remove(dimmed) // nothing lit: the first match
+        sut.perform(.chooseHighlighted)
+        await wait(for: 2, in: log)
+        #expect(log.calls == ["menuWillOpen", "player com.example.Acme Music"])
+    }
+
     @Test("among the players, Space presses the highlighted one, not typing, until something is typed; then it's a space in the search")
     func spaceAmongPlayers() throws {
         let sut = menuWithManyPlayers()

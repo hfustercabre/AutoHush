@@ -334,7 +334,10 @@ extension PlaybackArbiterTests {
         let watches = scheduler.scheduledDelays.count
         await arbiter.setAsleep(false)
         await arbiter.waitUntilIdle()
-        #expect(scheduler.scheduledDelays.count > watches) // looked at again once awake (and, an app playing, its pause)
+        #expect(scheduler.scheduledDelays.count > watches) // looked at again once awake
+        // Not faded out and pressed anew for the app playing: muted already,
+        // its looks press it quietly (K1a-10 of 12-23).
+        #expect(await player.pauseCallCount == pauses + 1)
         #expect(mute.unmuteCount == 0) // never heard out loud
         #expect(await arbiter.pausedByUs)
         #expect(published.state == .pausedByMonitor) // the menu says Muted, with Unmute

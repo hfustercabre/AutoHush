@@ -19,18 +19,30 @@ extension AccessibilityWebPage {
     // MARK: - Windows and pages
 
     /// The app's windows on the current Space (minimized ones too), else on
-    /// any Space.
-    func windows(of pid: pid_t) -> [AXUIElement] { Self.windows(of: pid).windows }
+    /// any Space; throws when it doesn't answer (busy): no window is known
+    /// to be missing then.
+    func windows(of pid: pid_t) throws(AXReadFailed) -> [AXUIElement] {
+        let shown = try AXUIElement.application(pid, timeout: Self.timeout).readElements(kAXWindowsAttribute, timeout: Self.timeout)
+        return Self.windows(shown: shown, of: pid, timeout: Self.timeout).windows
+    }
 
     /// The windows of the app running as `pid` on the current Space
     /// (minimized ones too), else on any other (`elsewhere`: through
     /// `AccessibilityWindows`, about 70 ms), each read waiting `timeout`;
     /// `onThisDesktop` false for those. Player Check finds an app's windows
-    /// with this (keeping those found elsewhere a while, and waiting longer).
+    /// with this (keeping those found elsewhere a while, and waiting longer);
+    /// an app that doesn't answer reads as having none on this one.
     package static func windows(of pid: pid_t, timeout: Float = AccessibilityWebPage.timeout,
                                 elsewhere: (pid_t) -> [AXUIElement]? = AccessibilityWindows.windows(ofProcess:))
         -> (windows: [AXUIElement], onThisDesktop: Bool) {
-        let shown = AXUIElement.application(pid, timeout: timeout).elements(kAXWindowsAttribute, timeout: timeout)
+        windows(shown: AXUIElement.application(pid, timeout: timeout).elements(kAXWindowsAttribute, timeout: timeout),
+                of: pid, timeout: timeout, elsewhere: elsewhere)
+    }
+
+    /// `shown`, the windows on the current Space, else those `elsewhere`.
+    private static func windows(shown: [AXUIElement], of pid: pid_t, timeout: Float,
+                                elsewhere: (pid_t) -> [AXUIElement]? = AccessibilityWindows.windows(ofProcess:))
+        -> (windows: [AXUIElement], onThisDesktop: Bool) {
         guard shown.isEmpty else { return (shown, true) }
         return ((elsewhere(pid) ?? []).map { $0.waiting(timeout) }, false)
     }

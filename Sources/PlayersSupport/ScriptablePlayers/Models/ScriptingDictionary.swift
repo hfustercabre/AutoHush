@@ -1,5 +1,7 @@
 import AppKit
+import Carbon
 import Foundation
+import os
 import AutoHushKit
 
 /// An app's AppleScript dictionary, as Player Check reads it: its commands,
@@ -76,15 +78,22 @@ package struct ScriptingDictionary: Equatable, Sendable {
 
     // MARK: - Reading it
 
-    /// How long `sdef` may take to ask a running app for its dictionary.
-    static let sdefTimeout: TimeInterval = 10
+    /// How long a running app may take to give its dictionary.
+    static let askTimeout: TimeInterval = 10
 
     /// The dictionary of the app at `url`: the .sdef its Info.plist names,
     /// else one in its resources, read as it is; else, while the app runs
-    /// (`sdef` would open it to ask it, and AutoHush never launches an app),
-    /// as `sdef` prints it, from an aete or old .scriptSuite files. `nil`
-    /// when it has none.
+    /// (asked for it, macOS would open it, and AutoHush never launches an
+    /// app), as macOS makes one from its aete or old .scriptSuite files
+    /// (`definition(ofAppAt:)`). `nil` when it has none.
     package static func read(appAt url: URL, isRunning: Bool) -> ScriptingDictionary? {
+        read(appAt: url, isRunning: isRunning, timeout: askTimeout, ask: definition(ofAppAt:))
+    }
+
+    /// `read(appAt:isRunning:)`, waiting `timeout` for `ask`, which gives a
+    /// running app's dictionary: tests stand in for them.
+    static func read(appAt url: URL, isRunning: Bool, timeout: TimeInterval,
+                     ask: @escaping @Sendable (URL) -> Data?) -> ScriptingDictionary? {
         let bundle = Bundle(url: url)
         let named = (bundle?.object(forInfoDictionaryKey: "OSAScriptingDefinition") as? String).flatMap { name in
             bundle?.url(forResource: name, withExtension: nil)
@@ -100,17 +109,33 @@ package struct ScriptingDictionary: Equatable, Sendable {
             }
         }
         guard isRunning else { return nil }
-        // Asked of the running app, which may be busy: at most `sdefTimeout`,
-        // then it reads as having no dictionary.
-        let sdef = ToolRun(URL(fileURLWithPath: "/usr/bin/sdef"), [url.path], timeout: Self.sdefTimeout).runBlocking()
-        guard sdef.succeeded,
-              let document = try? XMLDocument(data: sdef.output, options: [.nodeLoadExternalEntitiesNever]) else { return nil }
+        // Asked of the running app, which may be busy: at most `timeout`,
+        // then it reads as having no dictionary (its answer, if it comes, is
+        // dropped). A thread of its own, as the call can't be cut short.
+        let answer = OSAllocatedUnfairLock<Data?>(initialState: nil), answered = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let data = ask(url)
+            answer.withLock { $0 = data }
+            answered.signal()
+        }
+        guard answered.wait(timeout: .now() + timeout) == .success, let data = answer.withLock({ $0 }),
+              let document = try? XMLDocument(data: data, options: [.nodeLoadExternalEntitiesNever]) else { return nil }
         return parse(document)
+    }
+
+    /// The dictionary macOS gives for the app at `url`, as .sdef XML: what
+    /// the `sdef` tool prints, without the tool, a stub that shows macOS's
+    /// "install the command line developer tools" window on a Mac without
+    /// them (R-1 of the 2026-12-23 full check).
+    static func definition(ofAppAt url: URL) -> Data? {
+        var data: Unmanaged<CFData>?
+        guard OSACopyScriptingDefinitionFromURL(url as CFURL, 0, &data) == noErr else { return nil }
+        return data?.takeRetainedValue() as Data?
     }
 
     /// Whether the bundle carries a dictionary: an .sdef (named by its
     /// Info.plist, or in its resources) or the older .scriptSuite files
-    /// (VLC's). Without one, `sdef` has nothing to read but the running app's.
+    /// (VLC's). Without one, only the running app could give one.
     package static func isInBundle(at url: URL) -> Bool {
         if Bundle(url: url)?.object(forInfoDictionaryKey: "OSAScriptingDefinition") != nil { return true }
         let resources = (try? FileManager.default.contentsOfDirectory(atPath: url.appendingPathComponent("Contents/Resources").path)) ?? []

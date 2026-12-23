@@ -86,6 +86,42 @@ extension SafariWebAppPlayerTests {
         #expect(await setup.player.playerState() == .paused)
     }
 
+    @Test("a web app that doesn't answer reads as unknown, not as stopped; answering again, it's read at once by the button known (K4a-1 of 12-23)")
+    func notAnswering() async {
+        let setup = Setup(recipe: Self.learned)
+        setup.showPage()
+        #expect(await setup.player.playerState() == .paused)
+        let looks = setup.page.looks
+        setup.page.answers = false
+        #expect(await setup.player.playerState() == .unknown)
+        #expect(await setup.player.playerState() == .unknown)
+        // Not pressed blindly, and said as it is: not "nothing to play".
+        await #expect(throws: MusicPlayerError.playerCommandFailed(.stateUnknown)) { try await setup.player.play() }
+        #expect(setup.page.presses.isEmpty)
+        setup.page.answers = true
+        #expect(await setup.player.playerState() == .paused) // no wait, as after a look that found no window
+        #expect(setup.page.looks == looks) // the button known is read, not looked for
+    }
+
+    @Test("a web app opened while it doesn't answer is looked at as soon as it does; still learning, it reads as unknown meanwhile")
+    func notAnsweringFromTheStart() async {
+        let setup = Setup(recipe: Self.learned)
+        setup.showPage("Play")
+        setup.page.answers = false
+        #expect(await setup.player.playerState() == .unknown)
+        setup.page.answers = true
+        #expect(await setup.player.playerState() == .paused)
+
+        let learning = Setup()
+        learning.showPage("Play")
+        learning.page.answers = false
+        #expect(await learning.player.playerState() == .unknown)
+        learning.page.answers = true
+        #expect(await learning.player.playerState() == .paused)
+        learning.page.hasWindow = false
+        #expect(await learning.player.playerState() == .stopped) // answered: it has none
+    }
+
     @Test("with no window, each look waits twice as long, up to a minute; a web app with its sound on is looked at at once")
     func noWindowBacksOff() async {
         let setup = Setup(recipe: Self.learned)

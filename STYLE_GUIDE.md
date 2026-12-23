@@ -75,7 +75,8 @@ top: `MainButton.swift`, `FlowingButtons.swift`, `Card.swift`,
 `ControlsRow.swift`, `ControlDetailsView.swift` and `PlayerChecks.swift` the components,
 `View+Unavailable.swift` how what doesn't apply is greyed out,
 `View+TruncationHelp.swift` a name cut short with its whole text as help, and
-`VoiceOverSetting.swift` whether VoiceOver is on. The alerts aren't components: they're in
+`VoiceOverSetting.swift` whether VoiceOver is on, `StepAnnouncer.swift` what says a
+checklist's step to do now. The alerts aren't components: they're in
 `Sources/AutoHushApp/Utilities/`, `PlayerAlerts.swift` the alert before an
 added app is removed, and before Add an App's Change… forgets a check that
 has run (**Choose Another App**, the default button, and **Cancel**,

@@ -16,4 +16,7 @@ protocol UpdateInstalling: Sendable {
     func install(_ update: PreparedUpdate) throws
     /// Deletes a prepared update that won't be installed.
     func discard(_ update: PreparedUpdate)
+    /// At launch: closes the disk image AutoHush left open when it quit
+    /// while it prepared an update, and deletes that update's folder.
+    func putBackWhatWasLeft() async
 }

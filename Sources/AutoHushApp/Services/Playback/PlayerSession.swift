@@ -61,6 +61,9 @@ final class PlayerSession {
         /// shown or not: a pause just taken over or back, or a resume still
         /// waiting, though no app plays (G-2 of 11-27).
         var holdsPause = false
+        /// The player is the user's while other apps play, as its monitoring
+        /// last said (`MonitoringStatusUpdate.leftToUser`; G-2 of 12-23).
+        var leftToUser = false
         /// Why the last resume was given up (no answer, or its play failed),
         /// while the menu says so with Try Again.
         var resumeError: ControlError?
