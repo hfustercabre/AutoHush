@@ -190,6 +190,7 @@ flowchart TD
   T -->|"yes"| AP
   AP -->|"no"| LEFT
   AP -->|"it just stopped"| TOOK --> PA
+  AP -.->|"no answer: asked again,<br/>three times at most,<br/>a second apart"| AP
   AP -->|"yes"| HEARD
   HEARD -->|"yes"| FO
   HEARD -->|"no"| SILENT
@@ -573,7 +574,7 @@ flowchart TD
   STATES["Its window in 7 states: in<br/>view, covered, on another<br/>desktop, covered there, full<br/>screen, minimized, hidden;<br/>with its windows closed,<br/>none moved, each way once"]
   WAYS["In each state, each way<br/>pauses and plays it: its<br/>AppleScript, playback menu,<br/>page’s Play/Pause, Now<br/>Playing row"]
   ASK["It asks you, in blue on<br/>the panel, to pause it<br/>yourself (to learn its page):<br/>mouse and keyboard yours"]
-  SHOW["Now Playing hidden in<br/>the menu bar: shown for<br/>the moment of a press"]
+  SHOW["Before macOS 27.3, Now<br/>Playing hidden in the menu<br/>bar: shown for the moment<br/>of a press"]
   STOP["Escape, or Stop:<br/>Stopping… until<br/>all is put back"]
   PUT["Windows, desktops<br/>and sound put back<br/>as they were"]
   HOW{"How did<br/>it end?"}

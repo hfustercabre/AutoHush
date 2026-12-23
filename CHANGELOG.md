@@ -21,16 +21,21 @@ This project follows [Semantic Versioning](https://semver.org/).
   the app quits, and no longer reopens AutoHush if you quit it during one.
 - **Pause on disconnect** also works when the output goes away while the Mac
   sleeps: the music doesn’t wake up on the speakers. If the output is back
-  as the Mac wakes, nothing is paused.
+  as the Mac wakes, nothing is paused. It also works when the output goes
+  away just as AutoHush pauses the music for a second app, and no longer
+  leaves a web app muted.
 - The music no longer stays paused for good when the other apps stop just as
   AutoHush pauses it again, or when you unmute it just then.
 - An update installed automatically waits while you’re playing music over
-  other apps, and a pause handed over to the new version isn’t lost.
+  other apps, and a pause handed over to the new version isn’t lost when
+  the player is slow to answer.
+- A player that doesn’t answer just as another app starts is asked again, and
+  paused.
 - Going to sleep pauses a muted player that you’ve since changed for another.
 - Turning on AntiDot mode over a player that was playing silently pauses it
   as usual.
-- Auto-Pause changed by hand during a Focus stays as you set it when another
-  Focus follows.
+- Auto-Pause changed by hand during a Focus comes back as you set it when
+  another Focus follows and ends.
 - Installing an update while it’s downloading waits for that download, and
   **Check Now** is dimmed during an install. A quit during an install no
   longer leaves its disk image mounted.

@@ -1,6 +1,6 @@
 import Foundation
 
-/// A dictionary by bundle ID kept under one key of the preferences, and
+/// A dictionary by bundle ID (or a folder's path) kept under one key of the preferences, and
 /// changed from several queues: each change reads it whole and writes it
 /// back, under one lock (S11, the full check, 2026-10-19: the added apps'
 /// setups and the web apps' recipes kept a lock each).
@@ -33,7 +33,7 @@ package struct KeyedDefaults: Sendable {
 
     private var defaults: UserDefaults { given ?? suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard }
 
-    /// The values as stored, by bundle ID; empty when there are none.
+    /// The values as stored, by their key; empty when there are none.
     package func values() -> [String: Any] {
         defaults.dictionary(forKey: key) ?? [:]
     }

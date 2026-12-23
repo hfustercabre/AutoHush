@@ -316,10 +316,12 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// brings is set only once Auto-Pause is on again by then (N3-1 of the
     /// race fixes' review).
     var resumesOutputGone: [UUID: (gone: OSAllocatedUnfairLock<Bool>, withAutoPause: Bool)] = [:]
-    /// The pause (its `generation`) whose end left the music playing: a
+    /// The pause (its `generation`) whose end left the music playing, not
+    /// played by AutoHush: a
     /// press for it still under way then, taking after, stops music nobody
-    /// would play again (`pressPause`; K1a-2 of 12-23). `nil` once the
-    /// output goes away or the Mac sleeps: a stop then is to stay.
+    /// would play again (`pressPause`; K1a-2 of 12-23). `nil` once
+    /// AutoHush plays it itself, the output goes away or the Mac sleeps: a
+    /// stop then is to stay.
     var endedPlaying: Int?
     /// The presses of the player's pause for one held already, and the
     /// looks at what each did once that one ended meanwhile (`pressPause`),
@@ -357,6 +359,17 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// its Play button): a timed-out query is not the user changing the player.
     static let resumeRetries = 2
     static let resumeRetryDelay: TimeInterval = 1
+    /// A pause is tried again this often, `silentRecheckInterval` apart,
+    /// while the player doesn't answer (a look that hears it isn't counted:
+    /// the next one mutes it if it's still heard).
+    static let pauseRetries = 3
+    /// A press of the player's pause that took this long after it was made,
+    /// or less, is taken as what stopped the music; longer, it may have been
+    /// ignored and the user have paused since, with a media key, say, which
+    /// no input in the player tells of: left paused (C-1 of 1.4.20's
+    /// review). Such a pause sooner than this still counts as the press's.
+    /// Within `PressCheck`'s first try (`PressCheck.wait`).
+    static let latePressWindow: TimeInterval = 2
     /// How often a player playing silently, or paused or muted by AutoHush,
     /// is looked at again while other apps play. The monitor tells the moment
     /// it's heard again (`handlePlayerHeard`): this is the rest.

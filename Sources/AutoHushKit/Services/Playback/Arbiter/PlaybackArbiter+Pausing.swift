@@ -2,6 +2,18 @@ import Foundation
 
 // PlaybackArbiter: pausing the music, and when.
 extension PlaybackArbiter {
+    /// A pause tried again as the player doesn't answer (an added app told
+    /// by its report, while macOS's log is first read; a script that didn't
+    /// answer once): nothing else would pause it for this app where its
+    /// sound isn't measured (P-1 of 1.4.20's review).
+    struct UnansweredPause: Sendable {
+        var triesLeft = PlaybackArbiter.pauseRetries
+        /// When the first try began. Nothing says whether the player played
+        /// then: once the user pressed something in it since, it's left to
+        /// them, whatever it does and answers.
+        let since: Date
+    }
+
     /// Pauses the music in a task of its own, unless a pause is already
     /// under way: that one sees the new sources too (asked again at its
     /// end). Not while AutoHush pauses it as the output went away
@@ -12,7 +24,8 @@ extension PlaybackArbiter {
     /// before its fade-out (`pauseMusicIfNeeded`, R3-2 of round 13), or, held
     /// by then, is kept as the output went away should that press find it
     /// paused (`handleOutputDisconnected`).
-    func startPause() {
+    /// `unanswered`: the pause tried again, the player not having answered.
+    func startPause(again unanswered: UnansweredPause? = nil) {
         guard pauseTask == nil else {
             pauseAskedAgain = true
             return
@@ -22,7 +35,7 @@ extension PlaybackArbiter {
             return
         }
         pauseTask = Task {
-            await pauseMusicIfNeeded()
+            await pauseMusicIfNeeded(again: unanswered)
             // The Mac slept during it: a pause it came to is forgotten, and,
             // awake again by now, the player is told at once.
             let slept = pause.slept
@@ -57,7 +70,7 @@ extension PlaybackArbiter {
 
     /// Pauses after `delay` if other apps are still playing then. A newer
     /// pause, an app starting or auto-pause going off calls it off.
-    func schedulePause(after delay: TimeInterval) {
+    func schedulePause(after delay: TimeInterval, again unanswered: UnansweredPause? = nil) {
         cancelPendingPause()
         let id = UUID()
         pendingPauseID = id
@@ -65,17 +78,17 @@ extension PlaybackArbiter {
         pendingPauseWait = wait
         pendingPauseTask = Task { [weak self] in
             _ = await wait.value
-            await self?.pauseIfStillPending(id: id)
+            await self?.pauseIfStillPending(id: id, again: unanswered)
         }
     }
 
-    private func pauseIfStillPending(id: UUID) {
+    private func pauseIfStillPending(id: UUID, again unanswered: UnansweredPause?) {
         defer { pendingTaskEnded(id) }
         guard pendingPauseID == id else { return }
         pendingPauseTask = nil
         pendingPauseWait = nil
         pendingPauseID = nil
-        if !activeSources.isEmpty { startPause() }
+        if !activeSources.isEmpty { startPause(again: unanswered) }
     }
 
     /// Try Again in the alert after the menu's "Couldn't pause" (U2a, the
@@ -102,8 +115,11 @@ extension PlaybackArbiter {
     /// low volume its sound would tell of the fade, not the player (it
     /// reads silent), so it isn't measured again: it fades out from there
     /// and pauses, never set back up over the app first (S2).
-    private func pauseMusicIfNeeded(heardAlready: Bool = false) async {
-        guard autoPauseEnabled, !isAsleep else { return }
+    /// `unanswered`: tried again, the player not having answered: not once
+    /// the user may have started it since, nor is a pause found now an app's
+    /// doing (it may be the user's, made since). In doubt it's left as it is.
+    private func pauseMusicIfNeeded(heardAlready: Bool = false, again unanswered: UnansweredPause? = nil) async {
+        guard autoPauseEnabled, !isAsleep, unanswered == nil || !pause.leftToUser else { return }
         let checked = clock(), taken = pausesAsOutputWentTaken
         let judgedStart = pauseForJudgedStart // its start judged not the user's already (R5-2)
         pauseForJudgedStart = false
@@ -111,7 +127,7 @@ extension PlaybackArbiter {
         guard playsLocally else {
             // A player paused here closes its output a few seconds later,
             // maybe before the app that paused it counts as playing.
-            if mayBeStartingAppsPause(checkedAt: checked),
+            if unanswered == nil, mayBeStartingAppsPause(checkedAt: checked),
                takeOverPauseOfStartingApp(await livePlayerState(), checkedAt: checked) {
                 return
             }
@@ -119,11 +135,26 @@ extension PlaybackArbiter {
             return
         }
         let wasIdle = [PlayerState.paused, .stopped, .notRunning].contains(playerState) // before the read
+        var again = unanswered ?? UnansweredPause(since: checked)
         let state = await livePlayerState()
+        // Tried again after no answer, and the user pressed something in it
+        // since: neither paused nor muted, playing by now or not.
+        if let unanswered, !pausedByUs, !isShutDown, userStartedIt(startedWithin: unanswered.since...max(unanswered.since, clock())) {
+            heardWhileQuietSince = nil
+            if state == .playing || state == .unknown { pause.leaveToUser() }
+            logger.info("[arbiter] \(self.player.name, privacy: .public) didn’t answer, and the user pressed something in it since — left as it is")
+            return
+        }
         guard state == .playing else {
             if await muteIfPlayingAnyway(saying: state, taken: taken) { return }
-            if takeOverPauseOfStartingApp(state, checkedAt: checked) { return }
-            if state != .notRunning, await mutesHeardWhileQuiet(state) { return }
+            if unanswered == nil, takeOverPauseOfStartingApp(state, checkedAt: checked) { return }
+            if state != .notRunning, await mutesHeardWhileQuiet(state, again: state == .unknown ? again : unanswered) { return }
+            if state == .unknown, again.triesLeft > 0, !pausedByUs, !isShutDown, autoPauseEnabled, !isAsleep, !activeSources.isEmpty {
+                logger.info("[arbiter] \(self.player.name, privacy: .public) didn’t answer — trying the pause again")
+                again.triesLeft -= 1
+                schedulePause(after: Self.silentRecheckInterval, again: again)
+                return
+            }
             logger.info("[arbiter] \(self.player.name, privacy: .public) is \(state.rawValue, privacy: .public) — not pausing")
             return
         }
@@ -329,7 +360,7 @@ extension PlaybackArbiter {
     /// while it's muted). Heard just now, it's looked at again a moment
     /// later, past a pause's tail, so a pause of the user's just before isn't
     /// taken for sound.
-    private func mutesHeardWhileQuiet(_ state: PlayerState) async -> Bool {
+    private func mutesHeardWhileQuiet(_ state: PlayerState, again unanswered: UnansweredPause?) async -> Bool {
         if let since = heardWhileQuietSince {
             heardWhileQuietSince = nil
             guard await hearsPlayer(since.addingTimeInterval(Self.pauseTail)) == .heard,
@@ -339,7 +370,7 @@ extension PlaybackArbiter {
         }
         guard await hearsPlayer(nil) == .heard, !isShutDown, autoPauseEnabled, !activeSources.isEmpty else { return false }
         heardWhileQuietSince = clock()
-        schedulePause(after: Self.silentRecheckInterval)
+        schedulePause(after: Self.silentRecheckInterval, again: unanswered)
         return true
     }
 

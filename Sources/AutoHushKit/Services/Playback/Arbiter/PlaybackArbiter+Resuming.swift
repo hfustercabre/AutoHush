@@ -433,7 +433,9 @@ extension PlaybackArbiter {
             if pause.generation == ended {
                 playerState = .playing
                 pausedAsOutputWentAt = nil // played again: that pause is over
-                endedPlaying = ended
+                // Played by AutoHush: a stop from now on isn't a press's
+                // for that pause, but the user's (C-1 of 1.4.20's review).
+                endedPlaying = nil
             }
             logger.info("[arbiter] \(self.player.name, privacy: .public) resumed, because \(why, privacy: .public)")
             confirmResumeLater()

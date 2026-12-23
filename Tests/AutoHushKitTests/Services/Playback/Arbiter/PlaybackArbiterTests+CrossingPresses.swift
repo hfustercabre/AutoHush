@@ -181,4 +181,40 @@ extension PlaybackArbiterTests {
         #expect(await waited.value == 1)
         await look.value
     }
+
+    @Test("muted, its pause pressed as that pause ends: paused more than 2 s after that press, it may have ignored it and the user have paused it since with a media key: left paused; within 2 s, played again (C-1 of 1.4.20's review)",
+          arguments: [(2.0, true), (2.1, false)])
+    func latePressLeftPausedOnceDoubtful(_ took: TimeInterval, playsAgain: Bool) async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler()
+        let arbiter = await mutedForAnotherApp(player, clock: clock, mute: mute, published: published, scheduler: scheduler)
+        await inNextPause(of: player) {
+            await end(arbiter, by: .appsStop, userInput: Locked(false))
+            clock.advance(by: took)
+        }
+        await nextLook(scheduler, arbiter, clock: clock)
+        await arbiter.waitForResume()
+        #expect(await player.playCallCount == (playsAgain ? 1 : 0))
+        #expect(await player.state == (playsAgain ? .playing : .paused))
+        #expect(await !arbiter.pausedByUs)
+        #expect(mute.unmuteCount == 1)
+    }
+
+    @Test("that press taking before the resume reads it, which plays it: paused with a media key as it plays, the press's end doesn't play it again (C-1 of 1.4.20's review)")
+    func pressEndsAfterResumesOwnPlay() async {
+        let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
+        let scheduler = ManualDebounceScheduler()
+        let arbiter = await mutedForAnotherApp(player, clock: clock, mute: mute, published: published, scheduler: scheduler)
+        await inNextPause(of: player) {
+            await player.setState(.paused) // it takes, not told yet
+            await arbiter.handleSourceChange(sourceID: "org.example.viewer", isPlaying: false, heardSince: nil)
+            await TestWait.until { await player.playCallCount == 1 }
+            await TestWait.until { await arbiter.resumeTask == nil }
+        } // the user's media key: paused as it returns
+        await nextLook(scheduler, arbiter, clock: clock)
+        await arbiter.waitForResume()
+        #expect(await player.playCallCount == 1)
+        #expect(await player.state == .paused)
+        #expect(await !arbiter.pausedByUs)
+    }
 }

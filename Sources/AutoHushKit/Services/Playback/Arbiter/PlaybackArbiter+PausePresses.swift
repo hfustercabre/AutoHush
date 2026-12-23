@@ -20,7 +20,9 @@ extension PlaybackArbiter {
             // No wait from here to the look's start: one or the other is
             // always there for who waits for them (`waitForResume`).
             pausePresses[id] = nil
-            if case .success = pressed { lookAtLatePress(for: pressedFor, pressedAt: pressedAt) }
+            guard case .success = pressed else { return }
+            // Took late: the player may have ignored it, and the user paused it (`latePressWindow`).
+            if clock().timeIntervalSince(pressedAt) <= Self.latePressWindow { lookAtLatePress(for: pressedFor, pressedAt: pressedAt) }
         }
         try await pressing.value
     }
@@ -41,8 +43,8 @@ extension PlaybackArbiter {
     /// (`pressedFor`) ended with the music playing: AutoHush's pause again
     /// where one is due (an app plays now, or resumes are held), else played
     /// again. Left as it is once anything else may have stopped it, or it's
-    /// to stay so: a newer pause, the output gone, the Mac asleep, the
-    /// monitoring stopped, or the user's key or click in it.
+    /// to stay so: a newer pause, AutoHush's own play since, the output gone,
+    /// the Mac asleep, the monitoring stopped, or the user's key or click in it.
     private func undoLatePress(for pressedFor: Int, pressedAt: Date) async {
         // A pause or resume under way reads it, and does what's due, itself.
         while let underWay = pauseTask ?? resumeTask { await underWay.value }
