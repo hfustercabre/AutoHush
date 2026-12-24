@@ -66,15 +66,22 @@ struct AddAppViewTests {
         #expect(model.reopenOutcome == .skipped && model.currentStep == .play && draws(model))
     }
 
-    @Test("the Use step draws the ways to choose, the recommended one that works only partly with its note in orange; or, none worked, Mute It Instead",
+    @Test("the Use step draws the ways to choose, the recommended one that works only partly with its note in orange; or, none worked, Mute It Instead; with a line saying so when the check ended early",
           arguments: [true, false])
     func useStep(_ worked: Bool) async {
+        let whole = await useStepHeight(worked: worked, endedEarly: false)
+        let early = await useStepHeight(worked: worked, endedEarly: true)
+        #expect(whole > 0 && early > whole)
+    }
+
+    /// The window's height once a check with a way that worked, or none, is done.
+    private func useStepHeight(worked: Bool, endedEarly: Bool) async -> CGFloat {
         let found = CheckResult(
             ways: [CheckResult.WayResult(kind: .script, mark: .notThere), CheckResult.WayResult(kind: .menu, mark: .some, failedStates: [.hidden]),
                    CheckResult.WayResult(kind: .page, mark: .none), CheckResult.WayResult(kind: .panel, mark: .works)],
             setup: PlayerSetup(bundleID: "com.example.player", name: "Player", appURL: URL(filePath: "/Applications/Player.app"),
-                               ways: [.menu(menuName: "Playback"), .panel(rememberedRow: nil)]))
-        let none = CheckResult(ways: [CheckResult.WayResult(kind: .page, mark: .none)], setup: nil)
+                               ways: [.menu(menuName: "Playback"), .panel(rememberedRow: nil)]), endedEarly: endedEarly)
+        let none = CheckResult(ways: [CheckResult.WayResult(kind: .page, mark: .none)], setup: nil, endedEarly: endedEarly)
         let world = World()
         world.playing = true
         let model = await AddAppModel.opened(on: world)
@@ -90,9 +97,11 @@ struct AddAppViewTests {
             #expect(model.choosableWays == [.menu, .panel]) // the menu recommended, though it works only partly
         } else {
             await TestWait.until { !model.canMute }
-            #expect(model.choosableWays.isEmpty)
+            #expect(model.choosableWays.isEmpty && model.offersCheckAgain)
         }
-        #expect(model.state(of: .use) == (worked ? .current : .failed) && draws(model))
+        #expect(model.notesEarlyEnd == endedEarly) // the app stopped playing: said above the buttons, whether a way worked or not
+        #expect(model.state(of: .use) == (worked ? .current : .failed))
+        return drawn(AddAppView(model: model, close: {}), width: AddAppView.width, height: 1000).height
     }
 
     /// A step that went wrong, as the model leaves it (B-6 of 2026-11-27:

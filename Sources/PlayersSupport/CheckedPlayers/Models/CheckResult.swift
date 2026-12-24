@@ -124,16 +124,22 @@ package struct CheckResult: Codable, Equatable, Sendable {
     /// window state of the trip, so one that worked says so, not "in every
     /// window state" (the user, 2026-10-27). False in a check saved before.
     package var windowsClosed: Bool
+    /// The app stopped playing and wasn't started again, so the check ended
+    /// before every way was tried in every window state, or its last try
+    /// couldn't be repeated (A-1 of 1.4.20's review: told apart from a window
+    /// state it couldn't reach). False in a check saved before.
+    package var endedEarly: Bool
 
-    package init(ways: [WayResult], setup: PlayerSetup?, pageButton: PlayPauseRecipe? = nil, windowsClosed: Bool = false) {
+    package init(ways: [WayResult], setup: PlayerSetup?, pageButton: PlayPauseRecipe? = nil, windowsClosed: Bool = false, endedEarly: Bool = false) {
         self.ways = ways
         self.setup = setup
         self.pageButton = pageButton
         self.windowsClosed = windowsClosed
+        self.endedEarly = endedEarly
     }
 
     private enum CodingKeys: String, CodingKey {
-        case ways, setup, pageButton, windowsClosed
+        case ways, setup, pageButton, windowsClosed, endedEarly
     }
 
     package init(from decoder: any Decoder) throws {
@@ -142,6 +148,7 @@ package struct CheckResult: Codable, Equatable, Sendable {
         setup = try values.decodeIfPresent(PlayerSetup.self, forKey: .setup)
         pageButton = try values.decodeIfPresent(PlayPauseRecipe.self, forKey: .pageButton)
         windowsClosed = try values.decodeIfPresent(Bool.self, forKey: .windowsClosed) ?? false
+        endedEarly = try values.decodeIfPresent(Bool.self, forKey: .endedEarly) ?? false
     }
 }
 

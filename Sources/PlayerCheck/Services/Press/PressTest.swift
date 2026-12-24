@@ -142,6 +142,7 @@ import ScriptablePlayers
     if playedFirst == false {
         say("  not run: \(appName) didn't play")
         TestResults.notTried = "not tried: it didn't play"
+        TestResults.endedEarly = true
         return
     }
     // AppleScript that only toggles, with no state of its own: AutoHush sends

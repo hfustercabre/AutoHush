@@ -2731,6 +2731,233 @@
         }
       }
     },
+    "%@ stopped playing, so the check ended early." : {
+      "comment" : "Add an App window, above the last step's buttons (“Use %@” or “Mute It Instead”, and “Check Again”), after a check that ended before trying everything, as the app stopped playing and wasn't started again; %@ is the app",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توقّف %@ عن التشغيل، فانتهى الفحص مبكرًا."
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ha deixat de sonar, així que la comprovació ha acabat abans d’hora."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikace %@ přestala přehrávat, takže kontrola skončila předčasně."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ holdt op med at afspille, så kontrollen sluttede før tid."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat die Wiedergabe gestoppt, daher endete die Prüfung vorzeitig."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η εφαρμογή %@ σταμάτησε να παίζει, οπότε ο έλεγχος τελείωσε νωρίτερα."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ha dejado de sonar, así que la comprobación ha terminado antes de tiempo."
+          }
+        },
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ dejó de sonar, así que la verificación terminó antes de tiempo."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appi %@ lopetti toiston, joten tarkistus päättyi etuajassa."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a arrêté la lecture, la vérification s’est donc terminée plus tôt."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a arrêté la lecture, la vérification s’est donc terminée plus tôt."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ הפסיק לנגן, ולכן הבדיקה הסתיימה מוקדם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ने चलाना बंद कर दिया, इसलिए जाँच समय से पहले ख़त्म हो गई।"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikacija %@ prestala je reproducirati, pa je provjera završila ranije."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A(z) %@ leállította a lejátszást, ezért az ellenőrzés idő előtt véget ért."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ berhenti memutar, jadi pemeriksaan berakhir lebih awal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ha interrotto la riproduzione, quindi la verifica è terminata in anticipo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@の再生が停止したため、チェックは途中で終了しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 재생이 중단되어 검사가 일찍 끝났습니다."
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ berhenti bermain, jadi semakan tamat lebih awal."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sluttet å spille av, så kontrollen ble avsluttet før tiden."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stopte met afspelen, dus de controle is eerder geëindigd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikacja %@ przestała odtwarzać, więc sprawdzanie zakończyło się wcześniej."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ parou de tocar, então a verificação terminou antes do previsto."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ parou de tocar, pelo que a verificação terminou antes do previsto."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicația %@ a oprit redarea, așa că verificarea s-a încheiat mai devreme."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложение %@ остановило воспроизведение, поэтому проверка завершилась досрочно."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apka %@ prestala prehrávať, takže kontrola sa skončila predčasne."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikacija %@ je nehala predvajati, zato se je preverjanje končalo predčasno."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ slutade spela upp, så kontrollen avslutades i förtid."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ หยุดเล่น การตรวจสอบจึงสิ้นสุดก่อนกำหนด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ çalmayı durdurdu, bu yüzden denetim erken bitti."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Програма %@ припинила відтворення, тому перевірка завершилася достроково."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ đã ngừng phát nên lần kiểm tra kết thúc sớm."
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 停止播放，因此檢查提早結束。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 停止了播放，因此检查提前结束。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 停止播放，因此檢查提前結束。"
+          }
+        }
+      }
+    },
     "%@ web app" : {
       "comment" : "The window that lists the apps Add an App can check, under a web app made by Chrome or another Chromium browser (its icon carries the browser's): %@ is the browser, e.g. Google Chrome",
       "localizations" : {
@@ -23169,6 +23396,233 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "視窗處於以下狀態時無效：%@"
+          }
+        }
+      }
+    },
+    "Not with its window %@; some states not tested" : {
+      "comment" : "Add an App window, under a way that worked in some states of the app's window, when some others couldn't be tested; %@ lists those it didn't work in, e.g. “covered or on another desktop”",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ليس عندما تكون نافذته %@؛ لم تُختبر بعض الحالات"
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No quan la finestra està %@; alguns estats sense provar"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne, když je okno %@; některé stavy nebyly otestovány"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke når vinduet er %@; nogle tilstande er ikke testet"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht, wenn das Fenster %@ ist; einige Zustände nicht getestet"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Όχι όταν το παράθυρο είναι %@· ορισμένες καταστάσεις δεν δοκιμάστηκαν"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cuando su ventana está %@; algunos estados sin probar"
+          }
+        },
+        "es-419" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No cuando su ventana está %@; algunos estados sin probar"
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ei silloin, kun ikkuna on %@; joitakin tiloja ei testattu"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas quand sa fenêtre est %@ ; certains états non testés"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas quand sa fenêtre est %@; certains états non testés"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא כשהחלון שלה %@; חלק מהמצבים לא נבדקו"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "तब नहीं जब इसकी विंडो %@ हो; कुछ स्थितियाँ परखी नहीं गईं"
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne kad je prozor %@; neka stanja nisu testirana"
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nem, ha az ablaka %@ van; néhány állapot nem lett tesztelve"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak saat jendelanya %@; beberapa keadaan tidak diuji"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non quando la sua finestra è %@; alcuni stati non testati"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ウインドウが%@ときは機能しません（一部の状態は未テスト）"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작동하지 않는 윈도우 상태: %@ (일부 상태는 테스트 안 됨)"
+          }
+        },
+        "ms" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak apabila tetingkapnya %@; sesetengah keadaan tidak diuji"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke når vinduet er %@; noen tilstander er ikke testet"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet als het venster %@ is; sommige toestanden niet getest"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie, gdy okno jest %@; niektórych stanów nie przetestowano"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não quando a janela está %@; alguns estados não testados"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não quando a janela está %@; alguns estados não testados"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu și când fereastra e %@; unele stări netestate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не когда окно %@; некоторые состояния не проверены"
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie, keď je okno %@; niektoré stavy neboli otestované"
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne, ko je okno %@; nekatera stanja niso bila preizkušena"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte när fönstret är %@; vissa lägen har inte testats"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ใช้ไม่ได้เมื่อหน้าต่าง %@ (บางสถานะไม่ได้ทดสอบ)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Penceresi %@ olduğunda değil; bazı durumlar test edilmedi"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не тоді, коли вікно %@; деякі стани не перевірено"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không được khi cửa sổ %@; một số trạng thái chưa được thử"
+          }
+        },
+        "zh-HK" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "視窗處於以下狀態時無效：%@；部分狀態未測試"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "窗口处于以下状态时无效：%@；部分状态未测试"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "視窗處於以下狀態時無效：%@；部分狀態未測試"
           }
         }
       }

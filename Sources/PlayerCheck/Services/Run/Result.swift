@@ -49,6 +49,7 @@ import WebAppPlayers
     findings.panelRowIsStale = panelRowStale
     findings.panelClues = foundPanelClues()
     findings.pageButton = page?.toggle == nil ? nil : learned?.recipe ?? savedRecipe
+    findings.endedEarly = TestResults.endedEarly
     let (result, toggleLeftOut) = findings.result()
     if toggleLeftOut { log("  AppleScript’s toggle isn’t kept: it has no state, and nothing else tells AutoHush when to send it") }
     do {

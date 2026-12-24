@@ -58,9 +58,10 @@ extension AddAppModelTests {
         if offered { await TestWait.until { model.stage == .ready } } else { #expect(model.stage == .done(model.result!)) }
     }
 
-    @Test("a check cut short, its last window states not tested, offers Check Again beside Use; one whose Mac has no other desktop doesn't (K4b-1)",
-          arguments: [([CheckResult.WindowState.minimized, .hidden], true), ([.otherDesktop, .otherDesktopCovered, .fullScreen], false), ([], false)])
-    func cutShort(untested: [CheckResult.WindowState], offered: Bool) async {
+    @Test("a check that ended early, as the app stopped playing, offers Check Again beside Use (K4b-1); one with a window state it couldn't test doesn't, the last one included (A-1 of 1.4.20's review)",
+          arguments: [([CheckResult.WindowState.minimized, .hidden], true), ([.hidden], false), ([.otherDesktop, .otherDesktopCovered, .fullScreen], false),
+                      ([], false)])
+    func endedEarly(untested: [CheckResult.WindowState], early: Bool) async {
         let world = World()
         let model = await AddAppModel.ready(on: world)
         model.startCheck()
@@ -69,9 +70,12 @@ extension AddAppModelTests {
         world.run.finish(.finished(CheckResult(
             ways: [CheckResult.WayResult(kind: .menu, mark: .works, states: states)],
             setup: PlayerSetup(bundleID: "com.example.player", name: "Player", appURL: URL(filePath: "/Applications/Player.app"),
-                               ways: [.menu(menuName: "Playback")]))))
+                               ways: [.menu(menuName: "Playback")]),
+            endedEarly: early)))
         await TestWait.until { model.result != nil }
-        #expect(model.state(of: .use) == .current && model.offersCheckAgain == offered)
+        #expect(model.state(of: .use) == .current && model.offersCheckAgain == early && model.notesEarlyEnd == early)
+        model.checkAgain()
+        if early { await TestWait.until { model.stage == .ready } } else { #expect(model.stage == .done(model.result!)) }
     }
 
     @Test("after Check Again beside Use, Back to Result brings the last result back until the new check starts: while it waits to play, and once it's ready")

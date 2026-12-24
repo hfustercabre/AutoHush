@@ -587,7 +587,7 @@ flowchart TD
   USE["Use: added under Other<br/>Apps, Checked by you, made<br/>the media player, its backup<br/>controls’ two switches kept"]
   NPH["Now Playing couldn’t be<br/>shown: Open Menu Bar<br/>Settings…, then Check Again"]
   CLW["Checked with its windows<br/>closed, a way didn’t work<br/>or wasn’t checked for want<br/>of a window: a note to open<br/>one, Check Again beside Use"]
-  CUT["The check was cut short (it<br/>stopped playing, say): the<br/>ways say “In the window<br/>states tested”; Check Again<br/>beside Use"]
+  CUT["It stopped playing, so the<br/>check ended early: a note<br/>says so, above Check Again"]
   AGN["After Check Again: 4 · Play<br/>something (a window open<br/>too, if its windows were<br/>closed); Back to Result until<br/>the new check starts"]
   MUT{"Audio Recording<br/>allowed, AntiDot<br/>mode off?"}
   MII["Mute It Instead: added<br/>as Muted only, made<br/>the media player"]
@@ -615,10 +615,11 @@ flowchart TD
   ANY -->|"yes"| CARDS --> USE
   CARDS -.->|"Now Playing not shown"| NPH
   CARDS -.->|"windows closed"| CLW
-  CARDS -.->|"cut short"| CUT
+  CARDS -.->|"ended early"| CUT
   CLW -->|"Check Again"| AGN
   CUT -->|"Check Again"| AGN
   NPH -->|"Check Again"| AGN
+  MUT -.->|"ended early"| CUT
   MUT -.->|"Check Again"| AGN
   AGN -->|"Back to Result"| ANY
   AGN -->|"it plays: 5 · Continue…"| WARN

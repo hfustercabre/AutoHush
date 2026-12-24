@@ -64,6 +64,26 @@ struct SupportedPlayersTests {
         #expect(spotify?.learningPage != nil && spotify?.inner.bundleID == "com.spotify.client")
     }
 
+    @Test("a built-in player's backup never tried in a window state says so: VLC's and QuickTime Player's in full screen; TIDAL's panel, tried in none, isn't said to work (E-4, 2026-12-24)")
+    func untestedStates() throws {
+        /// The window states a backup wasn't tested in; `nil` for one tried in none.
+        func untested(_ id: String) throws -> [WayOrder.Kind: [CheckResult.WindowState]?] {
+            let player = try #require(SupportedPlayers.catalog.players.first { $0.bundleID == id } as? any ControlsReporting)
+            let tested = player.controls.backups.filter { $0.kind != .mediaKey }
+            return try Dictionary(uniqueKeysWithValues: tested.map { control in
+                let found = try #require(control.found)
+                #expect(found.mark == .notTried ? found.states.isEmpty : found.states.map(\.state) == CheckResult.WindowState.trip)
+                return (control.kind, found.mark == .notTried ? nil : found.states.filter { $0.outcome == .untested }.map(\.state))
+            })
+        }
+        #expect(try untested("org.videolan.vlc") == [.menu: [.fullScreen], .panel: [.fullScreen]])
+        #expect(try untested("com.apple.QuickTimePlayerX") == [.panel: [.fullScreen]])
+        #expect(try untested("com.tidal.desktop") == [.panel: nil])
+        #expect(try untested("com.spotify.client") == [.menu: [], .page: [], .panel: []])
+        #expect(try untested("com.apple.Music") == [.menu: [], .panel: []])
+        #expect(try untested("com.apple.podcasts") == [.panel: []])
+    }
+
     @Test("Add an App never offers the 14 Apple apps that are no players, and none of them is a supported player, nor among this Mac's web apps and added apps")
     func notPlayers() {
         #expect(SupportedPlayers.notPlayers.count == 14)

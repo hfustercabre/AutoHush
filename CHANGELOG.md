@@ -5,6 +5,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Add an App…** says when its check ended early because the app stopped
+  playing, and no longer offers **Check Again** beside **Use** just because
+  a window state couldn’t be tested. A way that failed in some window
+  states also says when others weren’t tested.
+- **Settings → Fine-Tuning** no longer says that VLC’s and QuickTime
+  Player’s backup controls work in every window state: they weren’t tested
+  in full screen.
+
 ## [1.4.20] — 2026-12-23
 
 ### Fixed

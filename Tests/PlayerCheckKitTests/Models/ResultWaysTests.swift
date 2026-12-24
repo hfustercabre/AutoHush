@@ -108,6 +108,14 @@ struct ResultWaysTests {
         #expect(result.ways.first { $0.kind == .menu }?.states == []) // not looked for
     }
 
+    @Test("a check that ended early, as the app stopped playing, says so in its result")
+    func endedEarly() {
+        var found = overTheStates
+        #expect(!found.result().result.endedEarly)
+        found.endedEarly = true
+        #expect(found.result().result.endedEarly)
+    }
+
     @Test("the setup has the ways that worked, everywhere first, with the check's notification and launch option; no stale row without the panel")
     func setupOfTheWaysThatWorked() {
         let (result, toggleLeftOut) = overTheStates.result()

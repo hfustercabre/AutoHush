@@ -16,6 +16,10 @@ import PlayerCheckKit
     static var untested: [Way: [WindowState: String]] = [:]
     /// Why a way wasn't tried, for "Ways to Control It".
     static var notTried = readOnly ? "not tried: read only" : "not tried"
+    /// The app stopped playing and wasn't started again: before the first
+    /// try, so none was made (`runPressTest`), or during the test, so what was
+    /// left wasn't tried, or the last try not repeated (`PressTestRun.ready`).
+    static var endedEarly = false
 
     /// A way's result over every window state it was tried in, for the
     /// verdict, so it says what "Ways to Control It" marks: it worked when

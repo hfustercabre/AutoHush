@@ -187,7 +187,9 @@ struct PlayerSessionTakeBackTests {
         session.setAsleep(true)
         await TestWait.until(otherwise: { "\(rig.sound.changes)" }) { !rig.sound.isMuted }
         #expect(await player.state == .paused)
-        #expect(mutedAsPressed.value == [true])
+        // Each press while it's muted: more than one where a look at the muted
+        // player pressed it before the sleep did (`mutedPauseRetry`; CI, 2026-12-24).
+        #expect(!mutedAsPressed.value.isEmpty && mutedAsPressed.value.allSatisfy { $0 }, "\(mutedAsPressed.value)")
         await session.quit()?.value
     }
 

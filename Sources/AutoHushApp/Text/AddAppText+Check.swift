@@ -179,6 +179,13 @@ extension AddAppText {
                table: "AddApp", comment: "Add an App window, above “Check Again” in the last step, after a check that found the app's windows closed and a way that didn't work or couldn't be checked without a window; %@ is the app")
     }
 
+    /// Above the last step's buttons when the app stopped playing during the
+    /// check, which ended there (T1, the user's pick, 2026-12-24).
+    static func endedEarly(_ app: String) -> String {
+        String(localized: "\(app) stopped playing, so the check ended early.",
+               table: "AddApp", comment: "Add an App window, above the last step's buttons (“Use %@” or “Mute It Instead”, and “Check Again”), after a check that ended before trying everything, as the app stopped playing and wasn't started again; %@ is the app")
+    }
+
     static var muteItInstead: String {
         String(localized: "Mute It Instead", table: "AddApp", comment: "Add an App window: button under the last step when no way could pause the app: AutoHush will mute it while other apps play")
     }
@@ -218,6 +225,11 @@ extension AddAppText {
                 ? String(localized: "In every window state, but it opens on screen for a moment",
                          table: "AddApp", comment: "Add an App window, under “The menu bar’s Now Playing panel” when it worked: why it comes after the other ways")
                 : String(localized: "In every window state", table: "AddApp", comment: "Add an App window, under a way that paused and played the app wherever its window was")
+        // It failed in some states, and others couldn't be tested: both said
+        // (W-1 of 1.4.20's review; T1, the user's pick, 2026-12-24).
+        case .some where way.states.contains { $0.outcome == .untested }:
+            String(localized: "Not with its window \(way.failedStates.map(stateInSentence).formatted(.list(type: .or))); some states not tested",
+                   table: "AddApp", comment: "Add an App window, under a way that worked in some states of the app's window, when some others couldn't be tested; %@ lists those it didn't work in, e.g. “covered or on another desktop”")
         case .some:
             String(localized: "Not with its window \(way.failedStates.map(stateInSentence).formatted(.list(type: .or)))",
                    table: "AddApp", comment: "Add an App window, under a way that worked in some window states; %@ lists the others, e.g. “covered or on another desktop”")

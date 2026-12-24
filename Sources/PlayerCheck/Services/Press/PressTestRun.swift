@@ -129,6 +129,7 @@ import WebAppPlayers
         endIfAppQuit(pid)
         if !going {
             TestResults.notTried = "not tried: it didn't play"
+            TestResults.endedEarly = true
             say("  stopped: \(appName) didn't play within 2 minutes")
         } else if firstState {
             // Its page while it plays, to learn its Play/Pause from the first pause.

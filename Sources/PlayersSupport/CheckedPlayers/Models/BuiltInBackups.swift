@@ -39,14 +39,17 @@ package struct BuiltInBackups: Sendable {
             self.states = states
         }
 
-        /// As a check's result, for `WayOrder` and its Details: worked
-        /// wherever it was tried (`.works`), failed in some (`.some`), or
-        /// tried nowhere (`.notTried`).
+        /// As a check's result, for `WayOrder`, Settings and its Details:
+        /// worked wherever it was tried (`.works`), failed in some (`.some`),
+        /// or tried nowhere (`.notTried`). Tried in some, the others are
+        /// kept as untested, as a check keeps them, so it's never said to
+        /// work in every window state (E-4, the user's pick, 2026-12-24).
         var result: CheckResult.WayResult {
-            let failed = CheckResult.WindowState.trip.filter { states[$0] == .failed }
+            let trip = CheckResult.WindowState.trip
+            let failed = trip.filter { states[$0] == .failed }
             let mark: CheckResult.Mark = states.isEmpty ? .notTried : failed.isEmpty ? .works : .some
             return CheckResult.WayResult(kind: way.kind, mark: mark, failedStates: failed,
-                                         states: CheckResult.WindowState.allCases.compactMap { state in states[state].map { .init(state: state, outcome: $0) } })
+                                         states: states.isEmpty ? [] : trip.map { .init(state: $0, outcome: states[$0] ?? .untested) })
         }
     }
 

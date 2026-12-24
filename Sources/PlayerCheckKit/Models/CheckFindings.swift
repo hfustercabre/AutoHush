@@ -85,6 +85,8 @@ package struct CheckFindings: Sendable {
     package var panelClues: PanelClues?
     /// Its page's Play/Pause, as learned, when it has one.
     package var pageButton: PlayPauseRecipe?
+    /// The app stopped playing and wasn't started again (`CheckResult.endedEarly`).
+    package var endedEarly = false
 
     package init(bundleID: String, appName: String, appURL: URL, ways: [CheckResult.WayKind: Way]) {
         self.bundleID = bundleID
@@ -128,6 +130,6 @@ package struct CheckFindings: Sendable {
                           panelClues: panel ? panelClues : nil)
         // Tried with its windows closed, in that state alone (2026-10-27).
         let windowsClosed = ways.values.contains { $0.trials.contains { $0.0 == .windowsClosed } }
-        return (CheckResult(ways: marks, setup: setup, pageButton: pageButton, windowsClosed: windowsClosed), toggleLeftOut)
+        return (CheckResult(ways: marks, setup: setup, pageButton: pageButton, windowsClosed: windowsClosed, endedEarly: endedEarly), toggleLeftOut)
     }
 }

@@ -18,20 +18,20 @@ struct CheckResultTests {
                                                                        .init(state: .minimized, outcome: .failed, reason: "it didn't pause in 4 s"),
                                                                        .init(state: .hidden, outcome: .untested, reason: "it didn't play")]),
                                         CheckResult.WayResult(kind: .script, mark: .notThere)],
-                                 setup: setup, pageButton: recipe)
+                                 setup: setup, pageButton: recipe, endedEarly: true)
         #expect(try JSONDecoder().decode(CheckResult.self, from: JSONEncoder().encode(result)) == result)
         #expect(result.ways.first { $0.kind == .page }?.worked == true)
         #expect(result.ways.first { $0.kind == .script }?.worked == false)
     }
 
-    @Test("a check saved before windows closed reads back as it was; windows closed is saved by its own name")
+    @Test("a check saved before windows closed, or its early end, was kept reads back as it was; windows closed is saved by its own name")
     func savedBeforeWindowsClosed() throws {
         let saved = Data(#"{"ways":[{"kind":"page","mark":"some","failedStates":["otherDesktopCovered","hidden"]},"#.utf8)
             + Data(#"{"kind":"panel","mark":"works","failedStates":[]}]}"#.utf8)
         let read = try JSONDecoder().decode(CheckResult.self, from: saved)
         #expect(read.ways == [CheckResult.WayResult(kind: .page, mark: .some, failedStates: [.otherDesktopCovered, .hidden]),
                               CheckResult.WayResult(kind: .panel, mark: .works)])
-        #expect(read.setup == nil && read.pageButton == nil && !read.windowsClosed)
+        #expect(read.setup == nil && read.pageButton == nil && !read.windowsClosed && !read.endedEarly)
         #expect(read.ways.allSatisfy { $0.states.isEmpty }) // saved before each window state's result was kept
         let found = CheckResult(ways: [CheckResult.WayResult(kind: .page, mark: .noWindow)], setup: nil, windowsClosed: true)
         #expect(try JSONDecoder().decode(CheckResult.self, from: JSONEncoder().encode(found)) == found)

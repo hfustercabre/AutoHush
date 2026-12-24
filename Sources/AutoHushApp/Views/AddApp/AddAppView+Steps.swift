@@ -216,6 +216,8 @@ extension AddAppView {
                     }
                 }
             }
+            // Why Check Again is there (T1, the user's pick, 2026-12-24).
+            if model.notesEarlyEnd { StepNote(AddAppText.endedEarly(app)).padding(.top, 4) }
             // Checked with its windows closed: with one open, the ways that
             // didn't work may.
             if model.closedWaysMayWork { StepNote(AddAppText.openWindowFirst(app)).padding(.top, 4) }

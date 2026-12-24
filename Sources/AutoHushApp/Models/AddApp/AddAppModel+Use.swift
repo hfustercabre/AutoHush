@@ -30,19 +30,18 @@ extension AddAppModel {
     /// Mute It Instead), and beside Use when Now Playing was hidden in the
     /// menu bar, so its panel wasn't tried (the user, 2026-10-16), when a
     /// way failed or wasn't checked with the app's windows closed, or when
-    /// the check was cut short (K4b-1, the user's pick, 2026-12-23).
+    /// the check ended early (K4b-1, the user's pick, 2026-12-23).
     var offersCheckAgain: Bool {
-        result != nil && (choosableWays.isEmpty || nowPlayingHidden || closedWaysMayWork || wasCutShort)
+        result != nil && (choosableWays.isEmpty || nowPlayingHidden || closedWaysMayWork || notesEarlyEnd)
     }
 
-    /// The check ended before the last window state (the app stopped playing
-    /// and wasn't started again, say): a way it tried before wasn't tried
-    /// there. A state this Mac or the window can't have (another desktop,
-    /// full screen) never comes last.
-    private var wasCutShort: Bool {
-        guard let last = CheckResult.WindowState.trip.last else { return false }
-        return result?.ways.contains { way in way.states.contains { $0.state == last && $0.outcome == .untested } } == true
-    }
+    /// The app stopped playing during the check, which ended there: checked
+    /// again, what's left may be tried, unlike a window state this Mac or
+    /// the window can't have, or that the check couldn't reach (A-1 of
+    /// 1.4.20's review). The last step says so above its buttons, with ways
+    /// to choose (T1, the user's pick, 2026-12-24) or none (the user, the
+    /// same day).
+    var notesEarlyEnd: Bool { result?.endedEarly == true }
 
     /// The check found the app's windows closed, and a way didn't work or
     /// wasn't checked then: with a window open, it may (the 1.2.4 review's

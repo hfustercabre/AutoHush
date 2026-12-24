@@ -119,6 +119,7 @@ struct TextChoiceTests {
                     Row("works, windows closed", note(.menu, .works, windowsClosed: true)),
                     Row("works, the panel, windows closed", note(.panel, .works, windowsClosed: true)),
                     Row("some", note(.page, .some, failed: [.covered, .otherDesktop])),
+                    Row("some, a state not tested", note(.page, .some, failed: [.covered, .otherDesktop], untested: [.hidden])),
                     Row("none", note(.menu, .none), namesApp: true),
                     Row("no script", note(.script, .notThere), namesApp: true),
                     Row("no menu", note(.menu, .notThere), namesApp: true),
@@ -301,6 +302,10 @@ struct TextChoiceTests {
         // Some states not tested (one desktop, a check cut short): never said to work in every one (K4b-1).
         #expect(wayNote(.menu, .works, untested: [.otherDesktop, .otherDesktopCovered]) == "In the window states tested")
         #expect(wayNote(.panel, .works, untested: [.hidden]) == "In the window states tested, but it opens on screen for a moment")
+        // One that failed in some says so of both (W-1 of 1.4.20's review).
+        #expect(wayNote(.panel, .some, failed: [.fullScreen], untested: [.minimized, .hidden])
+            == "Not with its window in full screen; some states not tested")
+        #expect(AddAppText.endedEarly(Self.app) == "\(Self.app) stopped playing, so the check ended early.")
         #expect(wayNote(.page, .noWindow) == "Not checked: its windows were closed")
         // A way that failed with its windows closed says so: it may work with one open (2026-10-28).
         #expect(wayNote(.menu, .none, windowsClosed: true) == "It didn’t pause and play \(Self.app) with its windows closed")
