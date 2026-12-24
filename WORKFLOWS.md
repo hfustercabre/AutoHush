@@ -588,6 +588,7 @@ flowchart TD
   NPH["Now Playing couldn’t be<br/>shown: Open Menu Bar<br/>Settings…, then Check Again"]
   CLW["Checked with its windows<br/>closed, a way didn’t work<br/>or wasn’t checked for want<br/>of a window: a note to open<br/>one, Check Again beside Use"]
   CUT["It stopped playing, so the<br/>check ended early: a note<br/>says so, above Check Again"]
+  EMPTY["Checked again, the app<br/>stopped playing before a way<br/>worked: the ways that worked<br/>before come back"]
   AGN["After Check Again: 4 · Play<br/>something (a window open<br/>too, if its windows were<br/>closed); Back to Result until<br/>the new check starts"]
   MUT{"Audio Recording<br/>allowed, AntiDot<br/>mode off?"}
   MII["Mute It Instead: added<br/>as Muted only, made<br/>the media player"]
@@ -609,6 +610,7 @@ flowchart TD
   WAYS --> PUT
   PUT --> HOW
   HOW -->|"finished"| KEEP --> ANY
+  HOW -->|"checked again, ended early:<br/>nothing worked this time,<br/>some did before"| EMPTY --> ANY
   HOW -->|"permission missing"| PERM
   HOW -->|"failed"| FAIL
   HOW -->|"stopped"| STOPPED
@@ -628,7 +630,7 @@ flowchart TD
   MUT -->|"no"| ANTI
 
   class USE,MII ref
-  class FAIL,STOPPED,PERM,NPH,CLW,CUT,ANTI warn
+  class FAIL,STOPPED,PERM,NPH,CLW,CUT,EMPTY,ANTI warn
   classDef ref fill:#f1e7fc,stroke:#8a3fd1,stroke-width:1.5px,stroke-dasharray: 5 3,color:#1d1b22
   classDef warn fill:#fff3e2,stroke:#c47812,stroke-width:1.5px,color:#1d1b22
 ```

@@ -105,7 +105,8 @@ final class AddAppModel {
     /// Stop was pressed (the window's, Escape or the panel's): the check
     /// puts things back before it ends, both say so.
     var isStopping = false
-    /// The way the user chose among those that worked (`chosenWay`).
+    /// The way the user chose among those that worked (`chosenWay`), kept,
+    /// as the switches below, until a check has a new result or AutoHush quits.
     var pickedWay: CheckResult.WayKind?
     /// The backup switches the user set in the last step (`backupSwitches`).
     var pickedSwitches: BackupSwitches?

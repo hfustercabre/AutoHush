@@ -39,8 +39,6 @@ extension AddAppModel {
         stopWork() // the watch until Start ends here, not at its next look
         progress = CheckProgress()
         failureReason = nil
-        pickedWay = nil
-        pickedSwitches = nil
         isStopping = false
         stage = .checking
         Task { [weak self] in
@@ -86,7 +84,15 @@ extension AddAppModel {
                 }
                 return
             }
+            // A check again whose app stopped playing before a way worked:
+            // those that worked before come back, since this one couldn't
+            // try them all (F-2, the user's pick, 2026-12-24).
+            if result.endedEarly, result.setup == nil, restoreKept(for: app, onlyWithWays: true) { return }
             checkAgainState = nil
+            // Only a new result clears the choices made on the last one: a
+            // kept one that comes back has them (the user, 2026-12-24).
+            pickedWay = nil
+            pickedSwitches = nil
             stage = .done(result)
             keptChecks.save(KeptCheck(app: app, result: result, at: now(),
                                                needsReopen: needsReopen, reopenOutcome: reopenOutcome))
@@ -118,10 +124,10 @@ extension AddAppModel {
 
     /// Brings back the result kept for `app` (Check Again beside Use), Use
     /// with it; `false` with none. Not for an app gone from where it was:
-    /// Use couldn't work.
-    private func restoreKept(for app: CheckableApp) -> Bool {
+    /// Use couldn't work. `onlyWithWays`: not one where no way worked.
+    private func restoreKept(for app: CheckableApp, onlyWithWays: Bool = false) -> Bool {
         guard let kept = keptChecks.load(now: now()), kept.app.bundleID == app.bundleID,
-              reader.appExists(at: kept.app.url) else { return false }
+              reader.appExists(at: kept.app.url), !onlyWithWays || kept.result.setup != nil else { return false }
         restore(kept)
         return true
     }

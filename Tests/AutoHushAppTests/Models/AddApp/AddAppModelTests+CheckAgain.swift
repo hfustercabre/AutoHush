@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import AutoHushApp
+import AutoHushKit
 import AutoHushTestSupport
 import CheckedPlayers
 import WebAppPlayers
@@ -291,6 +292,98 @@ extension AddAppModelTests {
         world.run.finish(.finished(CheckResult(ways: [], setup: nil)))
         await TestWait.until { model.result != nil }
         #expect(model.result == result && model.state(of: .use) == .current && model.failureReason == nil)
+    }
+
+    /// How a check again went, for `checkAgainEndedEarly`.
+    enum EarlyEnd: CaseIterable {
+        /// It stopped playing before the first try, after a check with a way that worked.
+        case nothingTried
+        /// As `nothingTried`, after a check where none worked.
+        case nothingWorkedBefore
+        /// It stopped once a way had been tried, and failed.
+        case oneFailed
+        /// It stopped once a way had worked.
+        case oneWorked
+        /// No way worked, but not because it stopped playing.
+        case notEarly
+    }
+
+    @Test("Check Again beside Use whose app stops playing before a way works brings the kept result back, Use with it; not one where nothing worked, nor once a way worked (F-2, 2026-12-24)",
+          arguments: EarlyEnd.allCases)
+    func checkAgainEndedEarly(_ end: EarlyEnd) async {
+        let world = World()
+        let model = await AddAppModel.ready(on: world)
+        model.startCheck()
+        await TestWait.until { world.panel == ["shown"] }
+        let setup = PlayerSetup(bundleID: "com.example.player", name: "Player", appURL: URL(filePath: "/Applications/Player.app"),
+                                ways: [.menu(menuName: "Playback")])
+        let before = CheckResult(ways: [CheckResult.WayResult(kind: .menu, mark: end == .nothingWorkedBefore ? .none : .works),
+                                        CheckResult.WayResult(kind: .panel, mark: .menuBarHidden)],
+                                 setup: end == .nothingWorkedBefore ? nil : setup)
+        world.run.finish(.finished(before))
+        await TestWait.until { model.result != nil }
+        world.run = FakeCheckRun()
+        model.checkAgain()
+        await TestWait.until { model.stage == .ready }
+        model.startCheck()
+        await TestWait.until { world.runs == 2 }
+        let menu: CheckResult.Mark = switch end {
+        case .nothingTried, .nothingWorkedBefore: .notTried
+        case .oneFailed, .notEarly: .none
+        case .oneWorked: .works
+        }
+        let new = CheckResult(ways: [CheckResult.WayResult(kind: .menu, mark: menu), CheckResult.WayResult(kind: .panel, mark: .notTried)],
+                              setup: end == .oneWorked ? setup : nil, endedEarly: end != .notEarly)
+        world.run.finish(.finished(new))
+        await TestWait.until { model.result != nil }
+        let shown = end == .nothingTried || end == .oneFailed ? before : new
+        #expect(model.result == shown && model.state(of: .use) == (shown.setup == nil ? .failed : .current))
+        #expect(model.offersCheckAgain && model.resultBeforeCheckAgain == nil)
+        #expect(world.kept.load(now: world.now)?.result == shown) // the window opened again shows the same
+    }
+
+    @Test("the way and the backup switches chosen in the last step come back with the kept result when Check Again stops, fails, ends with the app quit or ends early with nothing working, and stay with the window opened again; a new result starts without them (2026-12-24)",
+          arguments: [(PlayerCheckEnd.stopped, true), (.failed(1), true), (.finished(CheckResult(ways: [], setup: nil)), false),
+                      (.finished(CheckResult(ways: [], setup: nil, endedEarly: true)), true)])
+    func choicesComeBack(_ end: PlayerCheckEnd, running: Bool) async {
+        let world = World()
+        let model = await AddAppModel.ready(on: world)
+        let before = CheckResult(
+            ways: [CheckResult.WayResult(kind: .menu, mark: .works), CheckResult.WayResult(kind: .page, mark: .noWindow),
+                   CheckResult.WayResult(kind: .panel, mark: .works)],
+            setup: PlayerSetup(bundleID: "com.example.player", name: "Player", appURL: URL(filePath: "/Applications/Player.app"),
+                               ways: [.menu(menuName: "Playback"), .panel(rememberedRow: nil)]),
+            windowsClosed: true)
+        model.startCheck()
+        await TestWait.until { world.panel == ["shown"] }
+        world.run.finish(.finished(before))
+        await TestWait.until { model.result != nil }
+        model.choose(.panel) // not the recommended one
+        model.backupSwitches = .notDefault
+
+        world.run = FakeCheckRun()
+        model.checkAgain()
+        await TestWait.until { model.stage == .ready }
+        model.startCheck()
+        await TestWait.until { world.runs == 2 }
+        world.running = running
+        world.run.finish(end)
+        await TestWait.until { model.result != nil }
+        #expect(model.result == before && model.chosenWay == .panel && model.backupSwitches == .notDefault)
+        model.windowClosed()
+        world.running = true
+        model.reset() // the window opened again: still chosen
+        #expect(model.result == before && model.chosenWay == .panel && model.backupSwitches == .notDefault)
+
+        // Checked again to its end, the same ways working: the recommended one, both switches on.
+        world.run = FakeCheckRun()
+        model.checkAgain()
+        await TestWait.until { model.stage == .ready }
+        model.startCheck()
+        await TestWait.until { world.runs == 3 }
+        world.run.finish(.finished(before))
+        await TestWait.until { model.result != nil }
+        #expect(model.chosenWay == .menu && model.backupSwitches == BackupSwitches())
     }
 
     @Test("permissions read for an app no longer chosen once they come never show: the app chosen meanwhile has its own")
