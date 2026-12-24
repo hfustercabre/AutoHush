@@ -38,6 +38,12 @@ import WebAppPlayers
     /// twice already).
     private var trialRan = false
     private var lastWay: Way?
+    /// Whether the last trial left it paused (its play didn't take), or the
+    /// user did as asked, and whether window states were missed since the
+    /// last trial, their window out of reach: `ready`, which notices that it
+    /// stopped, isn't asked then.
+    private var leftPaused = false
+    private var missedStates = false
     // Each way needs it playing: whoever runs the tool is asked to start
     // it before the first, and whenever a way leaves it stopped and it
     // can't be played again otherwise.
@@ -142,8 +148,15 @@ import WebAppPlayers
         if firstState { TestResults.first[way] = result }
         if let state { TestResults.byState[way, default: []].append((state, result, whyFailed(way, in: state, result))) }
         trialProblem = nil
+        // Its play may have taken late, or its track ended twice: neither left it paused.
+        trialEnded(way, leftPaused: result == .pausedOnly && !trialTrackEnded && !isPlaying(pid))
+    }
+
+    private func trialEnded(_ way: Way, leftPaused: Bool = false) {
         trialRan = true
         lastWay = way
+        self.leftPaused = leftPaused
+        missedStates = false
     }
 
     /// A trial whose track ended meanwhile (`trialTrackEnded`) is run
@@ -156,8 +169,7 @@ import WebAppPlayers
         if TestScope.windowTest == nil { stopState.setHolding(true) }
         let result = run()
         guard trialTrackEnded else { return result }
-        trialRan = true
-        lastWay = way
+        trialEnded(way)
         say("    its track ended during the trial: once more, once it plays")
         guard ready() else {
             trialProblem = "its track ended during the trial, and it didn't play again"
@@ -167,6 +179,15 @@ import WebAppPlayers
         let again = run()
         if trialTrackEnded { trialProblem = "its track ended during the trial, twice: play a longer one and check again" }
         return again
+    }
+
+    /// Whether the check ended early with no trial left to notice it: the
+    /// app stopped, and the window states left were missed, as its window
+    /// went too (P-1 of 1.4.21's review). One the last trial left paused
+    /// counts only if it doesn't play again. A window that goes while the
+    /// app plays on isn't an early end (T1, the user's pick, 2026-12-24).
+    nonisolated static func stoppedUnseen(missedStates: Bool, stopped: Bool, leftPaused: Bool, playsAgain: Bool) -> Bool {
+        missedStates && (!playsAgain || stopped && !leftPaused)
     }
 
     /// Each window state in turn (with its windows closed, that state's one
@@ -191,6 +212,7 @@ import WebAppPlayers
                 if let why {
                     say("\(CheckReportLine.notTested): \(why)")
                     windowTest.untested[next] = why
+                    missedStates = true
                     continue
                 }
             }
@@ -232,6 +254,7 @@ import WebAppPlayers
                     endIfAppQuit(pid)
                     if !isPlaying(pid) {
                         say("  it paused: learning")
+                        leftPaused = true // as asked: not a stop of its own
                         learnPageButton(pid: pid)
                     } else {
                         say("  it didn't pause within 2 minutes: its page's Play/Pause isn't learned")
@@ -277,8 +300,7 @@ import WebAppPlayers
                     TestResults.untested[.panel, default: [:]][state] = "its item wasn't found in the menu bar then"
                     say("    not counted: the panel isn't tested in this state")
                     trialProblem = nil
-                    trialRan = true
-                    lastWay = .panel
+                    trialEnded(.panel)
                 } else {
                     record(.panel, result)
                 }
@@ -289,9 +311,15 @@ import WebAppPlayers
         endIfAppQuit(pid)
         // The last trial's play may have failed (`.pausedOnly`): played again
         // before its window goes back, so the check ends where the app was
-        // (`playAgain` says by which way).
+        // (`playAgain` says by which way). Whether it had stopped is read before.
+        let missedLast = going && missedStates
+        let stopped = missedLast && !isPlaying(pid)
         let playsAgain = !trialRan || playingAgain()
         if !playsAgain { say("  it didn't play again") }
+        if Self.stoppedUnseen(missedStates: missedLast, stopped: stopped, leftPaused: leftPaused, playsAgain: playsAgain) {
+            TestResults.endedEarly = true
+            say("  \(appName) stopped playing: the window states left weren't tested")
+        }
         WindowTest.currentState = nil
         if TestScope.windowTest == nil {
             // The stop held since the first trial, now that it plays again.

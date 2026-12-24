@@ -18,7 +18,8 @@ import PlayerCheckKit
     static var notTried = readOnly ? "not tried: read only" : "not tried"
     /// The app stopped playing and wasn't started again: before the first
     /// try, so none was made (`runPressTest`), or during the test, so what was
-    /// left wasn't tried, or the last try not repeated (`PressTestRun.ready`).
+    /// left wasn't tried, or the last try not repeated (`PressTestRun.ready`),
+    /// also when its window went with it (`PressTestRun.stoppedUnseen`).
     static var endedEarly = false
 
     /// A way's result over every window state it was tried in, for the

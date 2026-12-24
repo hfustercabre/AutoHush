@@ -433,5 +433,15 @@ struct BackedUpPlayerTests {
             }
         }
     }
+
+    @Test("an own way tried in some window states keeps its place, and is pressed before the window is looked at, when its only measured backup was never tried (TIDAL's menu)")
+    func ownWayTriedInSome() async throws {
+        let measured = BuiltInBackups(own: .menu, ownStates: BuiltInBackups.worked(in: [.visible, .hidden]), backups: [.init(.panel(song: nil), [:])])
+        let order = try #require(await BackedUpPlayer.builtIn(MockMusicPlayer(), backups: measured, switches: BackupSwitchesStore(defaults: MemoryDefaults())).wayOrder)
+        for target in [PlayerState.paused, .playing] {
+            #expect(CheckResult.WindowState.allCases.allSatisfy { order.order(in: $0, for: target) == [0, 1, 2] })
+            #expect(order.firstInEveryState(for: target) == 0 && !order.dependsOnWindow(for: target))
+        }
+    }
 }
 

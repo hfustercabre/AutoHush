@@ -46,7 +46,7 @@ package struct BuiltInBackups: Sendable {
     package let own: CheckResult.WayKind
     /// How its own way did in each window state, where some weren't tested,
     /// as its backups' (W-3 of 1.4.21's review, the user's pick,
-    /// 2026-12-24); empty for one taken to work in every one.
+    /// 2026-12-24); empty for one that worked in every one.
     package let ownStates: [CheckResult.WindowState: CheckResult.StateResult.Outcome]
     package let backups: [Backup]
 

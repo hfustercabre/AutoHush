@@ -124,10 +124,11 @@ package struct CheckResult: Codable, Equatable, Sendable {
     /// window state of the trip, so one that worked says so, not "in every
     /// window state" (the user, 2026-10-27). False in a check saved before.
     package var windowsClosed: Bool
-    /// The app stopped playing and wasn't started again, so the check ended
-    /// before every way was tried in every window state, or its last try
-    /// couldn't be repeated (A-1 of 1.4.20's review: told apart from a window
-    /// state it couldn't reach). False in a check saved before.
+    /// The app stopped playing and wasn't started again, or its window went
+    /// with it, so the check ended before every way was tried in every
+    /// window state, or its last try couldn't be repeated (A-1 of 1.4.20's
+    /// review: told apart from a window state it couldn't reach). False in a
+    /// check saved before.
     package var endedEarly: Bool
 
     package init(ways: [WayResult], setup: PlayerSetup?, pageButton: PlayPauseRecipe? = nil, windowsClosed: Bool = false, endedEarly: Bool = false) {

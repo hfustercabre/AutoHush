@@ -85,7 +85,7 @@ package struct CheckFindings: Sendable {
     package var panelClues: PanelClues?
     /// Its page's Play/Pause, as learned, when it has one.
     package var pageButton: PlayPauseRecipe?
-    /// The app stopped playing and wasn't started again (`CheckResult.endedEarly`).
+    /// The app stopped playing, so the check ended early (`CheckResult.endedEarly`).
     package var endedEarly = false
 
     package init(bundleID: String, appName: String, appURL: URL, ways: [CheckResult.WayKind: Way]) {

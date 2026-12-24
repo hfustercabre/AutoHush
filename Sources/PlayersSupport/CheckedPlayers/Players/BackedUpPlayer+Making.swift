@@ -40,8 +40,9 @@ extension BackedUpPlayer {
                               switches: { switches.switches(for: id) })
     }
 
-    /// A Safari web app: its page, then the Play/Pause key and the panel,
-    /// untested by state (the user, 2026-11-05).
+    /// A Safari web app: its page, which worked in every window state when
+    /// a tested site's was checked (SoundCloud's, 2026-10-12), then the
+    /// Play/Pause key and the panel, untested by state (the user, 2026-11-05).
     package static func webApp(_ player: Inner, switches: BackupSwitchesStore = BackupSwitchesStore()) -> BackedUpPlayer<Inner> {
         let setup = PlayerSetup(bundleID: player.bundleID, name: player.name, appURL: appURL(of: player), ways: [])
         let keyState = LateState(), id = player.bundleID

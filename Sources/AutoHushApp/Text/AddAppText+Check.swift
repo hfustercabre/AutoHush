@@ -183,7 +183,7 @@ extension AddAppText {
     /// check, which ended there (T1, the user's pick, 2026-12-24).
     static func endedEarly(_ app: String) -> String {
         String(localized: "\(app) stopped playing, so the check ended early.",
-               table: "AddApp", comment: "Add an App window, above the last step's buttons (“Use %@” or “Mute It Instead”, and “Check Again”), after a check that ended before trying everything, as the app stopped playing and wasn't started again; %@ is the app")
+               table: "AddApp", comment: "Add an App window, above the last step's buttons (“Use %@” or “Mute It Instead”, and “Check Again”), after a check that ended before trying everything, as the app stopped playing; %@ is the app")
     }
 
     static var muteItInstead: String {

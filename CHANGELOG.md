@@ -5,6 +5,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Add an App…** also says that its check ended early, and offers **Check
+  Again**, when the app stops playing as its window closes.
+- **Settings → Fine-Tuning** no longer says that TIDAL’s control works in
+  every window state: it wasn’t tested in some.
+
 ## [1.4.21] — 2026-12-24
 
 ### Fixed
