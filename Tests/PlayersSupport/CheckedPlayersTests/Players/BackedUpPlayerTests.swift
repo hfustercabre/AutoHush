@@ -416,5 +416,22 @@ struct BackedUpPlayerTests {
         #expect(await quiet.wayOrder?.order(in: .minimized, for: .paused) == [0, 1])
         withExtendedLifetime(quiet) {}
     }
+
+    @Test("a built-in player's own way untested in full screen is pressed in the same order as one taken to work everywhere, whichever is the main control (W-3 of 1.4.21's review)")
+    func ownWayUntested() async throws {
+        let notFullScreen = BuiltInBackups.worked(in: CheckResult.WindowState.trip.filter { $0 != .fullScreen })
+        func order(own: [CheckResult.WindowState: CheckResult.StateResult.Outcome]) async throws -> WayOrder {
+            let measured = BuiltInBackups(own: .script, ownStates: own, backups: [.init(.menu(name: "Playback"), notFullScreen), .init(.panel(song: nil), notFullScreen)])
+            return try #require(await BackedUpPlayer.builtIn(MockMusicPlayer(), backups: measured, switches: BackupSwitchesStore(defaults: MemoryDefaults())).wayOrder)
+        }
+        let everywhere = try await order(own: [:]), untested = try await order(own: notFullScreen)
+        #expect(untested.ways[0].result?.outcome(in: .fullScreen) == .untested && untested.ways[0].result?.outcome(in: .hidden) == .worked)
+        for target in [PlayerState.paused, .playing] {
+            #expect(untested.order(in: .fullScreen, for: target) == [0, 1, 2, 3])
+            for main in untested.ways.indices {
+                #expect(CheckResult.WindowState.allCases.allSatisfy { untested.order(in: $0, for: target, main: main) == everywhere.order(in: $0, for: target, main: main) })
+            }
+        }
+    }
 }
 

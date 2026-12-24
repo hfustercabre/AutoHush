@@ -64,8 +64,17 @@ struct SupportedPlayersTests {
         #expect(spotify?.learningPage != nil && spotify?.inner.bundleID == "com.spotify.client")
     }
 
-    @Test("a built-in player's backup never tried in a window state says so: VLC's and QuickTime Player's in full screen; TIDAL's panel, tried in none, isn't said to work (E-4, 2026-12-24)")
+    @Test("a built-in player's control never tried in a window state says so: VLC's and QuickTime Player's in full screen, their own way too (W-3); TIDAL's panel, tried in none, isn't said to work (E-4, 2026-12-24)")
     func untestedStates() throws {
+        /// The window states its own way wasn't tested in.
+        func untestedOwn(_ id: String) throws -> [CheckResult.WindowState] {
+            let player = try #require(SupportedPlayers.catalog.players.first { $0.bundleID == id } as? any ControlsReporting)
+            let found = try #require(player.controls.main.found)
+            #expect(found.mark == .works)
+            return found.states.filter { $0.outcome == .untested }.map(\.state)
+        }
+        for id in ["org.videolan.vlc", "com.apple.QuickTimePlayerX"] { #expect(try untestedOwn(id) == [.fullScreen]) }
+        for id in ["com.spotify.client", "com.apple.Music", "com.apple.podcasts", "com.tidal.desktop"] { #expect(try untestedOwn(id).isEmpty) }
         /// The window states a backup wasn't tested in; `nil` for one tried in none.
         func untested(_ id: String) throws -> [WayOrder.Kind: [CheckResult.WindowState]?] {
             let player = try #require(SupportedPlayers.catalog.players.first { $0.bundleID == id } as? any ControlsReporting)

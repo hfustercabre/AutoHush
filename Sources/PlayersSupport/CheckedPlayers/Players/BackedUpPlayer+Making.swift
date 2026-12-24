@@ -35,7 +35,7 @@ extension BackedUpPlayer {
         panelSetup.panelClues = PanelClues(page: nil, script: song)
         ways.append((CheckedPlayer.Backup(player: PanelWay(setup: panelSetup, remembered: nil, store: NoSetups()), kind: .panel), panel?.result))
         let id = player.bundleID
-        return BackedUpPlayer(inner: player, own: CheckResult.WayResult(kind: measured.own, mark: .works),
+        return BackedUpPlayer(inner: player, own: measured.ownResult,
                               backups: ways.map(\.0), results: ways.map(\.1), learningPage: page, keyState: keyState,
                               switches: { switches.switches(for: id) })
     }

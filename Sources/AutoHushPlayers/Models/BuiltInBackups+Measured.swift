@@ -6,7 +6,8 @@ import WebAppPlayers
 /// on macOS 27 (2026-11-05; the user's pick: each gets the other ways that
 /// worked, Spotify's page too, learned by AutoHush itself): how each did in
 /// each window state. Full screen wasn't reached for VLC's and QuickTime
-/// Player's audio windows. TIDAL, signed out, plays 30-second previews, too
+/// Player's audio windows, so neither their own way nor their backups are
+/// said to work there. TIDAL, signed out, plays 30-second previews, too
 /// short for its check: its panel is untested. Check them again after a
 /// player's major update.
 extension BuiltInBackups {
@@ -26,7 +27,7 @@ extension BuiltInBackups {
         Backup(.panel(song: .currentTrack), everywhere),
     ])
 
-    static let vlc = BuiltInBackups(own: .script, backups: [
+    static let vlc = BuiltInBackups(own: .script, ownStates: notFullScreen, backups: [
         Backup(.menu(name: "Playback"), notFullScreen),
         Backup(.panel(song: .property("AANA")), notFullScreen),
     ])
@@ -35,5 +36,5 @@ extension BuiltInBackups {
 
     static let tidal = BuiltInBackups(own: .menu, backups: [Backup(.panel(song: nil), [:])])
 
-    static let quickTime = BuiltInBackups(own: .script, backups: [Backup(.panel(song: nil), notFullScreen)])
+    static let quickTime = BuiltInBackups(own: .script, ownStates: notFullScreen, backups: [Backup(.panel(song: nil), notFullScreen)])
 }

@@ -299,7 +299,7 @@ struct TextChoiceTests {
         #expect(wayNote(.menu, .works, windowsClosed: true) == "With its windows closed")
         #expect(wayNote(.panel, .works, windowsClosed: true) == "With its windows closed, but it opens on screen for a moment")
         #expect(wayNote(.menu, .works) == "In every window state")
-        // Some states not tested (one desktop, a check cut short): never said to work in every one (K4b-1).
+        // Some states not tested (one desktop, a check that ended early): never said to work in every one (K4b-1).
         #expect(wayNote(.menu, .works, untested: [.otherDesktop, .otherDesktopCovered]) == "In the window states tested")
         #expect(wayNote(.panel, .works, untested: [.hidden]) == "In the window states tested, but it opens on screen for a moment")
         // One that failed in some says so of both (W-1 of 1.4.20's review).

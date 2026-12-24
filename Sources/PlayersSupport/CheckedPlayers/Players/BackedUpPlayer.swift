@@ -63,7 +63,7 @@ package actor BackedUpPlayer<Inner: MusicPlayer>: MusicPlayer, TapsAllowingPlaye
     private let audioRecordingAllowed: @Sendable () -> Bool
     private let pressSleep: VolumeFader.Sleep
 
-    /// `own`: how its own way did (worked everywhere for a built-in);
+    /// `own`: how its own way did (a built-in's: `BuiltInBackups.ownResult`);
     /// `results`: each backup's, in the same order, `nil` where untested.
     init(inner: Inner, own: CheckResult.WayResult, backups: [CheckedPlayer.Backup], results: [CheckResult.WayResult?],
          learningPage: SafariWebAppPlayer? = nil, keyState: LateState? = nil,

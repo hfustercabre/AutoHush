@@ -213,7 +213,7 @@ extension AddAppText {
                 : String(localized: "With its windows closed",
                          table: "AddApp", comment: "Add an App window, under a way that paused and played the app in a check that found its windows closed (tried once, nothing moved)")
         // Some states couldn't be tested (a Mac with one desktop), or the
-        // check was cut short (K4b-1, the user's pick, 2026-12-23).
+        // check ended early (K4b-1, the user's pick, 2026-12-23).
         case .works where way.states.contains { $0.outcome == .untested }:
             way.kind == .panel
                 ? String(localized: "In the window states tested, but it opens on screen for a moment",

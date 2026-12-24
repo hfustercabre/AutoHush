@@ -150,6 +150,9 @@ Each step is a section of the report, in this order:
    but its page has its page read before step 5, where it is, so one with
    nothing to press isn't asked to play or moved.
 8. **Press Test:** each way, paused and played again, in each window state.
+   If the app stops playing and isn't started again within 2 minutes, the
+   test ends there; its result says so (`endedEarly`), as when it never
+   played (step 5).
 9. **Ways to Control It:** a checklist: ✓ worked in every window state
    tested, ⚠ in some (the states where it failed, and why, under it), ✗ in
    none or not there, ? found but not tried, – not checked.
