@@ -64,6 +64,14 @@ import PlayerCheckKit
     return now.sounding
 }
 
+/// Whether it still plays, seen once within `seconds`: a moment's silence
+/// (a quiet passage, the gap before the next track) isn't a stop, and
+/// `isPlaying` measures its level for half a second only (P-1 of 1.4.22's
+/// review). A stop asked for meanwhile ends the wait.
+@MainActor func playsOn(_ pid: pid_t, seconds: Double = 3, isPlaying: @MainActor (pid_t) -> Bool = { PlayerCheck.isPlaying($0) }) -> Bool {
+    Polling.wait(seconds: seconds, every: 0.25, runLoop: true, reading: { isPlaying(pid) }, until: { $0 || stopState.isRequested })
+}
+
 /// Since when the script has said it doesn't play, and when that was last
 /// checked against its sound (`scriptWordToCheck`).
 @MainActor var scriptQuietSince: Date?

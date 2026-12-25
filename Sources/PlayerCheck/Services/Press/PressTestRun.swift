@@ -311,10 +311,11 @@ import WebAppPlayers
         endIfAppQuit(pid)
         // The last trial's play may have failed (`.pausedOnly`): played again
         // before its window goes back, so the check ends where the app was
-        // (`playAgain` says by which way). Whether it had stopped is read before.
+        // (`playAgain` says by which way). Whether it had stopped is read
+        // before; found playing then, it isn't looked at again.
         let missedLast = going && missedStates
-        let stopped = missedLast && !isPlaying(pid)
-        let playsAgain = !trialRan || playingAgain()
+        let stopped = missedLast && !(leftPaused ? isPlaying(pid) : playsOn(pid))
+        let playsAgain = !trialRan || missedLast && !stopped || playingAgain()
         if !playsAgain { say("  it didn't play again") }
         if Self.stoppedUnseen(missedStates: missedLast, stopped: stopped, leftPaused: leftPaused, playsAgain: playsAgain) {
             TestResults.endedEarly = true
