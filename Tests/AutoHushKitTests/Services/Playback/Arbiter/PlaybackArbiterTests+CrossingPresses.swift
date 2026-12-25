@@ -27,7 +27,9 @@ extension PlaybackArbiterTests {
         }
         await TestWait.until { await !arbiter.pausedByUs } // it read playing: only unmuted, or skipped
         switch crossing {
-        case .outputGone: await arbiter.handleOutputDisconnected()
+        case .outputGone: // its press waits for this one
+            Task { await arbiter.handleOutputDisconnected() }
+            await TestWait.until { await arbiter.outputGonePresses.asked == 2 }
         case .sleep: await arbiter.setAsleep(true)
         case .shutdown: await arbiter.shutdown()
         case .usersInput: userInput.value = true

@@ -122,8 +122,9 @@ package final class MonitoringPipeline {
     /// volume as the music resumes after quieter apps (Settings → Behavior):
     /// the app's one, which every monitoring shares. `outputGonePresses`:
     /// the session's one, which every monitoring shares, so a player's real
-    /// pause pressed as the output went away is pressed by one of them at a
-    /// time (R5 of the 1.4.12 fixes' review). `debounceScheduler`: the
+    /// pause pressed as the output went away, or for a pause held already,
+    /// is pressed by one of them at a time (R5 of the 1.4.12 fixes'
+    /// review). `debounceScheduler`: the
     /// arbiter's waits before a deferred decision, real ones unless given
     /// (tests end them themselves: B-1 of 12-08). `clock`: the times of the
     /// arbiter and of what hands it times (the monitor, the player's input,

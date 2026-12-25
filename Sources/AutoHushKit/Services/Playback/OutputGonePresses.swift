@@ -5,17 +5,25 @@ import Foundation
 /// press takes its turn: a muted pause's real pause (`realPauseRefused`),
 /// the pause at once of music playing then or of a resume's
 /// (`pauseAtOnceAsOutputWent`), a muted pause tried once more uncovered
-/// (`pauseAsOutputWent`; I1 of the race fixes' review); so does AntiDot
-/// mode's real pause of a mute (`setTapsAllowed`), not one as the output
-/// went, which a disconnect's could cross (C-2 of 1.4.13's review). Taken
-/// back during such a press, the pause is pressed again by the monitoring
-/// that took it over (`handleOutputGoneTakenBack`) while the one it was
-/// taken from, stopped, may still be pressing: a stop ends no press, and
-/// two toggles (the Play/Pause key, the Now Playing panel, a script that
-/// only toggles) both reading it as playing would play it on the next
-/// output, the second check taking the first toggle for its own. So a
-/// press waits for the one before it to end, and runs in a task of its
-/// own: cancelled with the task that asked for it, as a monitoring's stop
+/// (`pauseAsOutputWent`; I1 of the race fixes' review). So do the presses
+/// of a pause held already, which could cross one of those, or each other:
+/// a muted pause's real pause as AntiDot mode is turned on (C-2 of 1.4.13's
+/// review), as the Mac goes to sleep (`pauseMutedForReal`) or as the pause
+/// is kept (`realPauseRefused`), and the one pressed again while muted, or
+/// as the player plays again by itself (`pressPause`); not an app's own
+/// pause (`startPause`), which fades out first. The wait's cost: a player
+/// that ignores a press keeps its turn while that press is checked (6 s, 10
+/// for a toggle), so, its mute lifted meanwhile, music playing as the output
+/// goes away is paused only after that.
+///
+/// An output-gone pause taken back during its press is pressed again by the
+/// monitoring that took it over (`handleOutputGoneTakenBack`) while the one
+/// it was taken from, stopped, may still be pressing: a stop ends no press,
+/// and two toggles (the Play/Pause key, the Now Playing panel, a script
+/// that only toggles) both reading it as playing would play it on the next
+/// output, the second check taking the first toggle for its own. So a press
+/// waits for the one before it to end, and runs in a task of its own:
+/// cancelled with the task that asked for it, as a monitoring's stop
 /// cancels its commands, its check's waits would end at once, a press only
 /// slow to show taken as ignored and the next way pressed over it (R5 of
 /// the 1.4.12 fixes' review).
@@ -32,8 +40,8 @@ package actor OutputGonePresses {
 
     package init() {}
 
-    /// `body`, a press of the player `bundleID` as the output went away
-    /// (its state read again inside, when it's pressed only if playing),
+    /// `body`, a press of the player `bundleID` (its state, and whether it's
+    /// still due, read again inside, as they may change while it waits),
     /// once its press before has ended, whatever it returns: the pause at
     /// once of music playing then, or a resume's, and a muted pause tried
     /// once more uncovered take their turn too, so no two monitorings toggle

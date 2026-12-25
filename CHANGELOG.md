@@ -11,6 +11,10 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - On a busy Mac, the Logs window no longer sometimes opens above its newest
   entry: it scrolls again until that entry shows, or until you scroll.
+- A player that AutoHush mutes because its pause didn’t work no longer
+  sometimes plays on: its **Play/Pause** could be pressed twice as the Mac
+  went to sleep, as the output went away, as **AntiDot mode** was turned on,
+  or as its pause was kept.
 
 ## [1.4.22] — 2026-12-25
 

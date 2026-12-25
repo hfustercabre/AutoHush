@@ -270,7 +270,7 @@ Sources/
                          drives, so AudioMonitor and PlaybackArbiter stay internal; Arbiter/ (PlaybackArbiter:
                          where its pause stands and its mute, as values: PauseState, MuteState),
                          VolumeFader, PressCheck, OutputGonePresses (a player's presses as the output
-                         went away, by one monitoring at a time), PlayerInput (whether
+                         went away, or for a pause held already, one at a time), PlayerInput (whether
                          the user played it: a key or click, with the app in front, or a click in one
                          of its own windows, PlayerWindowClicks), PlayerMuting (muting it in place
                          of a pause, ProcessPlayerMute through a process tap)),

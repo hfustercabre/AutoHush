@@ -363,9 +363,8 @@ extension PlaybackArbiterTests {
         #expect(await player.playCallCount == 0)
     }
 
-    @Test("muted, its pause kept for another reason (Resume playback off), that press still under way as the output goes away: the mute is left to the output-gone press, refused, it stays muted, whether the kept pause's press takes during that one or after it (C2-R-2, R6-1)",
-          arguments: [true, false])
-    func keptPressLeavesMuteToDisconnectPress(keptReturnsFirst: Bool) async {
+    @Test("muted, its pause kept for another reason (Resume playback off), that press still under way as the output goes away: the output-gone press waits for it, and the mute is left to that one, refused, it stays muted (C2-R-2, R6-1)")
+    func keptPressLeavesMuteToDisconnectPress() async {
         let player = MockMusicPlayer(), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
         let scheduler = ManualDebounceScheduler()
         var configuration = AppConfiguration.testing
@@ -389,25 +388,18 @@ extension PlaybackArbiterTests {
             await arbiter.handleOutputDisconnected()
             done.value = true
         }
+        await TestWait.until { await arbiter.outputGonePresses.asked == 2 } // it waits its turn
+        #expect(presses.value == 1)
+        await kept.open() // the kept pause's press took
         await TestWait.until { await outputGone.waiting == 1 }
-        if keptReturnsFirst {
-            await kept.open() // the kept pause's press took
-            await arbiter.waitUntilIdle()
-            #expect(mute.unmuteCount == 0)
-            #expect(await arbiter.pausedByUs)
-        }
+        await arbiter.waitUntilIdle()
+        #expect(mute.unmuteCount == 0)
+        #expect(await arbiter.pausedByUs)
         await player.setFailPause(MusicPlayerError.playerCommandFailed(.pressFailed)) // the output-gone press, refused
         let made = scheduler.scheduledDelays.count
         await outputGone.open() // held through the move
-        guard await endHold(after: made, expecting: outputGoneHold, done: done, scheduler: scheduler) else {
-            await kept.open()
-            return
-        }
+        guard await endHold(after: made, expecting: outputGoneHold, done: done, scheduler: scheduler) else { return }
         await disconnect.value
-        if !keptReturnsFirst {
-            await player.setFailPause(nil)
-            await kept.open() // took, after the output-gone press's answer
-        }
         await arbiter.waitUntilIdle()
         #expect(mute.unmuteCount == 0)
         #expect(await arbiter.pausedByUs)

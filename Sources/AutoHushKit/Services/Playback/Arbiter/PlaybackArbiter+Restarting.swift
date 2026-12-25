@@ -260,9 +260,7 @@ extension PlaybackArbiter {
     /// (`pressPause`; K1a-6 of 12-23).
     private func pauseAgain() async -> Bool {
         logger.info("[arbiter] \(self.player.name, privacy: .public) says it plays again during the pause, not by the user — paused again")
-        do {
-            try await pressPause { [player] in try await player.pause() }
-        } catch {
+        if let error = await pressPause({ [player] in try await player.pause() })?.refusal {
             return await muteInsteadOfPause("refused to pause again",
                                             failure: error as? MusicPlayerError ?? .playerCommandFailed(.pressFailed))
         }

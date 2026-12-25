@@ -209,13 +209,21 @@ package actor MockMusicPlayer: MusicPlayer {
         try await pause()
     }
 
+    /// It has one Play/Pause control (a menu item, the media key): a pause
+    /// reads that it plays, then, after `beforePause`, toggles it, whatever
+    /// it does by then.
+    package var pausesByToggle = false
+    package func setPausesByToggle(_ on: Bool) { pausesByToggle = on }
+
     package func pause() async throws {
         pauseCallCount += 1
         commandLog.append("pause")
+        let read = state
         if let beforePause { await beforePause() }
         if let error = failPauseWith { throw error }
         guard ignoredPresses == 0 else { ignoredPresses -= 1; return }
-        state = .paused
+        if pausesByToggle, read != .playing { return }
+        state = pausesByToggle && state != .playing ? .playing : .paused
     }
 
     package func play() async throws {

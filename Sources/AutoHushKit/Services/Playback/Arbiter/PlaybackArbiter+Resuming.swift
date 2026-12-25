@@ -173,11 +173,12 @@ extension PlaybackArbiter {
     /// sound was measured (`generation`), so there's nothing of this pause
     /// left to keep; kept for another reason, an output-gone press began
     /// during its press, and that one's answer decides (F3 of round 5,
-    /// R6-1). Commands (the user's Unmute, AntiDot mode, the player's own
+    /// R6-1), or it wasn't pressed, its pause over by its turn
+    /// (`pressKeptPause`). Commands (the user's Unmute, AntiDot mode, the player's own
     /// reports) wait behind it (`MonitoringPipeline`), and a pause kept for
     /// another reason isn't begun during one (`resumeIfStillPending`).
     private func realPauseRefused(mute generation: Int, outputGone: Bool) async -> Bool? {
-        let judged = outputGone && mute.whileQuiet
+        let judged = outputGone && mute.whileQuiet, heldPause = pause.generation
         let begunBefore = outputGoneChecksBegun
         if outputGone {
             outputGoneChecks.append(generation)
@@ -194,10 +195,10 @@ extension PlaybackArbiter {
                 realPauseMark = nil
             }
         }
-        // As the output went away, pressed once no other monitoring of the
-        // player presses it so, in a task its monitoring's stop doesn't cut
-        // short, and timed from that press (`OutputGonePresses`, R5 of the
-        // 1.4.12 fixes' review).
+        // Pressed once nothing else presses the player's pause, a look's
+        // quiet press or another monitoring's, in a task its monitoring's
+        // stop doesn't cut short, and timed from that press
+        // (`OutputGonePresses`, R5 of the 1.4.12 fixes' review).
         let pressed: OutputGonePresses.Pressed
         if outputGone {
             // Counted as such a press, from before its turn, so a read of
@@ -207,8 +208,11 @@ extension PlaybackArbiter {
             pressed = await outputGonePresses.run(player.bundleID) { [self] in await self.pressRealPauseAsOutputWent() }
             await endPressAsOutputWent(took: pressed.refusal == nil)
         } else {
-            let (at, up) = (clock(), uptime())
-            pressed = (at, up, await pauseForReal(uncovered: false))
+            let kept = await outputGonePresses.run(player.bundleID) { [self] in
+                await self.pressKeptPause(heldPause)
+            }
+            guard let kept else { return nil }
+            pressed = kept
         }
         let refusal = pressed.refusal, answered = uptime()
         if !outputGone, outputGoneChecksBegun != begunBefore { return nil } // refused or not (C2-R-1)
@@ -268,6 +272,16 @@ extension PlaybackArbiter {
                 guard mute.generation == generation, !isShutDown else { return nil }
             }
         }
+    }
+
+    /// `realPauseRefused`'s real pause of one kept for another reason, in
+    /// its turn: `nil`, not pressed, once that pause ended meanwhile (the
+    /// menu's Unmute) or the monitoring stopped, the music playing on. Not
+    /// pressed either, but taken, when the press before it paused it for
+    /// real and unmuted it, its pause still held (AntiDot mode's): it's kept.
+    private func pressKeptPause(_ heldPause: Int) async -> OutputGonePresses.Pressed? {
+        guard !isShutDown, pausedByUs, pause.generation == heldPause else { return nil }
+        return (clock(), uptime(), mutedInstead ? await pauseForReal(uncovered: false) : nil)
     }
 
     /// `realPauseRefused`'s real pause as the output went away, in its turn:

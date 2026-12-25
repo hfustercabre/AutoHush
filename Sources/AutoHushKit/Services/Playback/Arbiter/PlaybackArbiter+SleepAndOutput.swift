@@ -269,8 +269,10 @@ extension PlaybackArbiter {
                 // Kept too when an app started meanwhile (muted again, D1;
                 // R1, the user, 2026-11-17).
                 let kept = muteStillStands && mute.outlastsApps, muted = mute.generation
-                let refused = mutedInstead ? await pauseForReal(uncovered: !kept) : nil
-                if refused != nil, kept, mutedInstead, mute.generation == muted {
+                var refused: MusicPlayerError?
+                if mutedInstead, case .failure(let refusal) = await pauseMutedForReal(uncovered: !kept) { refused = refusal }
+                // Read again: a kept pause's press before it, refused too, kept the mute meanwhile.
+                if refused != nil, muteStillStands, mute.outlastsApps, mute.generation == muted {
                     logger.info("[arbiter] the Mac sleeps: \(self.player.name, privacy: .public) refused its pause, it stays muted")
                 } else if let refused {
                     pause.end()

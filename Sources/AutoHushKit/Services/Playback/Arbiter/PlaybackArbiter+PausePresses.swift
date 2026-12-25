@@ -10,21 +10,43 @@ extension PlaybackArbiter {
     /// playing until the press takes (the apps stopped, Auto-Pause off, the
     /// menu's Unmute): then the press stopped music nobody would play again,
     /// and it's played again (`undoLatePress`; K1a-2, K1a-6 of 12-23).
-    func pressPause(_ press: @escaping @Sendable () async throws -> Void) async throws {
-        let pressedFor = pause.generation, pressedAt = clock()
+    /// Pressed in the player's turn (`OutputGonePresses`): the Mac going to
+    /// sleep, the output going away, AntiDot mode or the pause kept may
+    /// press it too, and two toggles, both reading it playing, would leave
+    /// it playing. When it was pressed, and why it was refused; `nil` when
+    /// it wasn't pressed, no longer due in its turn (`pressIfDue`).
+    func pressPause(_ press: @escaping @Sendable () async throws -> Void) async -> HeldPausePress? {
+        let pressedFor = pause.generation
         let id = UUID()
-        let pressing = Task { try await press() }
+        let pressing = Task {
+            await outputGonePresses.run(player.bundleID) { [self] in await self.pressIfDue(press, for: pressedFor) }
+        }
         // Noted from before it's pressed, so a resume meanwhile isn't over before it.
         pausePresses[id] = Task {
-            let pressed = await pressing.result
+            let pressed = await pressing.value
             // No wait from here to the look's start: one or the other is
             // always there for who waits for them (`waitForResume`).
             pausePresses[id] = nil
-            guard case .success = pressed else { return }
+            guard let pressed, pressed.refusal == nil else { return }
             // Took late: the player may have ignored it, and the user paused it (`latePressWindow`).
-            if clock().timeIntervalSince(pressedAt) <= Self.latePressWindow { lookAtLatePress(for: pressedFor, pressedAt: pressedAt) }
+            if clock().timeIntervalSince(pressed.at) <= Self.latePressWindow { lookAtLatePress(for: pressedFor, pressedAt: pressed.at) }
         }
-        try await pressing.value
+        return await pressing.value
+    }
+
+    /// A press of a pause held already (`pressPause`): when it was pressed,
+    /// in its turn, and why it was refused, `nil` when it went through.
+    typealias HeldPausePress = (at: Date, refusal: (any Error)?)
+
+    /// `pressPause`'s press, in its turn: only while the pause it's for is
+    /// still held, and nothing else has it paused for real (the Mac asleep,
+    /// a disconnect's check under way), whose press, before this one, the
+    /// player may not show yet.
+    private func pressIfDue(_ press: @Sendable () async throws -> Void, for pressedFor: Int) async -> HeldPausePress? {
+        guard !isShutDown, !isAsleep, pausedByUs, pause.generation == pressedFor, !outputGoneCheckUnderWay else { return nil }
+        let at = clock()
+        do { try await press() } catch { return (at, error) }
+        return (at, nil)
     }
 
     /// A press for the pause `pressedFor` went through. That pause over

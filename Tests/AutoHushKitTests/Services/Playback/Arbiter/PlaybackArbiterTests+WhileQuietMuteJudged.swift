@@ -215,9 +215,8 @@ extension PlaybackArbiterTests {
         #expect(await player.playCallCount == 0)
     }
 
-    @Test("its pause kept for another reason (Resume playback off), that press still under way as the output goes away: the mute is left to the check's verdict, heard, it stays muted, its pause kept, whether the press returns during the check or after it (F3 of round 5, R6-1)",
-          arguments: [false, true])
-    func quietMuteKeptPressLeavesMuteToDisconnectCheck(pressOutlastsCheck: Bool) async {
+    @Test("its pause kept for another reason (Resume playback off), that press still under way as the output goes away: the disconnect's waits for it, and the mute is left to the check's verdict, heard, it stays muted, its pause kept (F3 of round 5, R6-1)")
+    func quietMuteKeptPressLeavesMuteToDisconnectCheck() async {
         let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
         let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), holds = Locked<[PauseHold]>([])
         let arbiter = await mutedWhileQuietForDisconnect(player, clock: clock, hearing: hearing, mute: mute, published: published,
@@ -244,23 +243,21 @@ extension PlaybackArbiterTests {
             await arbiter.handleOutputDisconnected()
             done.value = true
         }
+        await TestWait.until { await arbiter.outputGonePresses.asked == 2 } // its press waits its turn
+        await press.open() // the kept pause's press took
+        await arbiter.waitUntilIdle() // its keepPaused, over
+        #expect(mute.unmuteCount == 0)
         await TestWait.until { done.value || scheduler.scheduledDelays.last == 2 }
-        if !pressOutlastsCheck {
-            await press.open() // the kept pause's press took
-            await arbiter.waitUntilIdle() // its keepPaused, over
-            #expect(mute.unmuteCount == 0)
-        }
         hearing.now = .heard // on the next output
         clock.advance(by: 2)
-        guard await finishCheck(disconnect, done: done, scheduler: scheduler) else { await press.open(); return }
-        if pressOutlastsCheck { await press.open() } // took, after the verdict
+        guard await finishCheck(disconnect, done: done, scheduler: scheduler) else { return }
         await arbiter.waitUntilIdle()
         #expect(mute.unmuteCount == 0)
         #expect(await arbiter.mute.outlastsApps)
         #expect(await player.playCallCount == 0)
     }
 
-    @Test("its pause kept for another reason (Resume playback off), that press refused while the check as the output goes away runs: still left to the check's verdict, not kept on its own (C2-R-1)")
+    @Test("its pause kept for another reason (Resume playback off), that press refused with the check as the output goes away begun, its press waiting: still left to the check's verdict, not kept on its own (C2-R-1)")
     func quietMuteKeptPressRefusedLeavesMuteToDisconnectCheck() async {
         let player = MockMusicPlayer(state: .paused), clock = ManualClock(), mute = FakePlayerMute(), published = LastPublished()
         let scheduler = ManualDebounceScheduler(), hearing = Hearing(.heard), holds = Locked<[PauseHold]>([])
@@ -288,11 +285,13 @@ extension PlaybackArbiterTests {
             await arbiter.handleOutputDisconnected()
             done.value = true
         }
-        await TestWait.until { done.value || scheduler.scheduledDelays.last == 2 }
+        await TestWait.until { await arbiter.outputGonePresses.asked == 2 } // its press waits its turn
         await player.setFailPause(StubError.failed) // the kept pause's press, refused
+        await player.setBeforePause { await player.setFailPause(nil) } // the disconnect's, taken
         await press.open()
         await arbiter.waitUntilIdle()
         #expect(await !arbiter.mute.outlastsApps) // not kept on its own
+        await TestWait.until { done.value || scheduler.scheduledDelays.last == 2 }
         #expect(mute.unmuteCount == 0)
         hearing.now = .silent // nothing on the next output: its pause took
         clock.advance(by: 2)

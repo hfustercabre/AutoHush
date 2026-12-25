@@ -281,10 +281,11 @@ actor PlaybackArbiter: PlaybackArbiting {
     /// mode. Read live, so a mute whose tap was being made as it turned on
     /// is lifted too (`muteInsteadOfPause`).
     let tapsAllowed: @Sendable () -> Bool
-    /// Its player's real pause pressed as the output went away waits for
-    /// another monitoring's press of it under way (`OutputGonePresses`: the
-    /// session's, which every monitoring shares; R5 of the 1.4.12 fixes'
-    /// review). Nonisolated, so tests see which one it has.
+    /// Its player's pause, pressed as the output went away or for a pause
+    /// held already, waits for another press of it under way, this
+    /// monitoring's or another's (`OutputGonePresses`: the session's, which
+    /// every monitoring shares; R5 of the 1.4.12 fixes' review).
+    /// Nonisolated, so tests see which one it has.
     nonisolated let outputGonePresses: OutputGonePresses
     /// Whether the output that went away is the one in use again
     /// (`OutputDisconnectWatching.isGoneOutputBack`): nothing is paused on
