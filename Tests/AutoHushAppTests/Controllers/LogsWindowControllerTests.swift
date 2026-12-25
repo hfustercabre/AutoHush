@@ -289,8 +289,8 @@ final class LogsWindowControllerTests {
         var scroll = try #require(logsEntries(window))
         await TestWait.until { scrolled(scroll).end > 0 && abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
         // Up to the top with the scroll wheel, as the user would: through
-        // SwiftUI, which a move of the clip view alone doesn't tell; again
-        // while it isn't there (a busy runner).
+        // SwiftUI, which a move of the clip view alone doesn't tell on
+        // macOS 14; again while it isn't there (a busy runner).
         let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
                                          wheel1: 100_000, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
         await TestWait.until {
@@ -307,6 +307,84 @@ final class LogsWindowControllerTests {
         scroll = try #require(logsEntries(window))
         await TestWait.until { abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
         #expect(abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1)
+    }
+
+    /// macOS 14 isn't told of a move AppKit makes, and scrolls by a call,
+    /// not by a position set again.
+    @available(macOS 15, *)
+    @Test("the entries moved up by nobody just after a new one showed: the same scroll to the end, asked again with nothing else changing, takes them back (CI's macOS 15, 2026-12-25)")
+    func scrollAskedAgainScrolls() async throws {
+        let log = LogsModelTests.FakeLog()
+        let start = Date().addingTimeInterval(60)
+        // All as tall: none measured late changes their height.
+        let lines = (0...100).map { LogEntry(date: start.addingTimeInterval(Double($0)), level: .notice, category: "PlayerSession", message: "Line \($0)") }
+        log.entries = Array(lines.dropLast())
+        // Its looks, once `held`, wait while the end shows, and are slow
+        // until then: a scroll that lands late on a busy Mac finds some left.
+        final class Looks { var held = false; weak var follower: NewestFollower? }
+        let looks = Looks()
+        let follower = NewestFollower {
+            try? await Task.sleep(for: looks.held ? .seconds(1) : .milliseconds(20))
+            while looks.held, looks.follower?.wantsEnd == false, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
+        }
+        looks.follower = follower
+        let logs = LogsWindowController(model: LogsModel(source: log, launch: .distantPast, follower: follower), frameName: frameName)
+        defer { logs.close() }
+        logs.show()
+        await TestWait.until { logs.model.shown.count == 100 }
+        let window = try #require(logs.window)
+        let scroll = try #require(logsEntries(window))
+        func atEnd() -> Bool { scrolled(scroll).end > 0 && abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
+        await TestWait.until { atEnd() && follower.looks == nil }
+        looks.held = true
+        log.log(lines[100])
+        await TestWait.until { logs.model.shown.count == 101 && follower.looks != nil && !follower.wantsEnd && atEnd() }
+        // No event says it, as when SwiftUI moves them itself.
+        let visible = scroll.contentView.documentVisibleRect
+        let up = (scroll.documentView?.isFlipped ?? true) ? -300.0 : 300.0
+        scroll.contentView.scroll(to: NSPoint(x: visible.minX, y: visible.minY + up))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        #expect(!atEnd())
+        await TestWait.until { atEnd() }
+        #expect(atEnd())
+    }
+
+    @Test("the user's scroll, by the wheel, the scroller or the keys, lets go of the end the entries are taken to; another window's doesn't", arguments: ["wheel", "scroller", "key", "other"])
+    func userScrollLetsGo(_ kind: String) async throws {
+        let log = LogsModelTests.FakeLog()
+        log.entries = wrappingLines(100, from: Date().addingTimeInterval(60))
+        // Its looks never end by themselves.
+        let follower = NewestFollower { try? await Task.sleep(for: .seconds(600)) }
+        let logs = LogsWindowController(model: LogsModel(source: log, launch: .distantPast, follower: follower), frameName: frameName)
+        defer { logs.close() }
+        logs.show()
+        await TestWait.until { logs.model.shown.count == 100 }
+        let window = try #require(logs.window)
+        let scroll = try #require(logsEntries(window))
+        await TestWait.until { scrolled(scroll).end > 0 && scrolled(scroll).fromTop > 0 && follower.looks != nil }
+        switch kind {
+        case "wheel":
+            let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                                             wheel1: 200, wheel2: 0, wheel3: 0).flatMap(NSEvent.init(cgEvent:)))
+            await TestWait.until {
+                if follower.looks == nil { return true }
+                scroll.scrollWheel(with: wheel)
+                return false
+            }
+        case "scroller":
+            NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
+            #expect(follower.looks == nil)
+        case "key":
+            #expect(logs.scrollEntries(keyCode: 119, flags: [], windowNumber: window.windowNumber)) // End: where they go anyway
+            #expect(follower.looks != nil)
+            #expect(logs.scrollEntries(keyCode: 116, flags: [], windowNumber: window.windowNumber)) // Page Up
+            #expect(follower.looks == nil && !follower.wantsEnd)
+        default:
+            NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: NSScrollView(frame: .zero))
+            #expect(follower.looks != nil)
+        }
+        logs.close()
+        #expect(follower.looks == nil)
     }
 
     /// `count` lines a second apart from `start`, of many lengths: the

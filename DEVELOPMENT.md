@@ -159,7 +159,8 @@ Sources/
                          MenuSection; MenuPlayerList: the menu's players; StatusMenuCommand, MenuSidePart),
                          WebApps/ (AddWebAppModel, LearningNote, LearningPause, LearningPauseMode),
                          Permissions/ (PermissionsState, PermissionAccess, PermissionRequest), Logs/
-                         (LogsModel: the logs window's entries, time range, levels and search; LogSource),
+                         (LogsModel: the logs window's entries, time range, levels and search; LogSource;
+                         NewestFollower: when the entries scroll to the newest, and again),
                          Diagnostics/ (DiagnosticsFacts, DiagnosticsSnapshot)
     Services/            what does the work, by area: App/ (WindowWatch, what the open windows show,
                          followed once a second; OtherInstances, quits the copies opened before it;

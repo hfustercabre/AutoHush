@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- On a busy Mac, the Logs window no longer sometimes opens above its newest
+  entry: it scrolls again until that entry shows, or until you scroll.
+
 ## [1.4.22] — 2026-12-25
 
 ### Fixed

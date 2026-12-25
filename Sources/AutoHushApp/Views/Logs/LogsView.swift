@@ -139,7 +139,8 @@ struct LogsView: View {
                 if #available(macOS 15, *) { EmptyView() } else { MoreBelowReader.contentFrame }
             }
         }
-        .modifier(FollowsNewest(newest: FollowsNewest.Newest(shown, opening: model.openings), follows: model.followsNewEntries))
+        .modifier(FollowsNewest(newest: FollowsNewest.Newest(shown, opening: model.openings), follows: model.followsNewEntries,
+                                follower: model.follower))
         // One stop for the keys: ↑ and ↓ scroll them, then go on at their ends.
         .overlay { EntriesRing() }
         .modifier(Highlightable(lightsItself: true, scroll: scrollEntries))
@@ -179,55 +180,17 @@ struct LogsView: View {
             }
         }
 
-        /// How tall the entries are and which part of them shows: whether a
-        /// change of height left the end behind, and whether the user moved.
-        struct Extent: Equatable {
-            let height: CGFloat
-            let visibleStart: CGFloat
-            let visibleEnd: CGFloat
-
-            var showsEnd: Bool { visibleEnd >= height - 1 }
-
-            /// The view rose more than the entries shrank: the user's move
-            /// (a scroll, Home, Page Up), not SwiftUI keeping the rows in view.
-            func movedUp(from old: Extent) -> Bool {
-                old.visibleStart - visibleStart > max(0, old.height - height) + 1
-            }
-
-            /// From `old` to `self`: whether to scroll to the end again, and
-            /// whether the end is still wanted. It's wanted once asked for,
-            /// or once it showed and the entries grew past it, until it shows
-            /// or the view moves up (the user's scroll, Home or Page Up:
-            /// never pulled back); a rise no more than the entries shrank is
-            /// SwiftUI keeping the rows in view, not a move. Then each change
-            /// of height that leaves the end out of view scrolls again, also
-            /// one that comes as an earlier scroll lands (F1, F2 and R2-1 of
-            /// app-views-1's diff review, C-1 of 1.4.18's review, 2026-12-11). Leaving
-            /// the end at the same height is the user's, however slowly (a
-            /// trackpad's steps under a point: R2-2), unless the view itself
-            /// changed size (the window made shorter: the end still wanted,
-            /// as before R2-2; F2 of R2-2's review). A scroll that lands short
-            /// of the end still wanted, aimed at it before the entries grew,
-            /// scrolls again: no change of height may come after to do it (CI's
-            /// macOS 15 stayed there, 2026-12-13).
-            func follow(from old: Extent, wanted: Bool) -> (scroll: Bool, wanted: Bool) {
-                if movedUp(from: old) || showsEnd { return (false, false) }
-                let resized = abs((visibleEnd - visibleStart) - (old.visibleEnd - old.visibleStart)) > 0.5
-                let wanted = wanted || (old.showsEnd && (height != old.height || resized))
-                let landedShort = visibleStart - old.visibleStart > 0.5
-                return (wanted && (height != old.height || landedShort), wanted)
-            }
-        }
-
         let newest: Newest
         let follows: Bool
+        /// When to scroll to the end, and again.
+        let follower: NewestFollower
 
         func body(content: Content) -> some View {
             if #available(macOS 15, *) {
-                content.modifier(FollowsNewestByPosition(newest: newest, follows: follows))
+                content.modifier(FollowsNewestByPosition(newest: newest, follows: follows, follower: follower))
             } else {
                 ScrollViewReader { proxy in
-                    content.modifier(FollowsNewestByFrames(newest: newest, follows: follows, proxy: proxy))
+                    content.modifier(FollowsNewestByFrames(newest: newest, follows: follows, follower: follower, proxy: proxy))
                 }
             }
         }
@@ -241,15 +204,12 @@ struct LogsView: View {
     private struct FollowsNewestByFrames: ViewModifier {
         let newest: FollowsNewest.Newest
         let follows: Bool
+        let follower: NewestFollower
         let proxy: ScrollViewProxy
         /// How tall the scroll view is.
         @State private var viewport: CGFloat = 0
         /// Where the entries are in it (`MoreBelowReader.ContentFrame`).
         @State private var contentFrame: CGRect?
-        /// What showed last (`Extent.follow`).
-        @State private var extent: FollowsNewest.Extent?
-        /// The end asked for and not reached yet (`Extent.follow`).
-        @State private var endWanted = true
 
         func body(content: Content) -> some View {
             content
@@ -259,60 +219,45 @@ struct LogsView: View {
                 .onPreferenceChange(MoreBelowReader.ContentFrame.self) { frame in
                     MainActor.assumeIsolated { contentFrame = frame; measured() }
                 }
-                .onChange(of: newest) { if follows { toEnd() } }
-                .onChange(of: follows) { _, follows in if follows { toEnd() } }
+                .onChange(of: newest) { if follows { follower.ask(toEnd) } }
+                .onChange(of: follows) { _, follows in if follows { follower.ask(toEnd) } else { follower.letGo() } }
         }
 
-        /// What shows now, from the last: back to the end when it should be.
+        /// What shows now: back to the end when it should be.
         private func measured() {
             guard let frame = contentFrame, viewport > 0 else { return }
-            let new = FollowsNewest.Extent(height: frame.height, visibleStart: -frame.minY, visibleEnd: viewport - frame.minY)
-            guard let old = extent, old != new else { extent = new; return }
-            extent = new
-            let step = new.follow(from: old, wanted: endWanted)
-            endWanted = step.wanted
-            if follows && step.scroll { proxy.scrollTo(LogsView.bottom, anchor: .bottom) }
+            follower.measured(NewestFollower.Extent(height: frame.height, visibleStart: -frame.minY, visibleEnd: viewport - frame.minY),
+                              follows: follows, scroll: toEnd)
         }
 
-        private func toEnd() {
-            endWanted = true
-            proxy.scrollTo(LogsView.bottom, anchor: .bottom)
-        }
+        private func toEnd() { proxy.scrollTo(LogsView.bottom, anchor: .bottom) }
     }
 
     @available(macOS 15, *)
     private struct FollowsNewestByPosition: ViewModifier {
         let newest: FollowsNewest.Newest
         let follows: Bool
+        let follower: NewestFollower
         /// Where the entries are scrolled to: the newest, at first.
         @State private var position = ScrollPosition(edge: .bottom)
-        /// The end asked for and not reached yet (`Extent.follow`).
-        @State private var endWanted = true
 
         func body(content: Content) -> some View {
             content
                 .scrollPosition($position)
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
                 .defaultScrollAnchor(.top, for: .alignment)
-                .onChange(of: newest) { if follows { toEnd() } }
-                .onChange(of: follows) { _, follows in if follows { toEnd() } }
+                .onChange(of: newest) { if follows { follower.ask(toEnd) } }
+                .onChange(of: follows) { _, follows in if follows { follower.ask(toEnd) } else { follower.letGo() } }
                 // Back to the end while following when the entries grow after
                 // the scroll to it: on macOS 15 the lines load once the
                 // window shows and the rows are measured as they come into
-                // view (app-views-1 failed in CI's macOS 15 until this,
-                // 2026-12-11, and until a scroll landing short scrolled
-                // again, 2026-12-13).
-                .onScrollGeometryChange(for: FollowsNewest.Extent.self) { FollowsNewest.Extent($0) } action: { old, new in
-                    let step = new.follow(from: old, wanted: endWanted)
-                    endWanted = step.wanted
-                    if follows && step.scroll { position.scrollTo(edge: .bottom) }
+                // view (app-views-1, 2026-12-11).
+                .onScrollGeometryChange(for: NewestFollower.Extent.self) { NewestFollower.Extent($0) } action: { old, new in
+                    follower.measured(new, from: old, follows: follows, scroll: toEnd)
                 }
         }
 
-        private func toEnd() {
-            endWanted = true
-            position.scrollTo(edge: .bottom)
-        }
+        private func toEnd() { position.scrollTo(edge: .bottom) }
     }
 
     private var emptyNote: String {
@@ -380,7 +325,7 @@ extension LogsModel.Levels {
 }
 
 @available(macOS 15, *)
-private extension LogsView.FollowsNewest.Extent {
+private extension NewestFollower.Extent {
     /// What the entries' scroll view tells: their height and the part shown.
     init(_ geometry: ScrollGeometry) {
         self.init(height: geometry.contentSize.height,

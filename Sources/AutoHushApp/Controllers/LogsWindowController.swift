@@ -39,7 +39,7 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         self.model = model
         let entriesWindow = EntriesWindow()
         let hosting = NSHostingController(rootView: LogsView(model: model) { step in
-            entriesWindow.window.map { Self.scrollEntries(in: $0, step > 0 ? .down : .up) } ?? false
+            entriesWindow.window.map { Self.scrollEntries(in: $0, step > 0 ? .down : .up, follower: model.follower) } ?? false
         }.environment(keys.highlight))
         hosting.sizingOptions = []
         // As AutoHush's other windows: the title bar part of the window, its title in bold.
@@ -66,6 +66,12 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
                 }
             }
         }
+        // The wheel, the trackpad and the scroller: the user's scroll, as
+        // the keys'. As it starts (it moves a frame later), and as it goes:
+        // an old mouse's has no start.
+        for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(userScrolled), name: name, object: nil)
+        }
         // The focus let go, and Zoom follows the keys' highlight (A3).
         if let window {
             keysAttachment = WindowKeysAttachment(keys, to: window) { [weak self] key in
@@ -91,6 +97,13 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         keysAttachment?.watch()
         placeOnce()
         window?.showInFront()
+    }
+
+    /// The user scrolled something: in this window, the entries, no longer
+    /// taken to the newest while they open (`NewestFollower`).
+    @objc private func userScrolled(_ notification: Notification) {
+        guard let window, (notification.object as? NSView)?.window === window else { return }
+        model.follower.letGo()
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -126,13 +139,15 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         guard let window, windowNumber == window.windowNumber, window.attachedSheet == nil,
               (window.firstResponder as? NSTextView)?.hasMarkedText() != true,
               let key = HighlightKey(keyCode: keyCode, modifiers: flags), key.jump != nil else { return false }
-        return Self.scrollEntries(in: window, key)
+        return Self.scrollEntries(in: window, key, follower: model.follower)
     }
 
-    /// The entries scrolled for `key` (`ScrollKeys`); `false` at that end.
-    private static func scrollEntries(in window: NSWindow, _ key: HighlightKey) -> Bool {
-        guard let scrollView = window.contentView.flatMap(entries(in:)) else { return false }
-        return ScrollKeys.scroll(scrollView, key)
+    /// The entries scrolled for `key` (`ScrollKeys`), the user's scroll
+    /// (End goes where they're taken anyway); `false` at that end.
+    private static func scrollEntries(in window: NSWindow, _ key: HighlightKey, follower: NewestFollower) -> Bool {
+        guard let scrollView = window.contentView.flatMap(entries(in:)), ScrollKeys.scroll(scrollView, key) else { return false }
+        if key != .end { follower.letGo() }
+        return true
     }
 
     /// The entries' scroll view: the window's tallest.

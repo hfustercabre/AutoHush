@@ -42,6 +42,8 @@ final class LogsModel {
     /// How many times the window opened: each opening shows the newest
     /// entry while following (`LogsView.FollowsNewest`).
     private(set) var openings = 0
+    /// Keeps the entries at the newest one while following.
+    @ObservationIgnored let follower: NewestFollower
 
     /// When this copy of AutoHush opened.
     @ObservationIgnored let launch: Date
@@ -53,10 +55,12 @@ final class LogsModel {
     /// Lines heard while the log is read: kept, unless the read has them.
     @ObservationIgnored private var heardMeanwhile: [LogEntry] = []
 
-    init(source: any LogSource? = LogFile.shared, launch: Date = LogsModel.launchDate, now: @escaping () -> Date = { Date() }) {
+    init(source: any LogSource? = LogFile.shared, launch: Date = LogsModel.launchDate, now: @escaping () -> Date = { Date() },
+         follower: NewestFollower = NewestFollower()) {
         self.source = source
         self.launch = launch
         self.now = now
+        self.follower = follower
     }
 
     /// When this copy opened.
@@ -86,6 +90,7 @@ final class LogsModel {
     func close() {
         if let observation { source?.stopObserving(observation) }
         observation = nil
+        follower.letGo()
     }
 
     /// Reads the lines since `since` off the main thread, then shows them
