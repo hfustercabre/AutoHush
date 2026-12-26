@@ -14,7 +14,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 - A player that AutoHush mutes because its pause didn’t work no longer
   sometimes plays on: its **Play/Pause** could be pressed twice as the Mac
   went to sleep, as the output went away, as **AntiDot mode** was turned on,
-  or as its pause was kept.
+  or as the other apps stopped with **Resume playback** off (or after a call,
+  with **Stay paused after calls** on).
 
 ## [1.4.22] — 2026-12-25
 

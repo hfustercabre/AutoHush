@@ -1,20 +1,22 @@
 import Foundation
 
-/// A player pressed as the output went away, by one monitoring at a time:
-/// all of a session's share one (`PlayerSession.pipelines`). Every such
-/// press takes its turn: a muted pause's real pause (`realPauseRefused`),
-/// the pause at once of music playing then or of a resume's
-/// (`pauseAtOnceAsOutputWent`), a muted pause tried once more uncovered
-/// (`pauseAsOutputWent`; I1 of the race fixes' review). So do the presses
-/// of a pause held already, which could cross one of those, or each other:
-/// a muted pause's real pause as AntiDot mode is turned on (C-2 of 1.4.13's
+/// A player's presses as the output goes away, and those of a pause held
+/// already, made one at a time: all of a session's monitorings share one
+/// (`PlayerSession.pipelines`). As the output goes away: a muted pause's
+/// real pause (`realPauseRefused`), the pause at once of music playing then
+/// or of a resume's (`pauseAtOnceAsOutputWent`), a muted pause tried once
+/// more uncovered (`pauseAsOutputWent`; I1 of the race fixes' review). Of a
+/// pause held already, which could cross one of those, or each other: a
+/// muted pause's real pause as AntiDot mode is turned on (C-2 of 1.4.13's
 /// review), as the Mac goes to sleep (`pauseMutedForReal`) or as the pause
 /// is kept (`realPauseRefused`), and the one pressed again while muted, or
-/// as the player plays again by itself (`pressPause`); not an app's own
-/// pause (`startPause`), which fades out first. The wait's cost: a player
-/// that ignores a press keeps its turn while that press is checked (6 s, 10
-/// for a toggle), so, its mute lifted meanwhile, music playing as the output
-/// goes away is paused only after that.
+/// as the player plays again by itself (`pressPause`). Two take no turn: an
+/// app's own pause (`startPause`), which fades out first, and a pause taken
+/// back that a mute of the player's own held (`takeOverMute`), which those
+/// of a pause held already never press. The wait's cost: a player that
+/// ignores a press keeps its turn while that press is checked (6 s, 10 for a
+/// toggle, for each way tried), so, its mute lifted meanwhile, music playing
+/// as the output goes away is paused only after that.
 ///
 /// An output-gone pause taken back during its press is pressed again by the
 /// monitoring that took it over (`handleOutputGoneTakenBack`) while the one

@@ -10,9 +10,10 @@ enum ScrollKeys {
     /// How far ↑ or ↓ goes.
     static let line: CGFloat = 40
 
-    /// Scrolls `scrollView` for `key`; `false` for a key it doesn't take,
-    /// or ↑ or ↓ already at that end, so the key can go on.
-    @discardableResult static func scroll(_ scrollView: NSScrollView, _ key: HighlightKey) -> Bool {
+    /// Scrolls `scrollView` for `key`, `willScroll` called just before;
+    /// `false` for a key it doesn't take, or ↑ or ↓ already at that end, so
+    /// the key can go on.
+    @discardableResult static func scroll(_ scrollView: NSScrollView, _ key: HighlightKey, willScroll: () -> Void = {}) -> Bool {
         guard let document = scrollView.documentView else { return false }
         let clip = scrollView.contentView
         let visible = clip.documentVisibleRect
@@ -35,6 +36,7 @@ enum ScrollKeys {
         default: return false
         }
         let clamped = min(max(target, 0), range)
+        willScroll()
         clip.scroll(to: NSPoint(x: visible.minX, y: document.isFlipped ? clamped : range - clamped))
         scrollView.reflectScrolledClipView(clip)
         return true

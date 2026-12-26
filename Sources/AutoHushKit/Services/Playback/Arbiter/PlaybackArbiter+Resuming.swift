@@ -174,9 +174,10 @@ extension PlaybackArbiter {
     /// left to keep; kept for another reason, an output-gone press began
     /// during its press, and that one's answer decides (F3 of round 5,
     /// R6-1), or it wasn't pressed, its pause over by its turn
-    /// (`pressKeptPause`). Commands (the user's Unmute, AntiDot mode, the player's own
-    /// reports) wait behind it (`MonitoringPipeline`), and a pause kept for
-    /// another reason isn't begun during one (`resumeIfStillPending`).
+    /// (`pressKeptPause`). Commands (the user's Unmute, AntiDot mode, the
+    /// player's own reports) wait behind it (`MonitoringPipeline`), and a
+    /// pause kept for another reason isn't begun during one
+    /// (`resumeIfStillPending`).
     private func realPauseRefused(mute generation: Int, outputGone: Bool) async -> Bool? {
         let judged = outputGone && mute.whileQuiet, heldPause = pause.generation
         let begunBefore = outputGoneChecksBegun

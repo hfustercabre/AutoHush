@@ -100,7 +100,7 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     }
 
     /// The user scrolled something: in this window, the entries, no longer
-    /// taken to the newest while they open (`NewestFollower`).
+    /// taken to the newest (`NewestFollower`).
     @objc private func userScrolled(_ notification: Notification) {
         guard let window, (notification.object as? NSView)?.window === window else { return }
         model.follower.letGo()
@@ -143,11 +143,13 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     }
 
     /// The entries scrolled for `key` (`ScrollKeys`), the user's scroll
-    /// (End goes where they're taken anyway); `false` at that end.
+    /// (End goes where they're taken anyway); `false` at that end. Let go
+    /// of just before they move, as the wheel's are, or rows measured as
+    /// they come into view would take them back to the newest (L-1 of
+    /// 1.4.23's review).
     private static func scrollEntries(in window: NSWindow, _ key: HighlightKey, follower: NewestFollower) -> Bool {
-        guard let scrollView = window.contentView.flatMap(entries(in:)), ScrollKeys.scroll(scrollView, key) else { return false }
-        if key != .end { follower.letGo() }
-        return true
+        guard let scrollView = window.contentView.flatMap(entries(in:)) else { return false }
+        return ScrollKeys.scroll(scrollView, key) { if key != .end { follower.letGo() } }
     }
 
     /// The entries' scroll view: the window's tallest.

@@ -26,21 +26,21 @@ final class NewestFollower {
 
         /// From `old` to `self`: whether to scroll to the end again, and
         /// whether the end is still wanted. It's wanted once asked for, or
-        /// once it showed and the entries grew past it, until it shows.
+        /// once it showed and the entries grew past it, until it shows:
+        /// until then, each change of height that leaves it out of view
+        /// scrolls again, also one that comes as an earlier scroll lands
+        /// (F1, F2 and R2-1 of app-views-1's diff review, 2026-12-11).
         /// While it's wanted, a rise isn't taken for the user's: SwiftUI
         /// moves the view up by itself as it opens (20 points on 27, each
         /// busy run, 2026-12-25), and the user's scroll says so
         /// (`letGo()`). Once the looks are over, a rise is the user's
         /// (VoiceOver's too, which nothing announces), never pulled back.
-        /// Then each change of height that leaves
-        /// the end out of view scrolls again, also one that comes as an
-        /// earlier scroll lands (F1, F2 and R2-1 of app-views-1's diff
-        /// review, 2026-12-11). Leaving the end at the same height is the
-        /// user's, however slowly (a trackpad's steps under a point: R2-2),
-        /// unless the view itself changed size (the window made shorter:
-        /// the end still wanted, as before R2-2; F2 of R2-2's review). A
-        /// scroll that lands short of the end still wanted, aimed at it
-        /// before the entries grew, scrolls again (2026-12-13).
+        /// Leaving the end at the same height is the user's, however slowly
+        /// (a trackpad's steps under a point: R2-2), unless the view itself
+        /// changed size (the window made shorter: the end still wanted, as
+        /// before R2-2; F2 of R2-2's review). A scroll that lands short of
+        /// the end still wanted, aimed at it before the entries grew,
+        /// scrolls again (2026-12-13).
         func follow(from old: Extent, wanted: Bool) -> (scroll: Bool, wanted: Bool) {
             if showsEnd || (!wanted && movedUp(from: old)) { return (false, false) }
             let resized = abs((visibleEnd - visibleStart) - (old.visibleEnd - old.visibleStart)) > 0.5

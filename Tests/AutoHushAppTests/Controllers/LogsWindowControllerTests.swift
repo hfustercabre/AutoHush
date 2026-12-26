@@ -377,7 +377,21 @@ final class LogsWindowControllerTests {
         case "key":
             #expect(logs.scrollEntries(keyCode: 119, flags: [], windowNumber: window.windowNumber)) // End: where they go anyway
             #expect(follower.looks != nil)
+            // Let go of before the entries move: SwiftUI may tell the move
+            // within it, and the rows measured then would take them back
+            // (L-1 of 1.4.23's review).
+            let clip = scroll.contentView
+            clip.postsBoundsChangedNotifications = true
+            var moves = 0
+            let moved = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: nil) { _ in
+                MainActor.assumeIsolated {
+                    moves += 1
+                    #expect(follower.looks == nil && !follower.wantsEnd, "still taken to the newest as the key moves them")
+                }
+            }
+            defer { NotificationCenter.default.removeObserver(moved) }
             #expect(logs.scrollEntries(keyCode: 116, flags: [], windowNumber: window.windowNumber)) // Page Up
+            #expect(moves > 0)
             #expect(follower.looks == nil && !follower.wantsEnd)
         default:
             NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: NSScrollView(frame: .zero))
@@ -385,6 +399,31 @@ final class LogsWindowControllerTests {
         }
         logs.close()
         #expect(follower.looks == nil)
+    }
+
+    @Test("↓ on entries already at their end scrolls nothing and goes on to the next control: they're still taken to the newest (1.4.23's review)")
+    func arrowAtTheEndLetsNothingGo() async throws {
+        let log = LogsModelTests.FakeLog() // one line: both ends show
+        log.entries = [LogEntry(date: Date().addingTimeInterval(60), level: .notice, category: "PlayerSession", message: "Line")]
+        // Its looks never end by themselves.
+        let follower = NewestFollower { try? await Task.sleep(for: .seconds(600)) }
+        let logs = LogsWindowController(model: LogsModel(source: log, launch: .distantPast, follower: follower), frameName: frameName)
+        defer { logs.close() }
+        logs.fullKeyboardAccess = { false }
+        logs.keys.highlight.followsPointer = false
+        logs.show()
+        let window = try #require(logs.window)
+        let highlight = logs.keys.highlight
+        await TestWait.until {
+            highlight.rows.joined().count == 6 && !highlight.controls.values.contains { $0.frame == .zero } && follower.looks != nil
+        }
+        window.makeFirstResponder(nil)
+        let order = Array(highlight.rows.joined())
+        for _ in 0..<3 { #expect(logs.handleKey(48, flags: [], windowNumber: window.windowNumber)) } // Tab, to the entries
+        try #require(highlight.highlighted == order[2])
+        #expect(logs.handleKey(125, flags: [], windowNumber: window.windowNumber)) // ↓
+        #expect(highlight.highlighted == order[3])
+        #expect(follower.looks != nil)
     }
 
     /// `count` lines a second apart from `start`, of many lengths: the
