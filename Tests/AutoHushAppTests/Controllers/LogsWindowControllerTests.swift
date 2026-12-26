@@ -374,8 +374,26 @@ final class LogsWindowControllerTests {
                 return false
             }
         case "scroller":
-            NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: scroll)
-            #expect(follower.looks == nil)
+            let post = { (name: Notification.Name) in NotificationCenter.default.post(name: name, object: scroll) }
+            // Its knob held at the end: not taken there under the hand.
+            ScrollKeys.scroll(scroll, .end)
+            post(NSScrollView.willStartLiveScrollNotification)
+            post(NSScrollView.didLiveScrollNotification)
+            #expect(follower.looks == nil && ScrollKeys.isAtEnd(scroll))
+            // Let go of above the end, it stays there.
+            ScrollKeys.scroll(scroll, .pageUp)
+            post(NSScrollView.didLiveScrollNotification)
+            post(NSScrollView.didEndLiveScrollNotification)
+            #expect(follower.looks == nil && !follower.wantsEnd && !ScrollKeys.isAtEnd(scroll))
+            // An old mouse's wheel, with no start nor end, above it too.
+            post(NSScrollView.didLiveScrollNotification)
+            #expect(follower.looks == nil && !follower.wantsEnd)
+            // Its slowest step up from the end, a point, neither.
+            ScrollKeys.scroll(scroll, .end)
+            let clip = scroll.contentView, document = try #require(scroll.documentView)
+            clip.scroll(to: NSPoint(x: 0, y: document.isFlipped ? clip.bounds.minY - 1 : 1))
+            post(NSScrollView.didLiveScrollNotification)
+            #expect(follower.looks == nil && !follower.wantsEnd)
         case "key":
             #expect(logs.scrollEntries(keyCode: 119, flags: [], windowNumber: window.windowNumber)) // End: where they go anyway
             #expect(follower.looks != nil)
@@ -403,22 +421,31 @@ final class LogsWindowControllerTests {
         #expect(follower.looks == nil)
     }
 
-    @Test("End from the top, past rows never measured, shows the newest entry, not an empty list; also not following (1.4.23's live check)", arguments: [true, false])
-    func endShowsNewest(following: Bool) async throws {
+    /// How the user goes from the top to the end.
+    enum ToEnd: CaseIterable {
+        case key, keyNotFollowing, scroller, oldWheel
+        /// Its knob held at the end a while, not following.
+        case scrollerHeld
+    }
+
+    @Test("the end reached from the top, past rows never measured, shows the newest entry, not an empty list: by End, also not following (1.4.23's live check), the scroller and an old mouse's wheel (2026-12-26)", arguments: ToEnd.allCases)
+    func endShowsNewest(by way: ToEnd) async throws {
         let log = LogsModelTests.FakeLog()
         // As the live check, the last 24 hours chosen in the open window:
-        // 300 lines come at once, only the rows near the end measured.
+        // 301 lines come at once, only the rows near the end measured. The
+        // same lines too: with others, the jump showed the last ones.
         let start = Date().addingTimeInterval(-300 * 60)
-        log.entries = (0..<300).map {
+        log.entries = [LogEntry(date: Date().addingTimeInterval(-40), level: .info, category: "UpdateController",
+                                message: "No notification for installed")] + (0..<300).map {
             LogEntry(date: start.addingTimeInterval(Double($0) * 60), level: .info, category: "PlayerSession",
-                     message: "Line \($0) " + String(repeating: "wraps in the window ", count: $0 % 9 * 4))
+                     message: "Live check line \($0) " + String(repeating: "wraps in the window ", count: $0 % 9 * 4))
         }
         let logs = LogsWindowController(model: LogsModel(source: log, launch: Date()), frameName: frameName)
         defer { logs.close() }
         logs.show()
         await TestWait.until { logs.window?.isVisible == true && !logs.model.isLoading }
         logs.model.range = .last24Hours
-        await TestWait.until { logs.model.shown.count == 300 }
+        await TestWait.until { logs.model.shown.count == 301 }
         let window = try #require(logs.window)
         let scroll = try #require(logsEntries(window))
         let document = try #require(scroll.documentView)
@@ -434,15 +461,33 @@ final class LogsWindowControllerTests {
             if #available(macOS 27, *) { Issue.record("no texts in view as it opened") }
             return
         }
-        logs.model.followsNewEntries = following
+        logs.model.followsNewEntries = way != .keyNotFollowing && way != .scrollerHeld
         // To the top, a page down and back: the rows there measured, those
         // between not.
-        for key: UInt16 in [115, 121, 115] {
+        // The scroller's jump left the list empty only with an End first.
+        let byKey = way == .key || way == .keyNotFollowing
+        for key: UInt16 in byKey ? [115, 121, 115] : [119, 115, 121, 116] {
             #expect(logs.scrollEntries(keyCode: key, flags: [], windowNumber: window.windowNumber))
-            try await Task.sleep(for: .milliseconds(200))
+            if key == 119 { await TestWait.until { atEnd() && logs.model.follower.looks == nil } }
+            try await Task.sleep(for: .milliseconds(byKey ? 200 : 400))
         }
         await TestWait.until { scrolled(scroll).fromTop == 0 && !texts().isEmpty }
-        #expect(logs.scrollEntries(keyCode: 119, flags: [], windowNumber: window.windowNumber)) // End
+        switch way {
+        case .key, .keyNotFollowing:
+            #expect(logs.scrollEntries(keyCode: 119, flags: [], windowNumber: window.windowNumber)) // End
+        case .scroller, .oldWheel, .scrollerHeld:
+            // As AppKit does it, one jump; an old mouse's has no start nor end.
+            let post = { (name: Notification.Name) in NotificationCenter.default.post(name: name, object: scroll) }
+            if way != .oldWheel { post(NSScrollView.willStartLiveScrollNotification) }
+            ScrollKeys.scroll(scroll, .end)
+            post(NSScrollView.didLiveScrollNotification)
+            if way == .scrollerHeld {
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(logs.model.follower.looks == nil, "taken to the end under the hand")
+            }
+            if way != .oldWheel { post(NSScrollView.didEndLiveScrollNotification) }
+            #expect(logs.model.follower.looks != nil, "the end not asked for")
+        }
         await TestWait.until(otherwise: { "\(texts().count) texts in view, \(scrolled(scroll))" }) {
             atEnd() && logs.model.follower.looks == nil
                 && texts().contains { (document.isFlipped ? document.bounds.maxY - $0.maxY : $0.minY) < 60 }

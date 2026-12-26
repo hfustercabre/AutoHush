@@ -26,6 +26,8 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     /// The event under way, as the keyboard moves (tests set it).
     var currentEvent: @MainActor () -> NSEvent.EventType? = { NSApp.currentEvent?.type }
     private var responderWatch: NSKeyValueObservation?
+    /// The user holds the scroller, or a trackpad's scroll goes on.
+    private var isLiveScrolling = false
 
     /// The window the entries scroll in, for the view's ↑ and ↓ on them
     /// (`LogsView.scrollEntries`), once there's one.
@@ -68,8 +70,9 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         }
         // The wheel, the trackpad and the scroller: the user's scroll, as
         // the keys'. As it starts (it moves a frame later), and as it goes:
-        // an old mouse's has no start.
-        for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification] {
+        // an old mouse's has no start. As it ends, whether it reached the end.
+        for name in [NSScrollView.willStartLiveScrollNotification, NSScrollView.didLiveScrollNotification,
+                     NSScrollView.didEndLiveScrollNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(userScrolled), name: name, object: nil)
         }
         // The focus let go, and Zoom follows the keys' highlight (A3).
@@ -100,13 +103,27 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     }
 
     /// The user scrolled something: in this window, the entries, no longer
-    /// taken to the newest (`NewestFollower`).
+    /// taken to the newest (`NewestFollower`). Left at their end, the
+    /// follower is asked for it, as by the End key: AppKit moved them, so
+    /// SwiftUI could leave the last ones, or all, undrawn
+    /// (`NewestFollower.scrolls`; the scroller's click or drag, 2026-12-26).
+    /// Not before the scroll ends, or it would pull at a knob still held.
     @objc private func userScrolled(_ notification: Notification) {
-        guard let window, (notification.object as? NSView)?.window === window else { return }
-        model.follower.letGo()
+        guard let window, let scrollView = notification.object as? NSScrollView, scrollView.window === window else { return }
+        switch notification.name {
+        case NSScrollView.willStartLiveScrollNotification: isLiveScrolling = true
+        case NSScrollView.didEndLiveScrollNotification: isLiveScrolling = false
+        default: break
+        }
+        if notification.name != NSScrollView.didEndLiveScrollNotification { model.follower.letGo() }
+        // A trackpad's scroll may end once the window closed.
+        guard !isLiveScrolling, window.isOpen, ScrollKeys.isAtEnd(scrollView),
+              scrollView === window.contentView.flatMap(Self.entries(in:)) else { return }
+        _ = model.follower.askForEnd()
     }
 
     func windowWillClose(_ notification: Notification) {
+        isLiveScrolling = false
         model.close() // its keys stop being watched as it closes (`WindowKeysAttachment`)
     }
 

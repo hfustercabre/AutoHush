@@ -92,7 +92,8 @@ final class NewestFollower {
         look()
     }
 
-    /// The user asks for the end (the End key), also while not following;
+    /// The user asks for the end (the End key, a scroll that ends there),
+    /// also while not following;
     /// `false` before the entries told how to go there.
     func askForEnd() -> Bool {
         guard let toEnd else { return false }

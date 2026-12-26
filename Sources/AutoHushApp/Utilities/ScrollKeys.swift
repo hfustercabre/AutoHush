@@ -10,6 +10,14 @@ enum ScrollKeys {
     /// How far ↑ or ↓ goes.
     static let line: CGFloat = 40
 
+    /// Whether the end of `scrollView`'s content shows, less than a
+    /// point left: an old mouse's slowest step up from it is one.
+    static func isAtEnd(_ scrollView: NSScrollView) -> Bool {
+        guard let document = scrollView.documentView else { return false }
+        let visible = scrollView.contentView.documentVisibleRect
+        return document.isFlipped ? visible.maxY > document.frame.height - 1 : visible.minY < 1
+    }
+
     /// Scrolls `scrollView` for `key`, `willScroll` called just before;
     /// `false` for a key it doesn't take, or ↑ or ↓ already at that end, so
     /// the key can go on.
