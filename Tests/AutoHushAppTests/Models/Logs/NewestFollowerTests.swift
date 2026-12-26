@@ -177,6 +177,19 @@ struct NewestFollowerTests {
         #expect(run.scrolls == 0 && run.follower.looks == nil)
     }
 
+    @Test("the End key asks for the end once the entries told how to go there, also not following, and looks until it stays in view; each scroll is counted, for the view to place the entries anew (1.4.23's live check)")
+    func endKey() async {
+        let run = Run()
+        #expect(!run.follower.askForEnd() && run.follower.looks == nil)
+        run.measured(at(1000, 0), follows: false)
+        run.step = { if $0 == 2 { run.measured(at(1000, 600), follows: false) } }
+        #expect(run.follower.askForEnd())
+        #expect(run.scrolls == 1 && run.follower.scrolls == 1)
+        await run.follower.looks?.value
+        #expect(run.scrolls == 2 && run.follower.scrolls == 2)
+        #expect(run.follower.looks == nil && !run.follower.wantsEnd)
+    }
+
     @Test("a scroll to the end that lands short of it, aimed there before the entries grew, scrolls again while the end is wanted (CI's macOS 15, 2026-12-13)")
     func landedShort() {
         // The scroll aimed at a 1000-point end lands once the entries are

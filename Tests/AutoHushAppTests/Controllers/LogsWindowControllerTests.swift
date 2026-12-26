@@ -127,11 +127,13 @@ final class LogsWindowControllerTests {
         #expect(page > scroll.contentView.bounds.height / 2 && page < bottom)
         #expect(press(116)) // Page Up: back to the top
         #expect(fromTop() == 0)
-        #expect(press(119)) // End: the newest
-        // Its end read now: on macOS 14 the list grows as rows scrolled to
-        // are measured (the old-macOS round, 2026-11-10).
-        let end = document.frame.height - scroll.contentView.bounds.height
-        #expect(abs(fromTop() - end) <= 1, "at \(fromTop()), the end \(end), \(bottom) before")
+        #expect(press(119)) // End: the newest, by SwiftUI's scroll, a moment later
+        // Its end read each time: the list's height changes as rows
+        // scrolled to are measured (the old-macOS round, 2026-11-10).
+        func fromEnd() -> CGFloat { abs(fromTop() - (document.frame.height - scroll.contentView.bounds.height)) }
+        await TestWait.until(otherwise: { "at \(fromTop()), \(fromEnd()) from the end, \(bottom) before" }) {
+            fromEnd() <= 1 && logs.model.follower.looks == nil
+        }
         #expect(!press(0)) // a letter: the search's
         #expect(!logs.scrollEntries(keyCode: 115, flags: [], windowNumber: window.windowNumber + 1)) // another window's
         #expect(!logs.scrollEntries(keyCode: 115, flags: .command, windowNumber: window.windowNumber)) // ⌘Home: not its
@@ -141,7 +143,7 @@ final class LogsWindowControllerTests {
         defer { editor.removeFromSuperview() }
         #expect(window.makeFirstResponder(editor))
         #expect(!press(115)) // Home: the input method's
-        #expect(abs(fromTop() - end) <= 1) // still at the newest
+        #expect(fromEnd() <= 1) // still at the newest
         editor.composing = false
         #expect(press(115)) // done composing: the entries' again
     }
@@ -399,6 +401,52 @@ final class LogsWindowControllerTests {
         }
         logs.close()
         #expect(follower.looks == nil)
+    }
+
+    @Test("End from the top, past rows never measured, shows the newest entry, not an empty list; also not following (1.4.23's live check)", arguments: [true, false])
+    func endShowsNewest(following: Bool) async throws {
+        let log = LogsModelTests.FakeLog()
+        // As the live check, the last 24 hours chosen in the open window:
+        // 300 lines come at once, only the rows near the end measured.
+        let start = Date().addingTimeInterval(-300 * 60)
+        log.entries = (0..<300).map {
+            LogEntry(date: start.addingTimeInterval(Double($0) * 60), level: .info, category: "PlayerSession",
+                     message: "Line \($0) " + String(repeating: "wraps in the window ", count: $0 % 9 * 4))
+        }
+        let logs = LogsWindowController(model: LogsModel(source: log, launch: Date()), frameName: frameName)
+        defer { logs.close() }
+        logs.show()
+        await TestWait.until { logs.window?.isVisible == true && !logs.model.isLoading }
+        logs.model.range = .last24Hours
+        await TestWait.until { logs.model.shown.count == 300 }
+        let window = try #require(logs.window)
+        let scroll = try #require(logsEntries(window))
+        let document = try #require(scroll.documentView)
+        /// The entries' texts in view, by the views that let them be selected.
+        func texts() -> [NSRect] {
+            func walk(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(walk) }
+            return walk(document).filter { String(describing: type(of: $0)).contains("TextInteraction") }
+                .map { $0.convert($0.bounds, to: document) }.filter { $0.intersects(scroll.contentView.documentVisibleRect) }
+        }
+        func atEnd() -> Bool { scrolled(scroll).end > 0 && abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
+        await TestWait.until { atEnd() && logs.model.follower.looks == nil }
+        guard !texts().isEmpty else { // an earlier macOS's texts may have other views: nothing to tell by
+            if #available(macOS 27, *) { Issue.record("no texts in view as it opened") }
+            return
+        }
+        logs.model.followsNewEntries = following
+        // To the top, a page down and back: the rows there measured, those
+        // between not.
+        for key: UInt16 in [115, 121, 115] {
+            #expect(logs.scrollEntries(keyCode: key, flags: [], windowNumber: window.windowNumber))
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        await TestWait.until { scrolled(scroll).fromTop == 0 && !texts().isEmpty }
+        #expect(logs.scrollEntries(keyCode: 119, flags: [], windowNumber: window.windowNumber)) // End
+        await TestWait.until(otherwise: { "\(texts().count) texts in view, \(scrolled(scroll))" }) {
+            atEnd() && logs.model.follower.looks == nil
+                && texts().contains { (document.isFlipped ? document.bounds.maxY - $0.maxY : $0.minY) < 60 }
+        }
     }
 
     @Test("↓ on entries already at their end scrolls nothing and goes on to the next control: they're still taken to the newest (1.4.23's review)")

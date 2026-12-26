@@ -1,4 +1,5 @@
 import CoreGraphics
+import Observation
 
 /// Keeps the logs window's entries at the newest one while they follow it
 /// (`LogsView.FollowsNewest`): when to scroll to the end, and again while
@@ -8,6 +9,7 @@ import CoreGraphics
 /// once asked for, the end is looked for a few times a second until it
 /// has stayed in view for a moment.
 @MainActor
+@Observable
 final class NewestFollower {
     /// How tall the entries are and which part of them shows: whether a
     /// change of height left the end behind, and whether the view rose.
@@ -58,17 +60,24 @@ final class NewestFollower {
     /// shows scroll again, unless the view rose meanwhile.
     static let mostLooks = 50
 
+    /// The scrolls to the end so far. The view evaluates its entries again
+    /// with each (`LogsView.lines`): SwiftUI, scrolled past rows it never
+    /// measured, drew the last ones too low or none at all until then, the
+    /// end in view all the same (1.4.23's live check, 2026-12-26).
+    private(set) var scrolls = 0
     /// The end was asked for, or the entries grew past it, and it doesn't
     /// show yet.
-    private(set) var wantsEnd = true
+    @ObservationIgnored private(set) var wantsEnd = true
     /// The looks under way, until the end stays in view.
-    private(set) var looks: Task<Void, Never>?
+    @ObservationIgnored private(set) var looks: Task<Void, Never>?
     /// How many looks in a row the end showed in.
-    private var steady = 0
+    @ObservationIgnored private var steady = 0
     /// What showed last.
-    private var extent: Extent?
+    @ObservationIgnored private var extent: Extent?
+    /// SwiftUI's scroll to the end, as last told.
+    @ObservationIgnored private var toEnd: (@MainActor () -> Void)?
     /// The wait before each look; tests set it.
-    private let pause: @MainActor () async -> Void
+    @ObservationIgnored private let pause: @MainActor () async -> Void
 
     init(pause: @escaping @MainActor () async -> Void = { try? await Task.sleep(for: .milliseconds(100)) }) {
         self.pause = pause
@@ -77,14 +86,24 @@ final class NewestFollower {
     /// The end is asked for (the window opened, a new entry, following
     /// turned on): `scroll` goes there, again until it stays in view.
     func ask(_ scroll: @escaping @MainActor () -> Void) {
+        toEnd = scroll
         wantsEnd = true
-        scroll()
-        look(scroll)
+        scrollToEnd()
+        look()
+    }
+
+    /// The user asks for the end (the End key), also while not following;
+    /// `false` before the entries told how to go there.
+    func askForEnd() -> Bool {
+        guard let toEnd else { return false }
+        ask(toEnd)
+        return true
     }
 
     /// What shows now, from `old` (the last one told, when nil): `scroll`
     /// goes back to the end when it should, while following.
     func measured(_ new: Extent, from old: Extent? = nil, follows: Bool, scroll: @escaping @MainActor () -> Void) {
+        toEnd = scroll
         let last = old ?? extent
         extent = new
         guard let last, last != new else { return }
@@ -95,8 +114,8 @@ final class NewestFollower {
         wantsEnd = step.wanted
         guard follows, step.scroll else { return }
         steady = 0 // half a second from this scroll too, while looks are left
-        scroll()
-        if looks == nil { look(scroll) }
+        scrollToEnd()
+        if looks == nil { look() }
     }
 
     /// The user scrolled the entries, following was turned off or the
@@ -107,8 +126,13 @@ final class NewestFollower {
         looks = nil
     }
 
+    private func scrollToEnd() {
+        scrolls += 1
+        toEnd?()
+    }
+
     /// Looks whether the end shows, and scrolls again when it doesn't.
-    private func look(_ scroll: @escaping @MainActor () -> Void) {
+    private func look() {
         looks?.cancel()
         steady = 0
         looks = Task { [weak self, pause] in
@@ -122,7 +146,7 @@ final class NewestFollower {
                 } else {
                     self.steady = 0
                     self.wantsEnd = true
-                    scroll()
+                    self.scrollToEnd()
                 }
             }
             self?.looks = nil

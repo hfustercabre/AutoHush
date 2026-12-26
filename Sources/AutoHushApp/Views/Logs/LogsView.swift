@@ -111,6 +111,7 @@ struct LogsView: View {
     /// The entries, newest at the bottom, following new ones while asked to.
     private var lines: some View {
         let shown = model.shown
+        _ = model.follower.scrolls // the entries placed anew with each scroll to the end
         return ScrollView {
             VStack(spacing: 0) {
                 Card {
@@ -230,7 +231,10 @@ struct LogsView: View {
                               follows: follows, scroll: toEnd)
         }
 
-        private func toEnd() { proxy.scrollTo(LogsView.bottom, anchor: .bottom) }
+        /// Without the follower, which keeps it.
+        private var toEnd: @MainActor () -> Void {
+            { [proxy] in proxy.scrollTo(LogsView.bottom, anchor: .bottom) }
+        }
     }
 
     @available(macOS 15, *)
@@ -257,7 +261,10 @@ struct LogsView: View {
                 }
         }
 
-        private func toEnd() { position.scrollTo(edge: .bottom) }
+        /// Without the follower, which keeps it.
+        private var toEnd: @MainActor () -> Void {
+            { [position = $position] in position.wrappedValue.scrollTo(edge: .bottom) }
+        }
     }
 
     private var emptyNote: String {

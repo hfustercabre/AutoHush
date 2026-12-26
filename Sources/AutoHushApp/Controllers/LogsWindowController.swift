@@ -142,14 +142,16 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         return Self.scrollEntries(in: window, key, follower: model.follower)
     }
 
-    /// The entries scrolled for `key` (`ScrollKeys`), the user's scroll
-    /// (End goes where they're taken anyway); `false` at that end. Let go
-    /// of just before they move, as the wheel's are, or rows measured as
-    /// they come into view would take them back to the newest (L-1 of
-    /// 1.4.23's review).
+    /// The entries scrolled for `key` (`ScrollKeys`), the user's scroll;
+    /// `false` at that end. Let go of just before they move, as the
+    /// wheel's are, or rows measured as they come into view would take
+    /// them back to the newest (L-1 of 1.4.23's review). End asks the
+    /// follower, as a new entry does: moved by AppKit alone, SwiftUI could
+    /// leave the last entries undrawn (`NewestFollower.scrolls`).
     private static func scrollEntries(in window: NSWindow, _ key: HighlightKey, follower: NewestFollower) -> Bool {
         guard let scrollView = window.contentView.flatMap(entries(in:)) else { return false }
-        return ScrollKeys.scroll(scrollView, key) { if key != .end { follower.letGo() } }
+        if key == .end, follower.askForEnd() { return true }
+        return ScrollKeys.scroll(scrollView, key) { follower.letGo() }
     }
 
     /// The entries' scroll view: the window's tallest.
