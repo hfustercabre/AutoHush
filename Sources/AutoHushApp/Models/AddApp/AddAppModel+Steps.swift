@@ -257,7 +257,7 @@ extension AddAppModel {
                     self.quit(app)
                     return
                 }
-                // After Check Again with its windows closed: a window first.
+                // After Check Again that needs a window: that first.
                 let windowOpen = self.waitsForWindow ? await self.reader.hasWindowWithinReach(app) : true
                 guard self.stage == .waitingToPlay(since: since) else { return }
                 self.checkAgainState?.windowMissing = !windowOpen
@@ -309,7 +309,7 @@ extension AddAppModel {
     /// undoes the play step is told at once, not by Start the Check (L7,
     /// 2026-10-31), the warning closed: it quit, its quit step as while it
     /// was waited for, also after Check Again (WA1, the user, 2026-10-31);
-    /// after Check Again with its windows closed, its window closed again,
+    /// after Check Again that needs a window, its window closed again,
     /// the wait for one (WA7, the user, 2026-10-31); otherwise, whether
     /// its windows are closed, for the warning (`appWindowsClosed`, W2 of
     /// 1.2.2, 2026-11-07). Its windows only every 2 s: a look at one off
@@ -347,7 +347,7 @@ extension AddAppModel {
     }
 
     /// What a look at the app's windows found, while it's ready: after
-    /// Check Again with its windows closed, its window closed again, the
+    /// Check Again that needs a window, its window closed again, the
     /// wait for one (`false`: no longer ready); otherwise whether they're
     /// all closed, for the warning.
     @discardableResult

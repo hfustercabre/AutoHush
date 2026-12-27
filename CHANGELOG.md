@@ -5,6 +5,15 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- In **Add an App**, when a check that tried a way with a window open ended
+  early (the app stopped playing), or couldn’t show Now Playing, **Check
+  Again** now waits for a window too: without one, a less complete result
+  could replace the last one.
+
 ## [1.4.24] — 2026-12-27
 
 ### Fixed

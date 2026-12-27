@@ -42,10 +42,10 @@ extension AddAppText {
         }
     }
 
-    /// After Check Again with the app's windows closed, while none is open (B2, 2026-10-29).
+    /// After Check Again that needs a window, while none is open (B2, 2026-10-29).
     static func waitsForWindow(_ app: String) -> String {
         String(localized: "AutoHush also waits for a window of \(app) to open.",
-               table: "AddApp", comment: "Add an App window, under the step “Play something in %@” after “Check Again” following a check that found the app's windows closed, while none is open; %@ is the app")
+               table: "AddApp", comment: "Add an App window, under the step “Play something in %@” after “Check Again”, when the new check needs one of the app's windows open, while none is; %@ is the app")
     }
 
     /// The wait ended with no window open (B2, 2026-10-29).

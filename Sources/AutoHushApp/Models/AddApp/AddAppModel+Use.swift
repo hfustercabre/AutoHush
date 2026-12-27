@@ -51,6 +51,18 @@ extension AddAppModel {
         return result.ways.contains { $0.mark == .none || $0.mark == .noWindow }
     }
 
+    /// Checked again, it needs a window open: with none, the check would find
+    /// its windows closed again (the 1.2.5 review's workflow note, B2), or,
+    /// after one that tried a way with one but ended early or couldn't show
+    /// Now Playing, try each way once, its result taking the place of the
+    /// fuller one (W-4 of the 1.4.22 review, the user, 2026-12-27).
+    var checkAgainNeedsWindow: Bool { closedWaysMayWork || (notesEarlyEnd || nowPlayingHidden) && triedWithWindow }
+
+    /// The check tried a way with one of the app's windows open.
+    private var triedWithWindow: Bool {
+        result?.ways.contains { $0.states.contains { $0.state != .windowsClosed && $0.outcome != .untested } } == true
+    }
+
     /// The way Use makes AutoHush use: the user's choice, else the recommended.
     var chosenWay: CheckResult.WayKind? {
         pickedWay.flatMap { choosableWays.contains($0) ? $0 : nil } ?? choosableWays.first

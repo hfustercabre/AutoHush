@@ -551,7 +551,7 @@ flowchart TD
   PL -->|"yes"| CHK
   PL -->|"no"| NOPL --> PLAY
   CHK -->|"it quits before<br/>the check"| NOPL
-  CHK -->|"its window closes again<br/>(after Check Again with its<br/>windows closed), before the check"| PLAY
+  CHK -->|"its window closes again<br/>(after a Check Again that needs<br/>one), before the check"| PLAY
 
   class CHK,RES ref
   class NO,NOPL warn
@@ -589,7 +589,7 @@ flowchart TD
   CLW["Checked with its windows<br/>closed, a way didn’t work<br/>or wasn’t checked for want<br/>of a window: a note to open<br/>one, Check Again beside Use"]
   CUT["It stopped playing, so the<br/>check ended early: a note<br/>says so, above Check Again"]
   EMPTY["Checked again, the app<br/>stopped playing before a way<br/>worked: the ways that worked<br/>before come back"]
-  AGN["After Check Again: 4 · Play<br/>something (a window open<br/>too, if its windows were<br/>closed); Back to Result until<br/>the new check starts"]
+  AGN["After Check Again: 4 · Play<br/>something (a window open<br/>too, if its windows were closed,<br/>or if the check tried a way with<br/>one open but ended early or<br/>couldn’t show Now Playing);<br/>Back to Result until<br/>the new check starts"]
   MUT{"Audio Recording<br/>allowed, AntiDot<br/>mode off?"}
   MII["Mute It Instead: added<br/>as Muted only, made<br/>the media player"]
   ANTI["Turn Off AntiDot Mode,<br/>or allow Audio Recording;<br/>or Check Again"]

@@ -116,8 +116,8 @@ final class AddAppModel {
         /// The result it left beside Use: Back to Result brings it back
         /// until the new check starts (`canGoBackToResult`).
         let resultBefore: KeptCheck?
-        /// Its windows were closed: the play step waits for a window the
-        /// check can reach too (`waitForPlaying`; B2, 2026-10-29).
+        /// The play step waits for a window the check can reach too
+        /// (`checkAgainNeedsWindow`, `waitForPlaying`; B2, 2026-10-29).
         let waitsForWindow: Bool
         /// While it waits for one: none is open yet.
         var windowMissing = false

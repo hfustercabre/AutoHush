@@ -187,6 +187,55 @@ extension AddAppModelTests {
         #expect(!model.waitsForWindow)
     }
 
+    /// How far a check that ended early got, for `checkAgainAfterEarlyEnd`.
+    enum EarlyEndReach: CaseIterable {
+        /// A way worked with its window in view.
+        case workedInView
+        /// The way tried with its window in view failed.
+        case failedInView
+        /// It stopped before the first try: no window state listed.
+        case nothingTried
+        /// The way couldn't be tried in any window state.
+        case allUntested
+        /// A way worked with its windows closed.
+        case workedClosed
+    }
+
+    @Test("after Check Again following a check that ended early, the play step waits for a window when a way was tried with one: checked with none, a lesser result would replace it; not when none was tried, nor with its windows closed (W-4 of 1.4.22's review)",
+          arguments: EarlyEndReach.allCases)
+    func checkAgainAfterEarlyEnd(_ reach: EarlyEndReach) async {
+        let world = World()
+        let model = await AddAppModel.ready(on: world)
+        model.startCheck()
+        await TestWait.until { world.panel == ["shown"] }
+        let worked = reach == .workedInView || reach == .workedClosed
+        let states: [CheckResult.StateResult] = switch reach {
+        case .workedClosed: [.init(state: .windowsClosed, outcome: .worked)]
+        case .nothingTried: []
+        case .workedInView, .failedInView, .allUntested:
+            CheckResult.WindowState.trip.map {
+                .init(state: $0, outcome: $0 != .visible || reach == .allUntested ? .untested : worked ? .worked : .failed)
+            }
+        }
+        world.run.finish(.finished(CheckResult(
+            ways: [CheckResult.WayResult(kind: .menu, mark: worked ? .works : reach == .failedInView ? .none : .notTried, states: states)],
+            setup: worked ? PlayerSetup(bundleID: "com.example.player", name: "Player", appURL: URL(filePath: "/Applications/Player.app"),
+                                        ways: [.menu(menuName: "Playback")]) : nil,
+            windowsClosed: reach == .workedClosed, endedEarly: true)))
+        await TestWait.until { model.result != nil }
+
+        world.playing = true
+        world.windowOpen = false
+        model.checkAgain()
+        await TestWait.until { model.windowMissing || model.stage == .ready }
+        let waits = reach == .workedInView || reach == .failedInView
+        #expect(model.windowMissing == waits && (model.stage == .ready) == !waits)
+        #expect(model.canGoBackToResult)
+        world.windowOpen = true
+        await TestWait.until { model.stage == .ready }
+        #expect(!model.windowMissing)
+    }
+
     @Test("ready after Check Again with its windows closed, the window is looked for every 2 s, the app's quitting every 0.5 s")
     func readyWindowLooksSlower() async {
         let world = World()
@@ -219,22 +268,29 @@ extension AddAppModelTests {
         model.windowClosed() // the watch ends (its sleeps over at once would spin)
     }
 
-    @Test("Check Again beside Use for Now Playing hidden (windows open) doesn't wait for a window")
-    func checkAgainNoWindowWait() async {
+    @Test("Check Again for Now Playing hidden waits for a window when a way was tried with one, as after an early end, the panel itself included; not after a check with its windows closed",
+          arguments: [(CheckResult.WindowState.visible, true, true), (.visible, false, true), (.windowsClosed, true, false)])
+    func checkAgainNowPlayingHidden(tried: CheckResult.WindowState, menuWorked: Bool, waits: Bool) async {
         let world = World()
         let model = await AddAppModel.ready(on: world)
         model.startCheck()
         await TestWait.until { world.panel == ["shown"] }
+        let menu = menuWorked ? CheckResult.WayResult(kind: .menu, mark: .works, states: [.init(state: tried, outcome: .worked)])
+            : CheckResult.WayResult(kind: .menu, mark: .notThere)
         world.run.finish(.finished(CheckResult(
-            ways: [CheckResult.WayResult(kind: .menu, mark: .works), CheckResult.WayResult(kind: .panel, mark: .menuBarHidden)],
-            setup: PlayerSetup(bundleID: "com.example.player", name: "Player", appURL: URL(filePath: "/Applications/Player.app"),
-                               ways: [.menu(menuName: "Playback")]))))
+            ways: [menu, CheckResult.WayResult(kind: .panel, mark: .menuBarHidden, states: [.init(state: tried, outcome: .failed)])],
+            setup: menuWorked ? PlayerSetup(bundleID: "com.example.player", name: "Player", appURL: URL(filePath: "/Applications/Player.app"),
+                                            ways: [.menu(menuName: "Playback")]) : nil,
+            windowsClosed: tried == .windowsClosed)))
         await TestWait.until { model.result != nil }
         world.playing = true
         world.windowOpen = false
         model.checkAgain()
+        await TestWait.until { model.windowMissing || model.stage == .ready }
+        #expect(model.waitsForWindow == waits && model.windowMissing == waits && (model.stage == .ready) == !waits)
+        world.windowOpen = true
         await TestWait.until { model.stage == .ready }
-        #expect(!model.waitsForWindow && !model.windowMissing)
+        #expect(!model.windowMissing)
     }
 
     @Test("Check Again beside Use that doesn't finish (stopped, or failed) brings the kept result back, Use with it", arguments: [true, false])

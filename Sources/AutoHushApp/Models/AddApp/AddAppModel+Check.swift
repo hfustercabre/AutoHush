@@ -153,9 +153,7 @@ extension AddAppModel {
         switch stage {
         case .stopped, .failed, .playTimedOut: waitForPlaying()
         case .done where offersCheckAgain:
-            // Checked again with its windows still closed, it would find
-            // them closed again (the 1.2.5 review's workflow note, B2).
-            checkAgainState = CheckAgainState(resultBefore: keptChecks.load(now: now()), waitsForWindow: closedWaysMayWork)
+            checkAgainState = CheckAgainState(resultBefore: keptChecks.load(now: now()), waitsForWindow: checkAgainNeedsWindow)
             waitForPlaying()
         default: break
         }

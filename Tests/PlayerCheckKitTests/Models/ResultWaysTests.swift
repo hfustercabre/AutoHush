@@ -159,6 +159,21 @@ struct ResultWaysTests {
         #expect(result.setup?.ways == [.panel(rememberedRow: nil)])
     }
 
+    @Test("a panel hidden in the menu bar and a toggle left out keep how they did in each window state: Check Again asks for a window by it")
+    func remarkedWaysKeepTheirStates() {
+        var hidden = findings([.panel: .init(isThere: true, trials: [(.visible, .didNotPause)], untested: [(.covered, "its item wasn't found")],
+                                             first: .didNotPause)])
+        hidden.nowPlayingHidden = true
+        #expect(hidden.result().result.ways.last == CheckResult.WayResult(kind: .panel, mark: .menuBarHidden, states: [
+            .init(state: .visible, outcome: .failed), .init(state: .covered, outcome: .untested, reason: "its item wasn't found"),
+        ]))
+        let toggles = findings([.script: .init(isThere: true, trials: [(.visible, .worked), (.minimized, .didNotPause)], first: .worked,
+                                               setup: .script(toggle))])
+        #expect(toggles.result().result.ways.first == CheckResult.WayResult(kind: .script, mark: .toggleOnly, states: [
+            .init(state: .visible, outcome: .worked), .init(state: .minimized, outcome: .failed),
+        ]))
+    }
+
     @Test("a stale row is kept with the panel way")
     func staleRowKeptWithThePanel() {
         #expect(toggleAndPanel.result().result.setup?.panelRowIsStale == true)

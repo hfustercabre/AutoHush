@@ -113,13 +113,16 @@ package struct CheckFindings: Sendable {
             if result.worked, let setup = way.setup { working.append(ResultWays.Working(way: setup, kind: kind, everywhere: mark == .works)) }
         }
         if nowPlayingHidden, let index = marks.firstIndex(where: { $0.kind == .panel }), marks[index].mark == .none {
-            marks[index] = CheckResult.WayResult(kind: .panel, mark: .menuBarHidden)
+            marks[index].mark = .menuBarHidden // its window states kept, as a toggle's below (Check Again asks for a window by them)
         }
         var toggleLeftOut = false
         if let index = working.firstIndex(where: { $0.kind == .script }), case .script(let script) = working[index].way,
            !ResultWays.canRun(script, besides: working.map(\.way), reportsReadable: reportsReadable) {
             working.remove(at: index)
-            if let marked = marks.firstIndex(where: { $0.kind == .script }) { marks[marked] = CheckResult.WayResult(kind: .script, mark: .toggleOnly) }
+            if let marked = marks.firstIndex(where: { $0.kind == .script }) {
+                marks[marked].mark = .toggleOnly
+                marks[marked].failedStates = []
+            }
             toggleLeftOut = true
         }
         let ordered = ResultWays.ordered(working)

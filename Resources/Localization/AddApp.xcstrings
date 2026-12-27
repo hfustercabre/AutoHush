@@ -8192,7 +8192,7 @@
       }
     },
     "AutoHush also waits for a window of %@ to open." : {
-      "comment" : "Add an App window, under the step “Play something in %@” after “Check Again” following a check that found the app's windows closed, while none is open; %@ is the app",
+      "comment" : "Add an App window, under the step “Play something in %@” after “Check Again”, when the new check needs one of the app's windows open, while none is; %@ is the app",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
