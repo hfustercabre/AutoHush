@@ -126,6 +126,7 @@ struct LogsView: View {
                             ForEach(shown.keyed(by: \.date)) { keyed in
                                 if keyed.offset > 0 { CardDivider() }
                                 LogRow(entry: keyed.element)
+                                    .background { if keyed.offset == shown.count - 1 { NewestMark(follower: model.follower) } }
                             }
                         }
                     }
@@ -145,6 +146,17 @@ struct LogsView: View {
         // One stop for the keys: ↑ and ↓ scroll them, then go on at their ends.
         .overlay { EntriesRing() }
         .modifier(Highlightable(lightsItself: true, scroll: scrollEntries))
+    }
+
+    /// Tells the follower whether the newest entry's row is there.
+    private struct NewestMark: View {
+        let follower: NewestFollower
+
+        var body: some View {
+            Color.clear
+                .onAppear { follower.newestRow(isThere: true) }
+                .onDisappear { follower.newestRow(isThere: false) }
+        }
     }
 
     /// The entries' outline while the keys are on them: over them, as a

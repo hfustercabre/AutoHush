@@ -72,6 +72,7 @@ struct NewestFollowerTests {
                 }
                 await Task.yield()
             }
+            follower.newestRow(isThere: true) // drawn, unless a test says not
         }
 
         func ask() { follower.ask { self.scrolls += 1 } }
@@ -188,6 +189,77 @@ struct NewestFollowerTests {
         await run.follower.looks?.value
         #expect(run.scrolls == 2 && run.follower.scrolls == 2)
         #expect(run.follower.looks == nil && !run.follower.wantsEnd)
+    }
+
+    /// What a follower whose newest row is gone does once asked for the end,
+    /// in order: 0 for a scroll to it, or the pages moved up. The entries
+    /// move as told, and the row comes with the scroll after `drawnFrom`
+    /// pages up. `isTold`: what shows is told as they move.
+    private func emptied(drawnFrom: Int? = nil, isTold: Bool = true, fits: Bool = false, pauses: Int = 0) async -> (moves: [Int], looks: Int, run: Run) {
+        let run = Run()
+        var moves: [Int] = [], scrolls = 0
+        run.measured(at(9000, 8600), follows: false)
+        if pauses == 0 { run.follower.newestRow(isThere: false) }
+        run.follower.stepUp = { pages in
+            guard !fits else { return false }
+            moves.append(pages)
+            if isTold { run.measured(at(9000, 8600 - CGFloat(pages) * 400), follows: false) }
+            return true
+        }
+        run.step = { look in
+            // The end out of view until late, then in view and empty.
+            if pauses > 0 {
+                if look < pauses { run.measured(at(9000, 0), follows: false); scrolls = run.scrolls; return }
+                if look == pauses { run.measured(at(9000, 8600), follows: false); run.follower.newestRow(isThere: false) }
+            }
+            guard run.scrolls > scrolls else { return }
+            scrolls = run.scrolls
+            if moves.last == drawnFrom, drawnFrom != nil { run.follower.newestRow(isThere: true) }
+            moves.append(0)
+            if isTold { run.measured(at(9000, 8600), follows: false) }
+        }
+        #expect(run.follower.askForEnd())
+        await run.follower.looks?.value
+        if run.scrolls > scrolls { moves.append(0) }
+        #expect(run.follower.looks == nil)
+        return (moves, run.looks, run)
+    }
+
+    @Test("the end in view but empty, the newest row gone: scrolled to once more, then from a page up, then two, until the row is there (CI, 2026-12-26)")
+    func emptyEnd() async {
+        let (moves, looks, run) = await emptied(drawnFrom: 2)
+        #expect(moves == [0, 0, 1, 0, 2, 0])
+        #expect(looks == 5 + NewestFollower.steadyLooks)
+        #expect(!run.follower.wantsEnd)
+    }
+
+    @Test("an end that stays empty is left alone after a few tries, the entries back at it, also when what shows isn't told; entries that all fit in the view aren't moved", arguments: [true, false])
+    func emptyEndGivesUp(isTold: Bool) async {
+        let (moves, looks, _) = await emptied(isTold: isTold)
+        #expect(moves == [0, 0, 1, 0, 2, 0, 4, 0, 8, 0])
+        #expect(looks < NewestFollower.mostLooks)
+        #expect(await emptied(isTold: isTold, fits: true).moves == [0, 0])
+    }
+
+    @Test("an end first seen empty as the looks run out: the entries never left up", arguments: [45, 47, 48, 49, 50])
+    func emptyEndLate(at look: Int) async {
+        let (moves, _, run) = await emptied(pauses: look)
+        #expect(moves.last == nil || moves.last == 0, "\(moves)")
+        #expect(run.looks == NewestFollower.mostLooks)
+    }
+
+    @Test("a new entry's row coming as the last one's goes, before or after, counts as there; a look between them scrolls to the end once more, never up", arguments: [true, false])
+    func newestRowChanges(comesFirst: Bool) async {
+        let run = Run()
+        run.follower.stepUp = { _ in Issue.record("moved up"); return true }
+        run.measured(at(1000, 600), follows: false)
+        run.step = { look in
+            if look == 1 { run.follower.newestRow(isThere: comesFirst) }
+            if look == 2 { run.follower.newestRow(isThere: !comesFirst) }
+        }
+        #expect(run.follower.askForEnd())
+        await run.follower.looks?.value
+        #expect(run.scrolls == (comesFirst ? 1 : 2))
     }
 
     @Test("a scroll to the end that lands short of it, aimed there before the entries grew, scrolls again while the end is wanted (CI's macOS 15, 2026-12-13)")

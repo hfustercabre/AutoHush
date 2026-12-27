@@ -48,6 +48,12 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         super.init(content: hosting, frameName: frameName, minimumSize: Self.minimumSize, initialSize: Self.initialSize,
                    toolbar: NSToolbar(identifier: "AutoHushLogs"))
         entriesWindow.window = window
+        model.follower.stepUp = { pages in
+            guard let scrollView = entriesWindow.window?.contentView.flatMap(Self.entries(in:)),
+                  let document = scrollView.documentView, document.frame.height > scrollView.contentView.bounds.height else { return false }
+            for _ in 0..<pages { ScrollKeys.scroll(scrollView, .pageUp) }
+            return true
+        }
         window?.title = Self.title
         window?.delegate = self
         keys.returnPresses = true

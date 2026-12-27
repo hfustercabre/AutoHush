@@ -9,8 +9,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- In the Logs window, going to the end with the scroll bar no longer sometimes
-  hides the newest entries, or shows an empty list.
+- In the Logs window, going to the end with the scroll bar or the **End** key
+  no longer sometimes hides the newest entries, or shows an empty list.
 
 ## [1.4.23] — 2026-12-26
 

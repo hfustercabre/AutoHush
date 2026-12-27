@@ -60,6 +60,11 @@ final class NewestFollower {
     /// shows scroll again, unless the view rose meanwhile.
     static let mostLooks = 50
 
+    /// How many times at most the entries are moved up to have their last
+    /// ones drawn (`stepUp`), each time the end is asked for: by a page,
+    /// then by twice as many each time (one draws nothing now and then).
+    static let mostSteps = 4
+
     /// The scrolls to the end so far. The view evaluates its entries again
     /// with each (`LogsView.lines`): SwiftUI, scrolled past rows it never
     /// measured, drew the last ones too low or none at all until then, the
@@ -76,6 +81,14 @@ final class NewestFollower {
     @ObservationIgnored private var extent: Extent?
     /// SwiftUI's scroll to the end, as last told.
     @ObservationIgnored private var toEnd: (@MainActor () -> Void)?
+    /// Moves the entries up so many pages; `false` when they all fit in the
+    /// view. SwiftUI can leave the end empty for good, the newest row gone,
+    /// with the end in view: only leaving it and coming back draws it, not
+    /// evaluating or scrolling again (CI, 2026-12-26).
+    @ObservationIgnored var stepUp: @MainActor (_ pages: Int) -> Bool = { _ in false }
+    /// The newest entry's row, while SwiftUI has it (`LogsView.NewestMark`):
+    /// two for a moment as another becomes the newest.
+    @ObservationIgnored private var newestRows = 0
     /// The wait before each look; tests set it.
     @ObservationIgnored private let pause: @MainActor () async -> Void
 
@@ -119,6 +132,11 @@ final class NewestFollower {
         if looks == nil { look() }
     }
 
+    /// The newest entry's row came into view, or left it.
+    func newestRow(isThere: Bool) {
+        newestRows += isThere ? 1 : -1
+    }
+
     /// The user scrolled the entries, following was turned off or the
     /// window closed: they stay where they are.
     func letGo() {
@@ -132,15 +150,35 @@ final class NewestFollower {
         toEnd?()
     }
 
-    /// Looks whether the end shows, and scrolls again when it doesn't.
+    /// Looks whether the end shows, and scrolls again when it doesn't, or
+    /// when it's empty: from further up if that alone doesn't draw it.
     private func look() {
         looks?.cancel()
         steady = 0
         looks = Task { [weak self, pause] in
-            for _ in 0..<Self.mostLooks {
+            // How many looks in a row the end was empty in, how many times the
+            // entries were moved up for it, and whether they still are.
+            var empty = 0, steps = 0, isUp = false
+            for look in 1...Self.mostLooks {
                 await pause()
                 guard !Task.isCancelled, let self else { return }
-                if self.extent?.showsEnd == true {
+                let showsEnd = self.extent?.showsEnd == true
+                empty = showsEnd && self.newestRows == 0 ? empty + 1 : 0
+                if isUp {
+                    // Back to the end, whatever shows was told; empty again
+                    // at the next look, further up at once.
+                    isUp = false
+                    empty = 1
+                    self.scrollToEnd()
+                } else if empty == 1 {
+                    self.steady = 0
+                    self.scrollToEnd()
+                } else if empty > 1, steps < Self.mostSteps, look < Self.mostLooks, self.stepUp(1 << steps) {
+                    isUp = true
+                    steps += 1
+                    self.steady = 0
+                    self.wantsEnd = true
+                } else if showsEnd {
                     self.steady += 1
                     self.wantsEnd = false
                     if self.steady == Self.steadyLooks { break }
