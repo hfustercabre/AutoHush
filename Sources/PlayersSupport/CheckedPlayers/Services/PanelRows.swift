@@ -23,6 +23,13 @@ package enum PanelRows {
         text.replacing(/[\s\u{200E}\u{200F}]*[−-]?\d{1,2}(?::\d{2}){1,2}/, with: "")
     }
 
+    /// A text with ", " where macOS joins it in its own language, as the Live
+    /// Activity's song and artist are (SwiftUI's `comma`: Arabic, Hebrew,
+    /// Chinese, Japanese); Control Center's table has no words for its own.
+    static func withPlainCommas(_ text: String) -> String {
+        ["\u{200F}، ", "\u{200F}, ", "、"].reduce(text) { $0.replacing($1, with: ", ") }
+    }
+
     /// Whether two rows' texts are the same row's: the same but for their
     /// times (`withoutTimes`), or, `orAlbum`, for the album that one leaves
     /// out, as macOS 27.3's Live Activity does. Two different albums, or two
@@ -31,13 +38,18 @@ package enum PanelRows {
         // The direction mark ahead of a time too: 1.4.19 kept it in the row it remembered.
         let edges = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{200E}\u{200F}"))
         let (one, other) = (withoutTimes(one).trimmingCharacters(in: edges), withoutTimes(other).trimmingCharacters(in: edges))
-        return one == other || orAlbum && (leavesOutAlbum(one, of: other) || leavesOutAlbum(other, of: one))
+        guard orAlbum else { return one == other }
+        let (plain, otherPlain) = (withPlainCommas(one), withPlainCommas(other))
+        return plain == otherPlain || leavesOutAlbum(plain, of: otherPlain) || leavesOutAlbum(otherPlain, of: plain)
     }
 
     /// Whether `text` is `full` with no album: "Song, Artist –" for "Song,
-    /// Artist – Album", or, with no artist, "Song" for "Song,  – Album".
+    /// Artist – Album" or, alone in Control Center, "Song, Artist"; or, with
+    /// no artist, "Song" (or "Hello, Goodbye –", its comma its own) for
+    /// "Song,  – Album".
     private static func leavesOutAlbum(_ text: String, of full: String) -> Bool {
-        (text.hasSuffix(" –") && full.hasPrefix(text + " ")) || "\(full) ".hasPrefix("\(text),  – ")
+        let bare = text.hasSuffix(" –") ? String(text.dropLast(2)) : text
+        return bare != text && (full == bare || full.hasPrefix(text + " ")) || "\(full) ".hasPrefix("\(bare),  – ")
     }
 
     /// The row of `rows` with the `remembered` text: the very same, else the

@@ -115,6 +115,38 @@ struct PanelRowsTests {
         #expect(PanelRows.appRows(rows.map(\.row), appName: "Jukebox", otherApps: [], texts: ["Song - Remix"]) == [rows[0].row])
     }
 
+    @Test("macOS 27.3's Live Activity with one app in it: its song and artist, or its song alone, are one element's description, read there only, however macOS's language joins them")
+    func liveActivityRowAlone() {
+        // As measured on 27.3.1, 2026-12-27.
+        func rows(_ said: String?, button: String = "Pause", inLiveActivity: Bool = true) -> [PanelRow] {
+            var song = ["AXRole": "AXUnknown"]
+            song["AXDescription"] = said
+            let children: [[String: String]] = [
+                song,
+                ["AXRole": "AXSlider", "AXIdentifier": "track.progress", "AXDescription": "Track Position", "AXValue": "0.0034"],
+                ["AXRole": "AXButton", "AXDescription": "Previous"],
+                ["AXRole": "AXButton", "AXDescription": button],
+                ["AXRole": "AXButton", "AXDescription": "Next"],
+            ]
+            return AccessibilityNowPlayingPanel.flatRows(in: children, words: (play: ["play"], pause: ["pause"]),
+                                                         inLiveActivity: inLiveActivity) { $0[$1] }.map { $0.row }
+        }
+        let playing = rows("Morning Song, First Artist")
+        #expect(playing == [PanelRow(text: "Morning Song, First Artist – ", playing: true)])
+        #expect(rows("Morning Song, First Artist", button: "Play") == [PanelRow(text: "Morning Song, First Artist – ", playing: false)])
+        // Told by its song, one with a comma too, and the same row as Control Center's, with its album.
+        #expect(PanelRows.appRows(playing, appName: "Jukebox", otherApps: [], texts: ["Morning Song"]) == playing)
+        let comma = rows("Hello, Goodbye, First Artist")
+        #expect(PanelRows.appRows(comma, appName: "Jukebox", otherApps: [], texts: ["Hello, Goodbye"]) == comma)
+        #expect(playing.allSatisfy { PanelRows.isSame($0.text, "Morning Song, First Artist – One Album", orAlbum: true) })
+        #expect(rows("Morning Song") == [PanelRow(text: "Morning Song", playing: true)]) // no artist
+        // Arabic (measured), Hebrew, and Chinese and Japanese.
+        for joiner in ["\u{200F}، ", "\u{200F}, ", "、"] { #expect(rows("Morning Song\(joiner)First Artist") == playing) }
+        // Nothing said, or another macOS's panel: no row, so Control Center is asked as before.
+        #expect(rows(nil).isEmpty && rows("").isEmpty)
+        #expect(rows("Morning Song, First Artist", inLiveActivity: false).isEmpty)
+    }
+
     @Test("a row alone in Control Center, its times after its song, is told by its song or its app's name, and is the same as the Live Activity's")
     func rowWithTimes() {
         let row = PanelRow(text: "Tone.m4a 00:03 \u{200E}−04:57", playing: true)
@@ -135,6 +167,10 @@ struct PanelRowsTests {
                                                 ["AXRole": "AXButton", "AXDescription": "Pause"]]
             let rows = AccessibilityNowPlayingPanel.flatRows(in: children, words: (play: ["play"], pause: ["pause"])) { $0[$1] }
             #expect(rows.map { $0.row } == [PanelRow(text: "Song, Artist – ", playing: true)])
+            // The Live Activity's one description too.
+            let one = [children[0], button, ["AXRole": "AXUnknown", "AXDescription": "Song, Artist"], children[4]]
+            let live = AccessibilityNowPlayingPanel.flatRows(in: one, words: (play: ["play"], pause: ["pause"]), inLiveActivity: true) { $0[$1] }
+            #expect(live.map { $0.row } == [PanelRow(text: "Song, Artist – ", playing: true)])
         }
     }
 
@@ -142,7 +178,10 @@ struct PanelRowsTests {
     func rememberedRowWithoutAlbum() {
         for (one, other) in [("Long Tone, Test Artist – ", "Long Tone, Test Artist – Test Album"), ("Tone.m4a", "Tone.m4a,  – "),
                              ("Song – Remix", "Song – Remix,  – "), ("Song", "Song,  – Album"),
-                             ("Song, Artist – ", "Song, Artist – Live – Part 2")] {
+                             ("Song, Artist – ", "Song, Artist – Live – Part 2"),
+                             // Alone in Control Center, with no album; a song with a comma and no artist; a Japanese name's own comma.
+                             ("Song, Artist – ", "Song, Artist 04:39 \u{200E}−05:21"), ("Hello, Goodbye – ", "Hello, Goodbye,  – "),
+                             ("夜, 明け, 歌手 – ", "夜、明け, 歌手 – アルバム")] {
             #expect(PanelRows.isSame(one, other, orAlbum: true) && PanelRows.isSame(other, one, orAlbum: true), "\(one)")
             #expect(!PanelRows.isSame(one, other, orAlbum: false), "\(one)")
             #expect(PanelRows.rememberedRow(one, in: [PanelRow(text: "Else", playing: true), PanelRow(text: other, playing: false)],

@@ -169,7 +169,7 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
             AXUIElement.application($0.processIdentifier, timeout: ownTimeout).elements(kAXWindowsAttribute, timeout: ownTimeout)
         } ?? []
         var found: [ShownRow] = []
-        func walk(_ element: AXUIElement, _ depth: Int) {
+        func walk(_ element: AXUIElement, _ depth: Int, inLiveActivity: Bool = false) {
             guard depth < 20 else { return }
             let children = element.children(timeout: ownTimeout)
             if let button = children.first(where: { ["play.fill", "pause.fill"].contains($0.string(kAXIdentifierAttribute)) }) {
@@ -177,14 +177,15 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
                 found.append((PanelRow(text: text, playing: button.string(kAXIdentifierAttribute) == "pause.fill"), button))
                 return
             }
-            let flat = flatRows(in: children)
+            let flat = flatRows(in: children, inLiveActivity: inLiveActivity)
             guard flat.isEmpty else {
                 found += flat
                 return
             }
-            children.forEach { walk($0, depth + 1) }
+            children.forEach { walk($0, depth + 1, inLiveActivity: inLiveActivity) }
         }
-        (windows + expandedWindows()).forEach { walk($0, 0) }
+        windows.forEach { walk($0, 0) }
+        expandedWindows().forEach { walk($0, 0, inLiveActivity: true) }
         return found
     }
 
@@ -192,14 +193,18 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
     /// row's parts in a line (its text, its Play/Pause, its Next), the buttons
     /// named only by their description, in macOS's language (measured on 14.4
     /// and 27.3.1). The Live Activity's song and artist are two texts, said as
-    /// Control Center says a row with no album ("Song, Artist – ").
-    static func flatRows(in children: [AXUIElement]) -> [ShownRow] {
-        flatRows(in: children, words: panelWords) { $0.string($1) }
+    /// Control Center says a row with no album ("Song, Artist – "); with one
+    /// app in it (`inLiveActivity`), they're one element's description,
+    /// "Song, Artist", or "Song" with no artist (measured on 27.3.1,
+    /// 2026-12-27; a song's own comma can't be told from theirs).
+    static func flatRows(in children: [AXUIElement], inLiveActivity: Bool) -> [ShownRow] {
+        flatRows(in: children, words: panelWords, inLiveActivity: inLiveActivity) { $0.string($1) }
     }
 
     /// The same over any elements, each attribute read by `read`, `words`
     /// being the Play and Pause it's said in: tests stand in for both.
     static func flatRows<Element>(in children: [Element], words: (play: Set<String>, pause: Set<String>),
+                                  inLiveActivity: Bool = false,
                                   read: (Element, String) -> String?) -> [(row: PanelRow, button: Element)] {
         var rows: [(row: PanelRow, button: Element)] = []
         var texts: [String] = [], pastButton = false
@@ -211,6 +216,12 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
                 if pastButton { texts = [] }
                 pastButton = false
                 if let text = read(child, kAXValueAttribute), !text.isEmpty { texts.append(text) }
+            case kAXUnknownRole where inLiveActivity:
+                if pastButton { texts = [] }
+                pastButton = false
+                if let said = read(child, kAXDescriptionAttribute).map(PanelRows.withPlainCommas), !said.isEmpty {
+                    texts.append(said.contains(", ") ? said + " – " : said)
+                }
             case kAXButtonRole:
                 pastButton = true
                 guard !texts.isEmpty, let word = read(child, kAXDescriptionAttribute)?.lowercased() else { continue }
