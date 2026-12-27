@@ -401,7 +401,7 @@ CI (`.github/workflows/build-and-test.yml`, on `stg`, `release/…` and `hotfix/
 swift build      # build every module and the tools
 swift test       # run the tests of every module
 AUTOHUSH_QUICK_TESTS=1 swift test   # the same without the slow ones (real disk images)
-AUTOHUSH_TEST_WAIT=90 swift test    # on a slow machine: each wait 90 s instead of 30 s (CI sets it)
+AUTOHUSH_TEST_WAIT=180 swift test   # on a slow machine: each wait 180 s instead of 30 s (CI sets it)
 bash Scripts/build-app.sh release   # build and sign AutoHush.app
 ```
 

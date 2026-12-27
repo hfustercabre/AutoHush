@@ -43,10 +43,12 @@ jobs:
       - name: Test
         # Without the slow disk image tests; a release runs them all. The
         # runner is several times slower than a Mac: the tests' waits get
-        # 90 s instead of 30 s (TestWait).
+        # 180 s instead of 30 s (TestWait), as on the older macOS versions
+        # below. With 90 s, a slow runner failed 9 of the app's tests, which
+        # take 76 to 108 s there even when they pass (2026-12-27).
         env:
           AUTOHUSH_QUICK_TESTS: "1"
-          AUTOHUSH_TEST_WAIT: "90"
+          AUTOHUSH_TEST_WAIT: "180"
         run: swift test
       - name: Pack the tests for the older macOS versions
         # The test bundles as built here, with Xcode 27's testing frameworks:
