@@ -18,6 +18,83 @@ struct AccessibilityNowPlayingPanelTests {
         #expect(swept == 1)
     }
 
+    /// An element of a panel's window, as Accessibility gives it.
+    private struct Part {
+        var attributes: [String: String] = [:]
+        var children: [Part] = []
+    }
+
+    @Test("an app alone in the opened Live Activity has its row, however deep; the same parts in Control Center's windows are none, whose rows are told by their button")
+    func rowsOfBothPanels() {
+        let alone = Part(children: [Part(children: [Part(attributes: ["AXRole": "AXUnknown", "AXDescription": "Song, Artist"]),
+                                                    Part(attributes: ["AXRole": "AXButton", "AXDescription": "Pause"])])])
+        let listed = Part(children: [Part(children: [Part(attributes: ["AXRole": "AXStaticText", "AXValue": "Other, Someone – Album"]),
+                                                     Part(attributes: ["AXRole": "AXButton", "AXIdentifier": "play.fill"])])])
+        func rows(_ windows: [Part], liveActivity: [Part]) -> [PanelRow] {
+            AccessibilityNowPlayingPanel.rows(in: windows, liveActivity: liveActivity, words: (play: ["play"], pause: ["pause"]),
+                                              children: { $0.children }, read: { $0.attributes[$1] }).map { $0.row }
+        }
+        let (song, other) = (PanelRow(text: "Song, Artist – ", playing: true), PanelRow(text: "Other, Someone – Album", playing: false))
+        #expect(rows([], liveActivity: [alone]) == [song])
+        #expect(rows([alone], liveActivity: []).isEmpty)
+        #expect(rows([listed], liveActivity: [alone]) == [other, song])
+    }
+
+    /// The Live Activity and the copies of its icon, `opening` the one whose press opens and closes it, `late` when its
+    /// window isn't there yet as each copy is waited for.
+    private final class LiveActivity {
+        let opening: Int?, late: Bool
+        var isUp = false, presses: [Int] = []
+        init(opening: Int?, late: Bool = false) { (self.opening, self.late) = (opening, late) }
+        func press(_ copy: Int) {
+            presses.append(copy)
+            if copy == opening { isUp.toggle() }
+        }
+        func open(others: [Int] = [2], taking: Bool = true, showing rows: [String] = ["row"]) -> (opener: Int, rows: [String])? {
+            AccessibilityNowPlayingPanel.openByCopies(1, others: { others }, waitingUpTo: 0.1, forRows: 0.1, isOpen: { self.isUp && !self.late },
+                                                      rows: { self.isUp ? rows : [] }) {
+                self.press($0)
+                return taking
+            }
+        }
+        func close(_ opener: Int) {
+            AccessibilityNowPlayingPanel.closeByCopies(opener, others: { [1, 2].filter { $0 != opener } }, waitingUpTo: 0.1, isOpen: { self.isUp }) {
+                self.press($0)
+            }
+        }
+    }
+
+    @Test("the Live Activity is opened by the copy of its icon that works, the first alone when it does, and closed by it")
+    func liveActivityCopies() {
+        for (opening, opened, closed) in [(1, [1], [1, 1]), (2, [1, 2], [1, 2, 2])] {
+            let activity = LiveActivity(opening: opening)
+            #expect(activity.open()?.opener == opening && activity.presses == opened)
+            activity.close(opening)
+            #expect(!activity.isUp && activity.presses == closed)
+        }
+        // None works, one alone or none took its press: not opened, and Control Center is next.
+        #expect(LiveActivity(opening: nil).open()?.rows == [] && LiveActivity(opening: nil).open(others: [])?.rows == [])
+        #expect(LiveActivity(opening: nil).open(taking: false) == nil)
+        // Opened by the second, with no rows: that's still the one to close it with.
+        let empty = LiveActivity(opening: 2).open(showing: [])
+        #expect(empty?.opener == 2 && empty?.rows == [])
+    }
+
+    @Test("a Live Activity that opens late is read all the same, and closed whichever copy opened it; closed already, nothing is pressed, which would open it")
+    func liveActivityLate() {
+        let late = LiveActivity(opening: 2, late: true)
+        #expect(late.open()?.rows == ["row"])
+        late.close(1)
+        #expect(!late.isUp && late.presses == [1, 2, 1, 2])
+        late.close(1)
+        #expect(late.presses.count == 4)
+        // The first's window comes as the others are looked for: none of them is pressed.
+        var isUp = false, presses: [Int] = []
+        let found = AccessibilityNowPlayingPanel.openByCopies(1, others: { isUp = true; return [2] }, waitingUpTo: 0.1, forRows: 0.1,
+                                                              isOpen: { isUp }, rows: { ["row"] }) { presses.append($0); return true }
+        #expect(found?.opener == 1 && presses == [1])
+    }
+
     /// Control Center as its icon's presses move it.
     private enum Center { case nowPlaying, controls, closed }
 

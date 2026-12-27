@@ -9,10 +9,13 @@ struct PanelRowsTests {
         PanelRow(text: "QuickTime Player", playing: true),
     ]
 
-    @Test("a row's song: its text up to each comma before the album; the whole text without one")
+    @Test("a row's song: its text up to each comma before the album; the whole text too with no album, its commas maybe all its own")
     func songs() {
         #expect(PanelRows.songs(ofRow: "Song (Edit), Artist, Other – Album") == ["Song (Edit)", "Song (Edit), Artist"])
         #expect(PanelRows.songs(ofRow: "QuickTime Player") == ["QuickTime Player"])
+        #expect(PanelRows.songs(ofRow: "Up, Down – ") == ["Up", "Up, Down"]) // the Live Activity's
+        #expect(PanelRows.songs(ofRow: "Up, Down 00:03 \u{200E}−04:57") == ["Up", "Up, Down"]) // Control Center's, alone
+        #expect(PanelRows.songs(ofRow: "TIDAL,  – ") == ["TIDAL"])
         #expect(PanelRows.normalized("Song (Edit) - Artist") == "song edit artist")
     }
 
@@ -140,6 +143,10 @@ struct PanelRowsTests {
         #expect(PanelRows.appRows(comma, appName: "Jukebox", otherApps: [], texts: ["Hello, Goodbye"]) == comma)
         #expect(playing.allSatisfy { PanelRows.isSame($0.text, "Morning Song, First Artist – One Album", orAlbum: true) })
         #expect(rows("Morning Song") == [PanelRow(text: "Morning Song", playing: true)]) // no artist
+        // No artist and a comma of its own, a Japanese one too: told by its whole song.
+        for song in ["Up, Down", "夜、明け"] {
+            #expect(rows(song).count == 1 && PanelRows.appRows(rows(song), appName: "Jukebox", otherApps: [], texts: [song]) == rows(song))
+        }
         // Arabic (measured), Hebrew, and Chinese and Japanese.
         for joiner in ["\u{200F}، ", "\u{200F}, ", "、"] { #expect(rows("Morning Song\(joiner)First Artist") == playing) }
         // Nothing said, or another macOS's panel: no row, so Control Center is asked as before.

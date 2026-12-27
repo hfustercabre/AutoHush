@@ -14,7 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/).
   Again** now waits for a window too: without one, a less complete result
   could replace the last one.
 - On macOS 27.3 and later, an app controlled through Now Playing is paused
-  about 3 seconds sooner when it’s the only one there.
+  up to 3 seconds sooner.
 
 ## [1.4.24] — 2026-12-27
 

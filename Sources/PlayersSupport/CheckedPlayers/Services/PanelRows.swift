@@ -32,7 +32,8 @@ package enum PanelRows {
 
     /// Whether two rows' texts are the same row's: the same but for their
     /// times (`withoutTimes`), or, `orAlbum`, for the album that one leaves
-    /// out, as macOS 27.3's Live Activity does. Two different albums, or two
+    /// out, as macOS 27.3's Live Activity does, and the comma its language
+    /// joins them by (`withPlainCommas`). Two different albums, or two
     /// names with a dash of their own, are never the same row's.
     package static func isSame(_ one: String, _ other: String, orAlbum: Bool = AccessibilityNowPlayingPanel.isLiveActivity) -> Bool {
         // The direction mark ahead of a time too: 1.4.19 kept it in the row it remembered.
@@ -75,8 +76,9 @@ package enum PanelRows {
     /// What a row's song can be: its text up to each ", " ahead of
     /// " – <album>", since song and artist may both hold commas ("…(JAKE
     /// DILE REWORK), Jake Dile - Mixes, Bootlegs, Mashups – "); the whole
-    /// text without one ("QuickTime Player"). A session with no song shows
-    /// its app's name ("TIDAL,  – ").
+    /// text without one ("QuickTime Player"), and also with no album, its
+    /// commas maybe all the song's ("Up, Down – ", no artist). A session
+    /// with no song shows its app's name ("TIDAL,  – ").
     static func songs(ofRow row: String) -> [String] {
         let text = withoutPlaybackTimes(row)
         let end = text.range(of: " –", options: .backwards)?.lowerBound ?? text.endIndex
@@ -85,6 +87,8 @@ package enum PanelRows {
             songs.append(String(text[..<comma.lowerBound]))
             from = comma.upperBound
         }
+        let noAlbum = text[end...].allSatisfy { " –".contains($0) }
+        if noAlbum, !songs.isEmpty, from < end { songs.append(String(text[..<end])) }
         return songs.isEmpty ? [text] : songs
     }
 

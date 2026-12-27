@@ -140,8 +140,9 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
         return nil
     }
 
-    /// Opens the panel with `opener` and waits up to 2 s for its rows; `nil`
-    /// when it didn't open. A Live Activity that didn't (it goes once nothing
+    /// Opens the panel with `opener` and waits up to 2 s for its rows (0.5 s
+    /// more for each other copy a Live Activity is pressed by); `nil` when it
+    /// didn't open. A Live Activity that didn't (it goes once nothing
     /// plays) leaves it to Control Center: `opener` in the answer is the one
     /// that opened it, to close it with. It shows under the menu bar, and
     /// takes the keyboard while it's open.
@@ -149,16 +150,14 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
         switch opener {
         case .controlCenter(let icon):
             return openInControlCenter(icon).map { (opener, $0) }
-        case .menuBar(let item):
-            let press = AXUIElementPerformAction(item, kAXPressAction as CFString)
-            // Not answered in time, a Live Activity may open all the same.
-            if press == .success || isLiveActivity && press == .cannotComplete {
-                let rows = Polling.wait(seconds: 2, every: 0.05, lookingFirst: false, reading: Self.rows, until: { !$0.isEmpty })
-                if !rows.isEmpty || !isLiveActivity { return (opener, rows) }
-            }
-            guard isLiveActivity else { return nil }
-            closeLiveActivity(item) // opened with no rows, or late
+        case .menuBar(let item) where isLiveActivity:
+            let opened = openLiveActivity(item)
+            if let opened, !opened.rows.isEmpty { return (.menuBar(opened.opener), opened.rows) }
+            closeLiveActivity(opened?.opener ?? item) // opened with no rows, or late
             return controlCenterOpener().flatMap(open)
+        case .menuBar(let item):
+            guard AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else { return nil }
+            return (opener, Polling.wait(seconds: 2, every: 0.05, lookingFirst: false, reading: Self.rows, until: { !$0.isEmpty }))
         }
     }
 
@@ -168,24 +167,32 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
         let windows = center.map {
             AXUIElement.application($0.processIdentifier, timeout: ownTimeout).elements(kAXWindowsAttribute, timeout: ownTimeout)
         } ?? []
-        var found: [ShownRow] = []
-        func walk(_ element: AXUIElement, _ depth: Int, inLiveActivity: Bool = false) {
+        return rows(in: windows, liveActivity: expandedWindows(), words: panelWords,
+                    children: { $0.children(timeout: ownTimeout) }, read: { $0.string($1) })
+    }
+
+    /// The same over any elements: the rows in Control Center's `windows`,
+    /// then in the opened Live Activity's.
+    static func rows<Element>(in windows: [Element], liveActivity: [Element], words: (play: Set<String>, pause: Set<String>),
+                              children: (Element) -> [Element], read: (Element, String) -> String?) -> [(row: PanelRow, button: Element)] {
+        var found: [(row: PanelRow, button: Element)] = []
+        func walk(_ element: Element, _ depth: Int, inLiveActivity: Bool) {
             guard depth < 20 else { return }
-            let children = element.children(timeout: ownTimeout)
-            if let button = children.first(where: { ["play.fill", "pause.fill"].contains($0.string(kAXIdentifierAttribute)) }) {
-                let text = children.compactMap { $0.string(kAXValueAttribute) }.filter { !$0.isEmpty }.joined(separator: " ")
-                found.append((PanelRow(text: text, playing: button.string(kAXIdentifierAttribute) == "pause.fill"), button))
+            let parts = children(element)
+            if let button = parts.first(where: { ["play.fill", "pause.fill"].contains(read($0, kAXIdentifierAttribute)) }) {
+                let text = parts.compactMap { read($0, kAXValueAttribute) }.filter { !$0.isEmpty }.joined(separator: " ")
+                found.append((PanelRow(text: text, playing: read(button, kAXIdentifierAttribute) == "pause.fill"), button))
                 return
             }
-            let flat = flatRows(in: children, inLiveActivity: inLiveActivity)
+            let flat = flatRows(in: parts, words: words, inLiveActivity: inLiveActivity, read: read)
             guard flat.isEmpty else {
                 found += flat
                 return
             }
-            children.forEach { walk($0, depth + 1, inLiveActivity: inLiveActivity) }
+            parts.forEach { walk($0, depth + 1, inLiveActivity: inLiveActivity) }
         }
-        windows.forEach { walk($0, 0) }
-        expandedWindows().forEach { walk($0, 0, inLiveActivity: true) }
+        windows.forEach { walk($0, 0, inLiveActivity: false) }
+        liveActivity.forEach { walk($0, 0, inLiveActivity: true) }
         return found
     }
 
@@ -193,16 +200,13 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
     /// row's parts in a line (its text, its Play/Pause, its Next), the buttons
     /// named only by their description, in macOS's language (measured on 14.4
     /// and 27.3.1). The Live Activity's song and artist are two texts, said as
-    /// Control Center says a row with no album ("Song, Artist – "); with one
-    /// app in it (`inLiveActivity`), they're one element's description,
-    /// "Song, Artist", or "Song" with no artist (measured on 27.3.1,
-    /// 2026-12-27; a song's own comma can't be told from theirs).
-    static func flatRows(in children: [AXUIElement], inLiveActivity: Bool) -> [ShownRow] {
-        flatRows(in: children, words: panelWords, inLiveActivity: inLiveActivity) { $0.string($1) }
-    }
-
-    /// The same over any elements, each attribute read by `read`, `words`
-    /// being the Play and Pause it's said in: tests stand in for both.
+    /// Control Center says a row with no album ("Song, Artist – "); one app
+    /// alone in it has them as one element's description, "Song, Artist", or
+    /// "Song" with no artist (measured on 27.3.1, 2026-12-27; a song's own
+    /// comma can't be told from theirs), read only `inLiveActivity`.
+    ///
+    /// Each attribute is read by `read`, `words` being the Play and Pause
+    /// it's said in: tests stand in for both.
     static func flatRows<Element>(in children: [Element], words: (play: Set<String>, pause: Set<String>),
                                   inLiveActivity: Bool = false,
                                   read: (Element, String) -> String?) -> [(row: PanelRow, button: Element)] {
@@ -257,7 +261,8 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
         return words
     }()
 
-    /// Closes it, waiting up to 2 s for its rows to go.
+    /// Closes it, waiting up to 2 s for its rows to go (from macOS 27.3, up
+    /// to 2 s for each press it takes).
     package static func close(_ opener: PanelOpener) {
         switch opener {
         case .controlCenter(let icon):

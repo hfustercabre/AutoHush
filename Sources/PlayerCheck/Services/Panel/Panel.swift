@@ -62,12 +62,12 @@ func nowPlayingOpener() -> PanelOpener? { AccessibilityNowPlayingPanel.opener() 
 /// The open panel's rows; none while it's closed.
 func panelRows() -> [ShownRow] { AccessibilityNowPlayingPanel.rows() }
 
-/// Opens the panel and waits up to 2 s for its rows; nil when it didn't
-/// open. It shows under the menu bar, and takes the keyboard. Its `opener`
+/// Opens the panel and waits for its rows (`AccessibilityNowPlayingPanel`
+/// says how long); nil when it didn't open. It shows under the menu bar, and takes the keyboard. Its `opener`
 /// is what opened it, to close it with.
 func openPanel(_ opener: PanelOpener) -> (opener: PanelOpener, rows: [ShownRow])? { AccessibilityNowPlayingPanel.open(opener) }
 
-/// Closes it, waiting up to 2 s for its rows to go.
+/// Closes it, waiting for its rows to go.
 func closePanel(_ opener: PanelOpener) { AccessibilityNowPlayingPanel.close(opener) }
 
 /// The texts of the page's player bar (the song and the artist, where
