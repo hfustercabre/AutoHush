@@ -68,7 +68,8 @@ final class NewestFollower {
     /// The scrolls to the end so far. The view evaluates its entries again
     /// with each (`LogsView.lines`): SwiftUI, scrolled past rows it never
     /// measured, drew the last ones too low or none at all until then, the
-    /// end in view all the same (1.4.23's live check, 2026-12-26).
+    /// end in view all the same (1.4.23's live check, 2026-12-26), and now
+    /// and then after it too (`stepUp`).
     private(set) var scrolls = 0
     /// The end was asked for, or the entries grew past it, and it doesn't
     /// show yet.
@@ -81,14 +82,18 @@ final class NewestFollower {
     @ObservationIgnored private var extent: Extent?
     /// SwiftUI's scroll to the end, as last told.
     @ObservationIgnored private var toEnd: (@MainActor () -> Void)?
+    /// The user's scroll, as it last moved, was at the end, wherever the
+    /// entries growing leave the view after; not once a key moves them.
+    @ObservationIgnored var isLeftAtEnd = false
     /// Moves the entries up so many pages; `false` when they all fit in the
-    /// view. SwiftUI can leave the end empty for good, the newest row gone,
-    /// with the end in view: only leaving it and coming back draws it, not
-    /// evaluating or scrolling again (CI, 2026-12-26).
+    /// view, or the window isn't on screen. SwiftUI can leave the end empty
+    /// for good, the newest row gone, with the end in view: only leaving it
+    /// and coming back draws it, not evaluating or scrolling again (CI,
+    /// 2026-12-26).
     @ObservationIgnored var stepUp: @MainActor (_ pages: Int) -> Bool = { _ in false }
     /// The newest entry's row, while SwiftUI has it (`LogsView.NewestMark`):
     /// two for a moment as another becomes the newest.
-    @ObservationIgnored private var newestRows = 0
+    @ObservationIgnored private(set) var newestRows = 0
     /// The wait before each look; tests set it.
     @ObservationIgnored private let pause: @MainActor () async -> Void
 
@@ -106,8 +111,8 @@ final class NewestFollower {
     }
 
     /// The user asks for the end (the End key, a scroll that ends there),
-    /// also while not following;
-    /// `false` before the entries told how to go there.
+    /// also while not following; `false` before the entries told how to go
+    /// there.
     func askForEnd() -> Bool {
         guard let toEnd else { return false }
         ask(toEnd)
@@ -141,6 +146,7 @@ final class NewestFollower {
     /// window closed: they stay where they are.
     func letGo() {
         wantsEnd = false
+        isLeftAtEnd = false
         looks?.cancel()
         looks = nil
     }

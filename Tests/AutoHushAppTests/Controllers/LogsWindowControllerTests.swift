@@ -388,6 +388,14 @@ final class LogsWindowControllerTests {
             // An old mouse's wheel, with no start nor end, above it too.
             post(NSScrollView.didLiveScrollNotification)
             #expect(follower.looks == nil && !follower.wantsEnd)
+            // Moved to the end, then up by a key before it's let go of: neither.
+            post(NSScrollView.willStartLiveScrollNotification)
+            ScrollKeys.scroll(scroll, .end)
+            post(NSScrollView.didLiveScrollNotification)
+            #expect(follower.isLeftAtEnd)
+            #expect(logs.scrollEntries(keyCode: 116, flags: [], windowNumber: window.windowNumber)) // Page Up
+            post(NSScrollView.didEndLiveScrollNotification)
+            #expect(follower.looks == nil && !follower.wantsEnd)
             // Its slowest step up from the end, a point, neither.
             ScrollKeys.scroll(scroll, .end)
             let clip = scroll.contentView, document = try #require(scroll.documentView)
@@ -421,10 +429,19 @@ final class LogsWindowControllerTests {
         #expect(follower.looks == nil)
     }
 
+    /// The entries' texts in view, by the views that let them be selected
+    /// (an earlier macOS's may have others: none then).
+    private func textsInView(_ scroll: NSScrollView) -> [NSRect] {
+        guard let document = scroll.documentView else { return [] }
+        func walk(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(walk) }
+        return walk(document).filter { String(describing: type(of: $0)).contains("TextInteraction") }
+            .map { $0.convert($0.bounds, to: document) }.filter { $0.intersects(scroll.contentView.documentVisibleRect) }
+    }
+
     /// How the user goes from the top to the end.
     enum ToEnd: CaseIterable {
         case key, keyNotFollowing, scroller, oldWheel
-        /// Its knob held at the end a while, not following.
+        /// Its knob held at the end a while, not following, the entries growing.
         case scrollerHeld
     }
 
@@ -449,12 +466,7 @@ final class LogsWindowControllerTests {
         let window = try #require(logs.window)
         let scroll = try #require(logsEntries(window))
         let document = try #require(scroll.documentView)
-        /// The entries' texts in view, by the views that let them be selected.
-        func texts() -> [NSRect] {
-            func walk(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(walk) }
-            return walk(document).filter { String(describing: type(of: $0)).contains("TextInteraction") }
-                .map { $0.convert($0.bounds, to: document) }.filter { $0.intersects(scroll.contentView.documentVisibleRect) }
-        }
+        func texts() -> [NSRect] { textsInView(scroll) }
         func atEnd() -> Bool { scrolled(scroll).end > 0 && abs(scrolled(scroll).fromTop - scrolled(scroll).end) <= 1 }
         await TestWait.until { atEnd() && logs.model.follower.looks == nil }
         guard !texts().isEmpty else { // an earlier macOS's texts may have other views: nothing to tell by
@@ -483,6 +495,11 @@ final class LogsWindowControllerTests {
             post(NSScrollView.didLiveScrollNotification)
             if way == .scrollerHeld {
                 try await Task.sleep(for: .milliseconds(300))
+                // As the entries growing under it leave them, their rows
+                // measured late (CI, 2026-12-27): above the end, no move told.
+                let clip = scroll.contentView
+                clip.scroll(to: NSPoint(x: 0, y: document.isFlipped ? clip.bounds.minY - 1000 : 1000))
+                #expect(!ScrollKeys.isAtEnd(scroll))
                 #expect(logs.model.follower.looks == nil, "taken to the end under the hand")
             }
             if way != .oldWheel { post(NSScrollView.didEndLiveScrollNotification) }
@@ -492,6 +509,56 @@ final class LogsWindowControllerTests {
             atEnd() && logs.model.follower.looks == nil
                 && texts().contains { (document.isFlipped ? document.bounds.maxY - $0.maxY : $0.minY) < 60 }
         }
+    }
+
+    @Test("the newest entry's row tells the follower it's there as the window opens, as new entries come and as it opens again, so entries that show are never moved up in front of the user (L-3 of 1.4.24's review)", arguments: [false, true])
+    func shownEntriesNeverMovedUp(wrapping: Bool) async throws {
+        let log = LogsModelTests.FakeLog()
+        let lines = wrapping ? wrappingLines(103, from: Date().addingTimeInterval(60)) : (0..<103).map {
+            LogEntry(date: Date().addingTimeInterval(60 + Double($0)), level: .notice, category: "PlayerSession", message: "Line \($0)")
+        }
+        log.entries = Array(lines.prefix(100))
+        let logs = LogsWindowController(model: LogsModel(source: log, launch: .distantPast), frameName: frameName)
+        defer { logs.close() }
+        let follower = logs.model.follower
+        let stepUp = follower.stepUp
+        var steps: [Int] = []
+        follower.stepUp = { pages in
+            // Lines that wrap can leave the end empty, and are moved up then.
+            let drawn = logs.window.flatMap(self.logsEntries).map(self.textsInView)?.isEmpty == false
+            if !wrapping || drawn { steps.append(pages) }
+            return stepUp(pages)
+        }
+        /// Asked for the end since `scrolls`, the looks over, the end in
+        /// view with one newest row, never moved up.
+        func settles(_ when: String, count: Int, since scrolls: Int) async {
+            await TestWait.until(otherwise: {
+                "\(when): \(follower.newestRows) newest rows, \(logs.model.shown.count) lines, steps \(steps), scrolls \(scrolls) to \(follower.scrolls), looks \(follower.looks != nil), \(String(describing: logs.window.flatMap(self.logsEntries).map(self.scrolled)))"
+            }) {
+                guard logs.model.shown.count == count, follower.scrolls > scrolls, follower.looks == nil, follower.newestRows == 1,
+                      let scroll = logs.window.flatMap(self.logsEntries) else { return false }
+                return self.scrolled(scroll).end > 0 && abs(self.scrolled(scroll).fromTop - self.scrolled(scroll).end) <= 1
+            }
+            #expect(steps.isEmpty, "moved up \(when)")
+        }
+        logs.show()
+        await settles("as it opened", count: 100, since: 0)
+        for line in 100..<103 {
+            let scrolls = follower.scrolls
+            log.log(lines[line])
+            await settles("as line \(line) came", count: line + 1, since: scrolls)
+        }
+        logs.close()
+        await TestWait.until { logs.window?.isVisible != true }
+        #expect(!stepUp(1), "moved up while closed")
+        let scrolls = follower.scrolls
+        logs.show()
+        await settles("as it opened again", count: 103, since: scrolls)
+        // On screen it can move them; hidden or minimized, no more.
+        let window = try #require(logs.window)
+        #expect(stepUp(1))
+        window.orderOut(nil)
+        #expect(!stepUp(1), "moved up out of sight")
     }
 
     @Test("↓ on entries already at their end scrolls nothing and goes on to the next control: they're still taken to the newest (1.4.23's review)")

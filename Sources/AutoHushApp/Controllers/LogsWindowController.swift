@@ -49,7 +49,10 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
                    toolbar: NSToolbar(identifier: "AutoHushLogs"))
         entriesWindow.window = window
         model.follower.stepUp = { pages in
-            guard let scrollView = entriesWindow.window?.contentView.flatMap(Self.entries(in:)),
+            // Minimized or hidden, SwiftUI may draw nothing, nor go back to
+            // the end, until it shows again (L-2 of 1.4.24's review).
+            guard let window = entriesWindow.window, window.isVisible,
+                  let scrollView = window.contentView.flatMap(Self.entries(in:)),
                   let document = scrollView.documentView, document.frame.height > scrollView.contentView.bounds.height else { return false }
             for _ in 0..<pages { ScrollKeys.scroll(scrollView, .pageUp) }
             return true
@@ -113,7 +116,10 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
     /// follower is asked for it, as by the End key: AppKit moved them, so
     /// SwiftUI could leave the last ones, or all, undrawn
     /// (`NewestFollower.scrolls`; the scroller's click or drag, 2026-12-26).
-    /// Not before the scroll ends, or it would pull at a knob still held.
+    /// Not before the scroll ends, or it would pull at a knob still held;
+    /// an old mouse's wheel, with no start or end, as it gets there. The
+    /// entries may grow under a knob held there, as their rows are measured:
+    /// let go of, it was still left at the end (CI, 2026-12-27).
     @objc private func userScrolled(_ notification: Notification) {
         guard let window, let scrollView = notification.object as? NSScrollView, scrollView.window === window else { return }
         switch notification.name {
@@ -121,9 +127,12 @@ final class LogsWindowController: PlacedWindowController, NSWindowDelegate {
         case NSScrollView.didEndLiveScrollNotification: isLiveScrolling = false
         default: break
         }
-        if notification.name != NSScrollView.didEndLiveScrollNotification { model.follower.letGo() }
+        if notification.name != NSScrollView.didEndLiveScrollNotification {
+            model.follower.letGo()
+            model.follower.isLeftAtEnd = notification.name == NSScrollView.didLiveScrollNotification && ScrollKeys.isAtEnd(scrollView)
+        }
         // A trackpad's scroll may end once the window closed.
-        guard !isLiveScrolling, window.isOpen, ScrollKeys.isAtEnd(scrollView),
+        guard !isLiveScrolling, window.isOpen, model.follower.isLeftAtEnd || ScrollKeys.isAtEnd(scrollView),
               scrollView === window.contentView.flatMap(Self.entries(in:)) else { return }
         _ = model.follower.askForEnd()
     }
