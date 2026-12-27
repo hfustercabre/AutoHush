@@ -95,6 +95,22 @@ struct AccessibilityNowPlayingPanelTests {
         #expect(found?.opener == 1 && presses == [1])
     }
 
+    @Test("the copy left alone in the menu bar after a pause, which opens nothing, isn't waited for: Control Center is next at once",
+          arguments: [(others: [Int](), waits: false), (others: [2], waits: true)])
+    func liveActivityLeftBehind(others: [Int], waits: Bool) {
+        var presses: [Int] = [], reads = 0
+        let found = AccessibilityNowPlayingPanel.openByCopies(1, others: { others }, waitingUpTo: 0.1, forRows: 0.1, isOpen: { false },
+                                                              rows: { reads += 1; return [String]() }) { presses.append($0); return true }
+        #expect(found?.opener == 1 && found?.rows == [] && presses == [1] + others)
+        #expect((reads > 1) == waits)
+        // The other goes as it's pressed: the first is left alone all the same.
+        var listed = [2]
+        reads = 0
+        _ = AccessibilityNowPlayingPanel.openByCopies(1, others: { listed }, waitingUpTo: 0.1, forRows: 0.1, isOpen: { false },
+                                                      rows: { reads += 1; return [String]() }) { if $0 == 2 { listed = [] }; return true }
+        #expect(reads == 1)
+    }
+
     /// Control Center as its icon's presses move it.
     private enum Center { case nowPlaying, controls, closed }
 

@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- On macOS 27.3 and later, an app controlled through Now Playing could take
+  about 1.5 seconds longer than needed to resume.
+
 ## [1.4.25] — 2026-12-27
 
 ### Fixed

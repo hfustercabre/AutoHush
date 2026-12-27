@@ -61,7 +61,10 @@ extension AccessibilityNowPlayingPanel {
     /// `openLiveActivity`'s presses: `item`, then each of the `others`, read
     /// only if it's needed, while none has opened it within `wait` seconds
     /// (a press that works takes 0.2 s at most); then up to 1.5 s for its rows,
-    /// a slow Mac's opening late included.
+    /// a slow Mac's opening late included. Not opened, only while there are
+    /// `others`: about 6 s after a pause the copy that works goes, and the
+    /// one that doesn't may stay alone some seconds more (measured on 27.3.1,
+    /// 2026-12-27).
     static func openByCopies<Item, Row>(_ item: Item, others: () -> [Item], waitingUpTo wait: Double = 0.5, forRows rowsWait: Double = 1.5,
                                         isOpen: () -> Bool, rows: () -> [Row], press: (Item) -> Bool) -> (opener: Item, rows: [Row])? {
         var pressed = false
@@ -70,9 +73,12 @@ extension AccessibilityNowPlayingPanel {
             pressed = true
             return Polling.wait(seconds: wait, every: 0.05, lookingFirst: false, until: isOpen)
         }
-        let opener = opens(item) ? item : others().first { !isOpen() && opens($0) } ?? item
+        let opener = opens(item) ? item : others().first { !isOpen() && opens($0) }
         guard pressed else { return nil }
-        return (opener, Polling.wait(seconds: rowsWait, every: 0.05, reading: rows, until: { !$0.isEmpty }))
+        let found = Polling.wait(seconds: rowsWait, every: 0.05, reading: rows) {
+            !$0.isEmpty || opener == nil && !isOpen() && others().isEmpty
+        }
+        return (opener ?? item, found)
     }
 
     /// Closes the opened Live Activity, waiting up to 2 s after each copy's

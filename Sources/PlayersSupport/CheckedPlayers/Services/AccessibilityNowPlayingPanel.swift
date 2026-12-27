@@ -267,6 +267,9 @@ package struct AccessibilityNowPlayingPanel: NowPlayingPanel {
         switch opener {
         case .controlCenter(let icon):
             closeControlCenter(icon)
+            // Its Live Activity may have opened after all, once given up on
+            // (with rows: another app's Live Activity is left alone).
+            if !rows().isEmpty, let item = listedItem(liveActivityIdentifier) { closeLiveActivity(item) }
         case .menuBar(let item) where isLiveActivity:
             closeLiveActivity(item)
         case .menuBar(let item):
