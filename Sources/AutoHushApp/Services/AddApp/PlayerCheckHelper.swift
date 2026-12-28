@@ -30,6 +30,11 @@ struct PlayerCheckHelper: Sendable {
         return candidates.compactMap { $0 }.first { FileManager.default.isExecutableFile(atPath: $0.path) }.map(PlayerCheckHelper.init)
     }
 
+    /// Who must have signed the helper: AutoHush's own team, under AutoHush's
+    /// identifier. A program put in its place would run with AutoHush's
+    /// permissions.
+    static let signer = CodeSigner.own(adding: ".playercheck")
+
     /// Where its checks' logs go: beside AutoHush's own.
     static let logsFolder = ProjectInfo.logsFolder.appending(path: "Checks")
     /// What it learns about apps (their page's button, their words), in
@@ -50,7 +55,7 @@ struct PlayerCheckHelper: Sendable {
     /// too long or crashed). It's waited for without holding one of Swift's
     /// shared threads (two may run at once, for up to `timeout`).
     func run(_ arguments: [String], timeout: TimeInterval = PlayerCheckHelper.questionTimeout) async -> (status: Int32, output: String) {
-        let result = await ToolRun(url, arguments + folderArguments, timeout: timeout).run()
+        let result = await ToolRun(url, arguments + folderArguments, timeout: timeout, signedBy: Self.signer).run()
         return (result.bySignal ? -1 : result.status, result.text)
     }
 

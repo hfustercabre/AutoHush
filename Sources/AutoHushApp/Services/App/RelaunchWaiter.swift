@@ -20,8 +20,13 @@ enum RelaunchWaiter {
                               lookingEvery interval: Double = 0.2) throws -> (cancel: @Sendable () -> Void, waiter: pid_t) {
         let waiter = Process()
         waiter.executableURL = URL(filePath: "/bin/sh")
+        // AutoHush's own environment stays out: whoever opened AutoHush chose
+        // it, and a shell runs what some variables say (SHELLOPTS with PS4).
+        // `-p`: the shell takes no options or functions from it either. macOS
+        // gives the app it opens a user's usual ones (HOME, TMPDIR…).
+        waiter.environment = ["PATH": "/usr/bin:/bin"]
         waiter.arguments = [
-            "-c", #"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep "$4"; done; exec "$3" "$2""#,
+            "-p", "-c", #"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep "$4"; done; exec "$3" "$2""#,
             "autohush-relaunch", String(pid), app.path, opener.path, String(interval),
         ]
         try waiter.run()

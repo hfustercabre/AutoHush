@@ -15,7 +15,7 @@ final class PlayerCheckRun {
         resultFile = result
         // Its lines, then its end, each on the main queue in turn, so the
         // end never comes before the last line.
-        running = try ToolRun(executable, arguments, readsErrors: true).start(
+        running = try ToolRun(executable, arguments, readsErrors: true, signedBy: PlayerCheckHelper.signer).start(
             onLine: { line in DispatchQueue.main.async { MainActor.assumeIsolated { onLine(line) } } },
             onEnd: { [weak self] ended in DispatchQueue.main.async { MainActor.assumeIsolated { self?.finish(ended) } } }
         )

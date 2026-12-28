@@ -17,12 +17,18 @@ package struct ToolRun: Sendable {
     var timeout: TimeInterval?
     /// Its standard error read with its output; else dropped.
     var readsErrors: Bool
+    /// Who must have signed it, for one of AutoHush's own programs: anyone
+    /// else's in its place is killed as it starts (or doesn't start), and the
+    /// run ends as one that crashed. `nil`: not asked.
+    var signedBy: CodeSigner?
 
-    package init(_ executable: URL, _ arguments: [String] = [], timeout: TimeInterval? = nil, readsErrors: Bool = false) {
+    package init(_ executable: URL, _ arguments: [String] = [], timeout: TimeInterval? = nil, readsErrors: Bool = false,
+                 signedBy: CodeSigner? = nil) {
         self.executable = executable
         self.arguments = arguments
         self.timeout = timeout
         self.readsErrors = readsErrors
+        self.signedBy = signedBy
     }
 
     /// How it ended.
@@ -203,6 +209,7 @@ package struct ToolRun: Sendable {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
+        try signedBy?.require(of: process)
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = readsErrors ? pipe : FileHandle.nullDevice
