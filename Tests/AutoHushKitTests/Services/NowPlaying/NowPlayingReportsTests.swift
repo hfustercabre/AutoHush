@@ -13,6 +13,21 @@ struct NowPlayingReportsTests {
         }
     }
 
+    @Test("only macOS's own daemon's lines are read, live and past: not those of a program with its name")
+    func daemonOnly() {
+        #expect(NowPlayingReports.streamCommand.last == NowPlayingReports.predicate)
+        let predicate = NSPredicate(format: NowPlayingReports.predicate)
+        func isRead(_ path: String, _ message: String) -> Bool {
+            predicate.evaluate(with: ["process": "mediaremoted", "processImagePath": path, "composedMessage": message])
+        }
+        let created = "Creating nowPlayingClient com.example.discs (812) Discs"
+        #expect(isRead(NowPlayingReports.daemon, created))
+        #expect(isRead(NowPlayingReports.daemon, "[com.example.discs (812) Discs ❯] PlaybackState changed from Paused to Playing"))
+        #expect(!isRead(NowPlayingReports.daemon, "Something else"))
+        #expect(!isRead("/Users/someone/mediaremoted", created))
+        #expect(!isRead("/tmp" + NowPlayingReports.daemon, created))
+    }
+
     @Test("the daemon's lines: each client created, its state changes, removed")
     func lines() {
         var clients: [pid_t: NowPlayingReports.Client] = [:]

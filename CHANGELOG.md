@@ -11,8 +11,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 - Security: AutoHush starts its helper only if AutoHush’s developer signed
   it, so another program put in its place can’t use AutoHush’s permissions.
-- Security: when AutoHush reopens itself, a program that opened it before
-  can’t have a command of its own run with AutoHush’s permissions.
+- Security: when AutoHush reopens itself, the program that had opened it
+  can’t slip in a command to run with AutoHush’s permissions.
 - Security: what apps report to Now Playing is read only from macOS’s own
   service, not from a program with the same name.
 

@@ -31,6 +31,18 @@ struct NowPlayingAppTests {
         withExtendedLifetime(folder) {}
     }
 
+    @Test("another program in the copy's place isn't started: unknown", .enabled(if: SystemProtection.isOn))
+    func otherProgram() throws {
+        let folder = TemporaryFolder("NowPlayingAppTests")
+        let copy = folder.appending(path: "AutoHush")
+        try Data("#!/bin/sh\necho 'process 4242'\n".utf8).write(to: copy)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: copy.path)
+        let signer = CodeSigner(team: "TEAM123456", identifier: "com.example.App")
+        #expect(NowPlayingApp.current(executable: copy, timeout: 10, signer: signer) == .unknown)
+        #expect(NowPlayingApp.current(executable: copy, timeout: 10, signer: nil) == .process(4242)) // unasked, it answers
+        withExtendedLifetime(folder) {}
+    }
+
     @Test("a copy that can't be started, or doesn't answer in time, gives unknown: the key is pressed as ever")
     func noAnswer() {
         #expect(NowPlayingApp.current(executable: nil) == .unknown)

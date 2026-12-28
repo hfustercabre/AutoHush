@@ -152,8 +152,8 @@ jobs:
           name: older-macos-kit
           path: ${{ runner.temp }}
       - name: Test
-        # Without the slow tests, as on the Xcode 27 runner, but waits of
-        # 180 s: these runners can run the app's tests 3 times slower than
+        # Without the slow tests and with waits of 180 s, as on the Xcode 27
+        # runner: these runners can run the app's tests 3 times slower than
         # usual (2026-12-11: 39 s one day, 131 s the next, the same code).
         env:
           AUTOHUSH_QUICK_TESTS: "1"

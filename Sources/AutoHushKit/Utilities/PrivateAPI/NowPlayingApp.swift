@@ -41,11 +41,12 @@ package enum NowPlayingApp {
     package static let argument = "--now-playing"
 
     /// Now Playing as it stands, from a fresh copy of `executable` (this
-    /// one by default), started only if signed as this program is. Blocks for
-    /// up to `timeout`.
-    package static func current(executable: URL? = Bundle.main.executableURL, timeout: TimeInterval = 2) -> Answer {
+    /// one by default), started only if signed by `signer` (as this program
+    /// is, by default). Blocks for up to `timeout`.
+    package static func current(executable: URL? = Bundle.main.executableURL, timeout: TimeInterval = 2,
+                                signer: CodeSigner? = .own()) -> Answer {
         guard let executable else { return .unknown }
-        let copy = ToolRun(executable, [argument], timeout: timeout, signedBy: .own()).runBlocking()
+        let copy = ToolRun(executable, [argument], timeout: timeout, signedBy: signer).runBlocking()
         // One that couldn't start printed nothing: unknown.
         return copy.timedOut ? .unknown : answer(from: copy.text)
     }

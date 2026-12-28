@@ -13,6 +13,8 @@ struct PlayerCheckHelper: Sendable {
     var logs = PlayerCheckHelper.logsFolder
     /// What it learns about apps: `cachesFolder`, unless a test gives its own.
     var caches = PlayerCheckHelper.cachesFolder
+    /// Who must have signed it: `ownSigner`, unless a test gives its own.
+    var signer = PlayerCheckHelper.ownSigner
 
     init(url: URL) {
         self.url = url
@@ -31,9 +33,9 @@ struct PlayerCheckHelper: Sendable {
     }
 
     /// Who must have signed the helper: AutoHush's own team, under AutoHush's
-    /// identifier. A program put in its place would run with AutoHush's
-    /// permissions.
-    static let signer = CodeSigner.own(adding: ".playercheck")
+    /// identifier with the helper's name after it. A program put in its place
+    /// would run with AutoHush's permissions.
+    static let ownSigner = CodeSigner.own(adding: ".playercheck")
 
     /// Where its checks' logs go: beside AutoHush's own.
     static let logsFolder = ProjectInfo.logsFolder.appending(path: "Checks")
@@ -55,7 +57,7 @@ struct PlayerCheckHelper: Sendable {
     /// too long or crashed). It's waited for without holding one of Swift's
     /// shared threads (two may run at once, for up to `timeout`).
     func run(_ arguments: [String], timeout: TimeInterval = PlayerCheckHelper.questionTimeout) async -> (status: Int32, output: String) {
-        let result = await ToolRun(url, arguments + folderArguments, timeout: timeout, signedBy: Self.signer).run()
+        let result = await ToolRun(url, arguments + folderArguments, timeout: timeout, signedBy: signer).run()
         return (result.bySignal ? -1 : result.status, result.text)
     }
 
@@ -120,7 +122,7 @@ struct PlayerCheckHelper: Sendable {
         let result = FileManager.default.temporaryDirectory.appending(path: "AutoHush check \(UUID().uuidString).json")
         try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
         return try PlayerCheckRun(executable: url, arguments: checkArguments(appURL, result: result, taps: taps),
-                                  result: result, onLine: onLine)
+                                  result: result, signer: signer, onLine: onLine)
     }
 
     /// A check's arguments. --partial: the window said what's missing, and

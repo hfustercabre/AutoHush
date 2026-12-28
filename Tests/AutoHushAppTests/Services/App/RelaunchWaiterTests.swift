@@ -44,20 +44,23 @@ struct RelaunchWaiterTests {
         withExtendedLifetime(folder) {}
     }
 
-    @Test("nothing of AutoHush's environment reaches the loop's shell or what it opens: whoever opened AutoHush chose it, and a shell can run what a variable says")
+    @Test("nothing of AutoHush's environment or input reaches the loop's shell or what it opens: whoever opened AutoHush chose it, and a shell can run what a variable says")
     func environment() async throws {
         let folder = TemporaryFolder("RelaunchWaiterTests")
         let written = folder.appending(path: "environment.txt"), opener = folder.appending(path: "open.sh")
-        try "#!/bin/sh\n/usr/bin/env > \"\(written.path)\"\n".write(to: opener, atomically: true, encoding: .utf8)
+        // Its variables, and which device its input is (`stat` with no file).
+        try "#!/bin/sh\n/usr/bin/env > \"\(written.path)\"\n/usr/bin/stat -f INPUT=%r >> \"\(written.path)\"\n".write(to: opener, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: opener.path)
         // No process has this pid: the loop opens at once.
         let loop = try RelaunchWaiter.openAfterExit(URL(filePath: "/Applications/AutoHush.app"), waitingFor: pid_t.max, opener: opener)
         await TestWait.until { kill(loop.waiter, 0) != 0 }
         let lines = try String(contentsOf: written, encoding: .utf8).split(separator: "\n")
         #expect(lines.contains("PATH=/usr/bin:/bin"))
+        var null = stat()
+        #expect(stat("/dev/null", &null) == 0 && lines.contains("INPUT=\(null.st_rdev)"))
         // The rest are the shells' own.
         let names = Set(lines.map { String($0.prefix { $0 != "=" }) })
-        #expect(names.isSubset(of: ["PATH", "PWD", "SHLVL", "_", "OLDPWD", "__CF_USER_TEXT_ENCODING"]))
+        #expect(names.isSubset(of: ["PATH", "PWD", "SHLVL", "_", "OLDPWD", "INPUT", "__CF_USER_TEXT_ENCODING"]))
         #expect(ProcessInfo.processInfo.environment["HOME"] != nil && !names.contains("HOME"))
         withExtendedLifetime(folder) {}
     }

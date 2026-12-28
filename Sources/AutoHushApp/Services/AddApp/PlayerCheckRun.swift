@@ -11,11 +11,12 @@ final class PlayerCheckRun {
     private var waiting: [CheckedContinuation<PlayerCheckEnd, Never>] = []
     private var end: PlayerCheckEnd?
 
-    init(executable: URL, arguments: [String], result: URL, onLine: @escaping @MainActor @Sendable (String) -> Void) throws {
+    init(executable: URL, arguments: [String], result: URL, signer: CodeSigner?,
+         onLine: @escaping @MainActor @Sendable (String) -> Void) throws {
         resultFile = result
         // Its lines, then its end, each on the main queue in turn, so the
         // end never comes before the last line.
-        running = try ToolRun(executable, arguments, readsErrors: true, signedBy: PlayerCheckHelper.signer).start(
+        running = try ToolRun(executable, arguments, readsErrors: true, signedBy: signer).start(
             onLine: { line in DispatchQueue.main.async { MainActor.assumeIsolated { onLine(line) } } },
             onEnd: { [weak self] ended in DispatchQueue.main.async { MainActor.assumeIsolated { self?.finish(ended) } } }
         )

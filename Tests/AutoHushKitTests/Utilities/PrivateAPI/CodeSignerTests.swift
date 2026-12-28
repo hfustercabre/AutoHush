@@ -5,11 +5,6 @@ import AutoHushTestSupport
 
 @Suite("CodeSigner", .waitsTimeLimit)
 struct CodeSignerTests {
-    /// macOS holds a program to its requirement fully only with System
-    /// Integrity Protection on (off in most test machines).
-    private static let isProtected =
-        ToolRun(URL(filePath: "/usr/bin/csrutil"), ["status"], timeout: 20).runBlocking().text.contains("status: enabled")
-
     @Test("a helper is asked for the app's team and its identifier with the helper's name; a build without a team asks for nothing")
     func own() {
         #expect(CodeSigner.signer(team: "TEAM123456", identifier: "com.example.App", adding: ".helper")
@@ -28,7 +23,7 @@ struct CodeSignerTests {
     }
 
     @Test("a script, or a program someone else signed, isn't started in place of AutoHush's own: it says nothing, as one that crashed",
-          .enabled(if: isProtected))
+          .enabled(if: SystemProtection.isOn))
     func othersAreNotRun() async throws {
         let signer = CodeSigner(team: "TEAM123456", identifier: "com.example.App.helper")
         let folder = TemporaryFolder("CodeSignerTests")

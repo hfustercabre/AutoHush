@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import AutoHushApp
+import AutoHushKit
 import AutoHushTestSupport
 import CheckedPlayers
 
@@ -35,6 +36,25 @@ struct PlayerCheckHelperTests {
         #expect(await missing.canPlay([player]).isEmpty)
         #expect(await missing.runsWithLaunchOption(player) == nil)
         #expect(await !missing.reopenWithLaunchOption(player))
+        withExtendedLifetime(scratch) {}
+    }
+
+    @Test("another program in the helper's place isn't started: it answers nothing, and a check fails", .enabled(if: SystemProtection.isOn))
+    @MainActor
+    func otherProgram() async throws {
+        let scratch = TemporaryFolder("PlayerCheckHelperTests", create: false)
+        let started = scratch.url.appending(path: "started")
+        var helper = try PlayerCheckHelper.standIn("""
+            echo started >> "\(started.path)"
+            printf 'com.example.player\\t412\\tPlaying\\t1\\tPlayer\\n'
+            """, in: scratch.url)
+        #expect(await helper.nowPlaying() == ["com.example.player": true]) // unasked, it answers
+        try FileManager.default.removeItem(at: started)
+        helper.signer = CodeSigner(team: "TEAM123456", identifier: "com.example.App.playercheck")
+        #expect(await helper.nowPlaying().isEmpty)
+        let check = try helper.check(URL(filePath: "/Applications/Player.app"), taps: true) { _ in }
+        guard case .failed = await check.waitForEnd() else { Issue.record("the check didn't fail"); return }
+        #expect(!FileManager.default.fileExists(atPath: started.path))
         withExtendedLifetime(scratch) {}
     }
 

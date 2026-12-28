@@ -19,14 +19,18 @@ enum RelaunchWaiter {
     static func openAfterExit(_ app: URL, waitingFor pid: pid_t, opener: URL,
                               lookingEvery interval: Double = 0.2) throws -> (cancel: @Sendable () -> Void, waiter: pid_t) {
         let waiter = Process()
+        // As sh, so no shell reads the user's own files (bash can run
+        // ~/.bashrc), and with no option of one shell's alone: the Mac's
+        // administrator chooses which one /bin/sh is.
         waiter.executableURL = URL(filePath: "/bin/sh")
         // AutoHush's own environment stays out: whoever opened AutoHush chose
         // it, and a shell runs what some variables say (SHELLOPTS with PS4).
-        // `-p`: the shell takes no options or functions from it either. macOS
-        // gives the app it opens a user's usual ones (HOME, TMPDIR…).
+        // Its input stays out too. macOS gives the app it opens a user's
+        // usual variables (HOME, TMPDIR…).
         waiter.environment = ["PATH": "/usr/bin:/bin"]
+        waiter.standardInput = FileHandle.nullDevice
         waiter.arguments = [
-            "-p", "-c", #"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep "$4"; done; exec "$3" "$2""#,
+            "-c", #"while /bin/kill -0 "$1" 2>/dev/null; do /bin/sleep "$4"; done; exec "$3" "$2""#,
             "autohush-relaunch", String(pid), app.path, opener.path, String(interval),
         ]
         try waiter.run()

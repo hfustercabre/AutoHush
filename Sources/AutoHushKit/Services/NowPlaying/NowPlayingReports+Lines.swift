@@ -6,9 +6,10 @@ extension NowPlayingReports {
     /// MediaRemote's daemon, by its file, which only macOS can change: any
     /// program can be named mediaremoted, and write lines like its.
     static let daemon = "/System/Library/PrivateFrameworks/MediaRemote.framework/Support/mediaremoted"
-    private static let streamPredicate =
+    /// The lines read, live and past alike.
+    static let predicate =
         #"processImagePath == "\#(daemon)" AND (composedMessage CONTAINS "nowPlayingClient" OR composedMessage CONTAINS "PlaybackState changed")"#
-    static let streamCommand = ["/usr/bin/log", "stream", "--style", "ndjson", "--predicate", streamPredicate]
+    static let streamCommand = ["/usr/bin/log", "stream", "--style", "ndjson", "--predicate", predicate]
 
     /// What the daemon wrote since `start`, from a store opened now; `nil`
     /// when the log can't be opened.
@@ -26,9 +27,8 @@ extension NowPlayingReports {
     /// ID, then plays as "com.apple.WebKit.GPU/<the web app's ID>".
     @discardableResult
     package static func read(_ store: OSLogStore, from start: Date, into clients: inout [pid_t: Client]) -> Bool {
-        let predicate = NSPredicate(format: "processImagePath == %@ AND (composedMessage CONTAINS %@ OR composedMessage CONTAINS %@)",
-                                    daemon, "nowPlayingClient", "PlaybackState changed")
-        guard let entries = try? store.getEntries(at: store.position(date: start), matching: predicate) else { return false }
+        let lines = NSPredicate(format: predicate)
+        guard let entries = try? store.getEntries(at: store.position(date: start), matching: lines) else { return false }
         for case let entry as OSLogEntryLog in entries { apply(entry.composedMessage, at: entry.date, to: &clients) }
         return true
     }
