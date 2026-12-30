@@ -40,6 +40,45 @@ unset OLDER_MACOS_KIT_KEY
 # fd: reads only the secret's first line: keep it on one line, or the rest is ignored.
 cipher=(-aes-256-cbc -pbkdf2 -iter 200000 -pass fd:3)
 
+# watched <name> <command…>: runs it, and when it takes too long says what it
+# was doing: at 240 s (the app's tests take up to 131 s here) and before it's
+# stopped at 480 s, past the tests' own limit of 360 s, `sample` writes every
+# thread's stack beside the crash reports, which a failed run keeps, and the
+# main thread's goes to the log. On 2026-12-30 the app's tests stopped on
+# macOS 15 for the job's whole 30 minutes, and nothing said where.
+report_after="${OLDER_MACOS_REPORT_AFTER:-240}" stop_after="${OLDER_MACOS_STOP_AFTER:-480}"
+report() { # report <name> <pid> <seconds>
+    local dir="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/crash-reports"
+    local out="$dir/$1-after-$3s.txt"
+    mkdir -p "$dir"
+    echo "$1 still runs after $3 s; its main thread:"
+    # As root: the test helper is signed so that only root may look into it.
+    sudo -n /usr/bin/sample "$2" 3 -mayDie -file "$out" > /dev/null 2>&1 || { echo "(sample couldn't read it)"; return 0; }
+    awk '/^Call graph:/ { on = 1; next } on && /^ *[0-9]+ Thread_/ { if (++n > 1) exit } on' "$out" | cut -c1-240 | head -300 || true
+}
+watched() {
+    local name="$1" pid start reported=0 status=0
+    shift
+    "$@" &
+    pid=$!
+    start=$SECONDS
+    while kill -0 "$pid" 2> /dev/null; do
+        if [[ $reported == 0 && $((SECONDS - start)) -ge $report_after ]]; then
+            reported=1
+            report "$name" "$pid" "$report_after"
+        fi
+        if [[ $((SECONDS - start)) -ge $stop_after ]]; then
+            report "$name" "$pid" "$stop_after"
+            echo "::error::$name stopped after $stop_after s: it froze, or the runner is very slow"
+            kill -KILL "$pid" 2> /dev/null || true
+            break
+        fi
+        sleep 1
+    done
+    wait "$pid" || status=$?
+    return "$status"
+}
+
 case "$mode" in
 make)
     kit="$(mktemp -d)/kit"
@@ -86,7 +125,7 @@ run)
     while IFS= read -r t; do
         binary="$kit/bundles/$t.xctest/Contents/MacOS/$t"
         echo "::group::$t"
-        if "$kit/bin/swiftpm-testing-helper" --test-bundle-path "$binary" "$binary" --testing-library swift-testing; then
+        if watched "$t" "$kit/bin/swiftpm-testing-helper" --test-bundle-path "$binary" "$binary" --testing-library swift-testing; then
             echo "::endgroup::"
         else
             echo "::endgroup::"
