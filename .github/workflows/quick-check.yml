@@ -1,0 +1,43 @@
+# The quick check of what reaches dev: everything and the tests build with
+# warnings as errors, and the tests pass on macOS 27. The full check
+# (build-and-test.yml: the app itself, macOS 15 and 26) runs once dev's
+# changes reach stg. It reads the code and writes nothing; no secrets.
+name: Quick check
+
+on:
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+# A new push to dev stops the run for the one before.
+concurrency:
+  group: quick-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-check:
+    # Not "Build and test": stg's rule asks for that one by name, and dev's
+    # commit is the one that goes to stg, so this check would pass for it.
+    name: Quick check
+    # Xcode 27 and the macOS 27 SDK, as in build-and-test.yml.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: xcodebuild -version && swift --version
+      - name: Build everything and the tests, warnings as errors (Package.swift, and any warning it lets through)
+        run: |
+          set -o pipefail
+          swift build --build-tests 2>&1 | tee build.log
+          if grep -q "warning:" build.log; then echo "Warnings:"; grep "warning:" build.log | sort -u; exit 1; fi
+      - name: Test
+        # Without the slow tests and with waits of 180 s, as in build-and-test.yml.
+        env:
+          AUTOHUSH_QUICK_TESTS: "1"
+          AUTOHUSH_TEST_WAIT: "180"
+        run: swift test

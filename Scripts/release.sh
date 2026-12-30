@@ -146,8 +146,8 @@ else
     echo "  git add Resources/Info.plist CHANGELOG.md"
     echo "  git commit -m \"release: $VERSION\" && git tag -a $TAG -m \"AutoHush $VERSION\"   (on release/$TAG, or the hotfix/ branch)"
     echo "  CI must have passed on stg for what's released (the commit before this one, on stg)."
-    echo "  git switch stg && git merge --ff-only $BRANCH; git switch main && git merge --ff-only stg; git switch dev && git merge --ff-only stg   (a hotfix: git merge it into dev)"
-    echo "  git push origin stg && git push origin main dev $TAG; git branch -d $BRANCH   (and git push origin --delete $BRANCH if it was pushed)"
+    echo "  git switch dev && git merge --ff-only $BRANCH; git switch stg && git merge --ff-only dev; git switch main && git merge --ff-only stg"
+    echo "  git push origin dev && git push origin stg && git push origin main $TAG; git branch -d $BRANCH   (and git push origin --delete $BRANCH if it was pushed)"
     echo "  Create the GitHub release $TAG (titled $TAG), upload $(basename "$DMG_PATH") and paste the release notes."
     echo "  bash Scripts/update-tap.sh $VERSION   (points the Homebrew tap at the published release)"
 fi

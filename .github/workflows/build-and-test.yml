@@ -1,10 +1,10 @@
-# Builds AutoHush with warnings as errors and runs its tests on every push
-# to stg, then builds AutoHush.app with Scripts/build-app.sh, and runs the
-# same tests on macOS 15 and 26. Only there: every change goes through stg
-# before main, a release's and an urgent fix's too, so main takes only what
-# passed on stg and nothing is tested twice. Nothing runs on dev, on the
-# other branches or on pull requests: changes are tested before they're
-# merged into dev, and together once they reach stg. It reads
+# The full check, on every push to stg: builds AutoHush with warnings as
+# errors and runs its tests, then builds AutoHush.app with
+# Scripts/build-app.sh, and runs the same tests on macOS 15 and 26. Every
+# change goes into dev first (quick-check.yml: the build and the tests on
+# macOS 27), then to stg, then to main, a release's and an urgent fix's too:
+# main takes only what passed here, so nothing runs there or for a version's
+# tag. Nor on other branches or pull requests. It reads
 # the code and one secret, the key the test kit is encrypted with, and
 # writes nothing to the repository (only the run's own files: that kit,
 # which the macOS 15 and 26 jobs take, kept a day, and a failed run's crash
